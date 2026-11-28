@@ -9,8 +9,14 @@ test('login page renders branding and an accessible form, with no demo credentia
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Yorilife ERP' })).toBeVisible()
   const logo = page.getByRole('img', { name: 'Yorilife Sciences' })
   await expect(logo).toBeVisible()
-  const box = await logo.boundingBox()
-  expect(box.width / box.height).toBeCloseTo(792 / 365, 2)
+  // Ratio of the artwork itself: in dark mode the logo sits on a padded white plate.
+  const ratio = await logo.evaluate((img) => {
+    const style = getComputedStyle(img)
+    const width = img.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const height = img.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+    return width / height
+  })
+  expect(ratio).toBeCloseTo(792 / 365, 2)
 
   const body = await page.locator('body').innerText()
   expect(body).not.toMatch(/example\.test|demo|admin@/i)

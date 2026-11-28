@@ -18,7 +18,8 @@ export const SALES_OFFICE_CSV = {
     filename: 'stockists',
     headers: [
       'Stockist name', 'Stockist code', 'Headquarter', 'State', 'Assigned to', 'Address', 'Pincode', 'Phone number', 'Email',
-      'Drug licence number', 'Drug licence valid up to', 'Food licence number', 'Food licence valid up to',
+      'Drug 20B licence number', 'Drug 20B licence valid up to', 'Drug 21B licence number', 'Drug 21B licence valid up to',
+      'Food licence number', 'Food licence valid up to',
       'FSSAI licence number', 'FSSAI licence valid up to',
     ],
   },

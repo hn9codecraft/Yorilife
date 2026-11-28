@@ -196,6 +196,10 @@ final class ErpPresenter
             'email' => $row['email'] ?? null,
             'drugLicenceNo' => $row['drug_licence_no'] ?? null,
             'drugLicenceValidUpto' => $row['drug_licence_valid_upto'] ?? null,
+            'drugLicence20bNo' => $row['drug_licence_20b_no'] ?? null,
+            'drugLicence20bValidUpto' => $row['drug_licence_20b_valid_upto'] ?? null,
+            'drugLicence21bNo' => $row['drug_licence_21b_no'] ?? null,
+            'drugLicence21bValidUpto' => $row['drug_licence_21b_valid_upto'] ?? null,
             'foodLicenceNo' => $row['food_licence_no'] ?? null,
             'foodLicenceValidUpto' => $row['food_licence_valid_upto'] ?? null,
             'fssaiLicenceNo' => $row['fssai_licence_no'] ?? null,
@@ -237,7 +241,48 @@ final class ErpPresenter
         ];
     }
 
-    public static function product(array $row, array $tagIds = [], array $badgeIds = []): array
+    /**
+     * Item of an extra category table: the Product Type shape (name is the
+     * first column's value) plus every column's value.
+     *
+     * @param array<int, string> $values column id => value, active columns only
+     */
+    public static function productCategoryItem(array $row, int $productCount, array $values): array
+    {
+        $presented = [];
+        foreach ($values as $columnId => $value) {
+            $presented[(string) $columnId] = $value;
+        }
+
+        return self::productCategory($row, $productCount) + [
+            'tableId' => Presenter::id($row['table_id']),
+            'values' => (object) $presented,
+        ];
+    }
+
+    /**
+     * Extra category table (Products > Category) with its columns and items.
+     *
+     * @param list<array<string, mixed>> $columns active column rows, in order
+     * @param list<array<string, mixed>> $items presented items
+     */
+    public static function productCategoryTable(array $row, array $columns = [], array $items = []): array
+    {
+        return [
+            'id' => Presenter::id($row['id']),
+            'name' => $row['name'],
+            'columns' => array_map(
+                static fn (array $column): array => ['id' => Presenter::id($column['id']), 'name' => $column['name']],
+                $columns
+            ),
+            'items' => $items,
+            'createdAt' => Presenter::iso($row['created_at']),
+            'updatedAt' => Presenter::iso($row['updated_at']),
+        ];
+    }
+
+    /** @param array<int, int> $customCategories table id => item id */
+    public static function product(array $row, array $tagIds = [], array $badgeIds = [], array $customCategories = []): array
     {
         return [
             'id' => Presenter::id($row['id']),
@@ -257,6 +302,10 @@ final class ErpPresenter
             'scheme' => $row['scheme'] ?? null,
             'tagIds' => array_map(Presenter::id(...), $tagIds),
             'badgeIds' => array_map(Presenter::id(...), $badgeIds),
+            // Extra category tables: { tableId: itemId }.
+            'customCategories' => $customCategories === []
+                ? new \stdClass()
+                : array_combine(array_map('strval', array_keys($customCategories)), array_map('strval', array_values($customCategories))),
             'createdAt' => Presenter::iso($row['created_at']),
             'updatedAt' => Presenter::iso($row['updated_at']),
             'deletedAt' => Presenter::iso($row['deleted_at']),

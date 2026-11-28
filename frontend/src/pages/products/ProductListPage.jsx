@@ -22,6 +22,7 @@ import {
   PRODUCT_CSV,
   PRODUCT_FILTER_DEFAULTS,
   byId,
+  customCategoryName,
   filterProducts,
   formatMoney,
   moneyError,
@@ -39,9 +40,12 @@ const optionsOf = (records) => records.map((record) => ({ value: String(record.i
 const idOrBlank = (value) => (value == null ? '' : String(value))
 
 /** Add / edit a product. Only the name is required. */
-function ProductForm({ formId, record, products, types, groups, onSave }) {
+function ProductForm({ formId, record, products, types, groups, customTables = [], onSave }) {
+  const customKey = (table) => `custom_${table.id}`
   const form = useFormState(
     {
+      // Extra category tables from the Category page, one dropdown each.
+      ...Object.fromEntries(customTables.map((table) => [customKey(table), idOrBlank(record?.customCategories?.[String(table.id)])])),
       name: record?.name ?? '',
       sku: record?.sku ?? record?.code ?? '',
       productTypeId: idOrBlank(record?.productTypeId),
@@ -62,6 +66,10 @@ function ProductForm({ formId, record, products, types, groups, onSave }) {
       }
       if (values.productTypeId && !types.some((type) => String(type.id) === values.productTypeId)) errors.productTypeId = 'Choose a product type from the list.'
       if (values.productGroupId && !groups.some((group) => String(group.id) === values.productGroupId)) errors.productGroupId = 'Choose a product group from the list.'
+      for (const table of customTables) {
+        const value = values[customKey(table)]
+        if (value && !(table.items ?? []).some((item) => String(item.id) === value)) errors[customKey(table)] = `Choose a ${table.name} from the list.`
+      }
       for (const [field, label] of MONEY_FIELDS) {
         const message = moneyError(values[field], label)
         if (message) errors[field] = message
@@ -81,6 +89,7 @@ function ProductForm({ formId, record, products, types, groups, onSave }) {
     pts: values.pts.toString().trim(),
     scheme: values.scheme.trim(),
     netRate: values.netRate.toString().trim(),
+    customCategories: Object.fromEntries(customTables.map((table) => [String(table.id), values[customKey(table)] || null])),
   })
 
   return (
@@ -142,6 +151,22 @@ function ProductForm({ formId, record, products, types, groups, onSave }) {
         disabled={groups.length === 0}
         className="col-12 col-md-6"
       />
+      {customTables.map((table) => (
+        <SearchableSelect
+          key={table.id}
+          id={form.fieldId(customKey(table))}
+          label={<LabelNote label={table.name} note="from Category" />}
+          ariaLabel={table.name}
+          value={form.values[customKey(table)]}
+          onChange={form.set(customKey(table))}
+          options={optionsOf(table.items ?? [])}
+          placeholder={(table.items ?? []).length ? `Search or select ${table.name.toLowerCase()}` : `No ${table.name.toLowerCase()} items yet`}
+          noResultsText={`No ${table.name.toLowerCase()} matches`}
+          error={form.errors[customKey(table)]}
+          disabled={(table.items ?? []).length === 0}
+          className="col-12 col-md-6"
+        />
+      ))}
       <TextField
         id={form.fieldId('scheme')}
         label={<LabelNote label="Scheme" note="e.g. 10+1" />}
@@ -183,6 +208,7 @@ export default function ProductListPage() {
   const groups = useMemo(() => state.productGroups ?? [], [state.productGroups])
   const typesById = useMemo(() => byId(types), [types])
   const groupsById = useMemo(() => byId(groups), [groups])
+  const customTables = useMemo(() => state.productCategoryTables ?? [], [state.productCategoryTables])
   // Deleted products are not shown (their records and history are kept).
   const products = useMemo(() => (state.products ?? []).filter((product) => !product.deletedAt), [state.products])
 
@@ -226,6 +252,15 @@ export default function ProductListPage() {
         return group ? <ChipList items={[group.name]} label="Product group" /> : null
       },
     },
+    ...customTables.map((table) => ({
+      key: `custom-${table.id}`,
+      header: table.name,
+      width: 'md',
+      render: (product) => {
+        const name = customCategoryName(product, table)
+        return name ? <ChipList items={[name]} label={table.name} /> : null
+      },
+    })),
     money('mrp', 'MRP'),
     money('ptr', 'PTR'),
     money('pts', 'PTS'),
@@ -275,10 +310,13 @@ export default function ProductListPage() {
           actions={(
             <ExportCsvButton
               name={PRODUCT_CSV.filename}
-              headers={PRODUCT_CSV.headers}
+              headers={[...PRODUCT_CSV.headers, ...customTables.map((table) => table.name)]}
               auditKind="products_csv"
               mask={false}
-              records={rows.map((product) => productCsvRecord(product, typesById, groupsById))}
+              records={rows.map((product) => ({
+                ...productCsvRecord(product, typesById, groupsById),
+                ...Object.fromEntries(customTables.map((table) => [table.name, customCategoryName(product, table)])),
+              }))}
             />
           )}
         >
@@ -346,6 +384,7 @@ export default function ProductListPage() {
             products={products}
             types={types}
             groups={groups}
+            customTables={customTables}
             onSave={async (values) => {
               await actions.saveProductListItem({ id: editor.record?.id, ...values })
               editor.close()

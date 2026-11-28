@@ -133,4 +133,101 @@ final class ProductCategoryTest extends FeatureTestCase
         }
         self::assertError($viewer->request('POST', '/api/exports', ['kind' => 'other_csv', 'filename' => 'x.csv', 'rowCount' => 1]), 422, 'validation_failed');
     }
+
+    public function testCategoryTablesHaveUserDefinedTextColumns(): void
+    {
+        $admin = $this->signedInAs('admin', 'admin-category-columns@example.test');
+
+        self::assertError($admin->request('POST', '/api/product-category-tables', ['name' => 'Brand', 'columns' => []]), 422, 'validation_failed');
+        self::assertError($admin->request('POST', '/api/product-category-tables', ['name' => 'Brand', 'columns' => [['name' => 'Name'], ['name' => ' name ']]]), 422, 'validation_failed');
+        self::assertError($admin->request('POST', '/api/product-category-tables', ['name' => 'product group', 'columns' => [['name' => 'Name']]]), 422, 'validation_failed');
+
+        $created = $admin->request('POST', '/api/product-category-tables', ['name' => 'Brand', 'columns' => [['name' => 'Brand Name'], ['name' => 'Company']]]);
+        self::assertSame(201, $created['status'], $created['raw']);
+        $table = $created['body']['data']['table'];
+        self::assertSame(['Brand Name', 'Company'], array_column($table['columns'], 'name'));
+        [$nameCol, $companyCol] = array_column($table['columns'], 'id');
+        self::assertError($admin->request('POST', '/api/product-category-tables', ['name' => 'BRAND', 'columns' => [['name' => 'X']]]), 422, 'validation_failed');
+
+        // First column required and unique; other columns optional.
+        self::assertError($admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$companyCol => 'Only company']]), 422, 'validation_failed');
+        $yori = $admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$nameCol => 'Yori', $companyCol => 'Yorilife Pharma']]);
+        self::assertSame(201, $yori['status'], $yori['raw']);
+        $yoriItem = $yori['body']['data']['item'];
+        self::assertSame('Yori', $yoriItem['name']);
+        self::assertSame('Yorilife Pharma', $yoriItem['values'][(string) $companyCol]);
+        $calci = $admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$nameCol => 'Calci']]);
+        self::assertSame(201, $calci['status'], $calci['raw']);
+        $duplicate = $admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$nameCol => 'yori']]);
+        self::assertError($duplicate, 422, 'validation_failed');
+        self::assertArrayHasKey('values.' . $nameCol, $duplicate['body']['error']['details']['fields']);
+
+        // Editing one column keeps the others.
+        $edited = $admin->request('PATCH', '/api/product-category-items/' . $yoriItem['id'], ['values' => [$companyCol => 'Yori Labs']]);
+        self::assertSame(200, $edited['status'], $edited['raw']);
+        self::assertSame(['Yori', 'Yori Labs'], [$edited['body']['data']['item']['name'], $edited['body']['data']['item']['values'][(string) $companyCol]]);
+
+        // Edit table: add Country, remove Company (hidden with its values).
+        $updated = $admin->request('PATCH', '/api/product-category-tables/' . $table['id'], [
+            'name' => 'Brands',
+            'columns' => [['id' => $nameCol, 'name' => 'Brand Name'], ['name' => 'Country']],
+        ]);
+        self::assertSame(200, $updated['status'], $updated['raw']);
+        self::assertSame(['Brand Name', 'Country'], array_column($updated['body']['data']['table']['columns'], 'name'));
+        $items = $updated['body']['data']['table']['items'];
+        self::assertSame([['Calci'], ['Yori']], array_map(static fn (array $item): array => array_values((array) $item['values']), $items));
+
+        // A new column cannot become first while items exist; an existing column with gaps cannot either.
+        self::assertError($admin->request('PATCH', '/api/product-category-tables/' . $table['id'], [
+            'name' => 'Brands', 'columns' => [['name' => 'Code'], ['id' => $nameCol, 'name' => 'Brand Name']],
+        ]), 422, 'validation_failed');
+        $countryCol = $updated['body']['data']['table']['columns'][1]['id'];
+        self::assertError($admin->request('PATCH', '/api/product-category-tables/' . $table['id'], [
+            'name' => 'Brands', 'columns' => [['id' => $countryCol, 'name' => 'Country']],
+        ]), 422, 'validation_failed');
+
+        // Products pick an item by its first-column label; delete is refused while in use.
+        $product = $admin->request('POST', '/api/products', ['name' => 'Yori Cap', 'customCategories' => [$table['id'] => $yoriItem['id']]]);
+        self::assertSame(201, $product['status'], $product['raw']);
+        self::assertError($admin->request('POST', '/api/product-category-items/' . $yoriItem['id'] . '/delete', []), 422, 'validation_failed');
+    }
+
+    public function testCategoryTableDeleteAndActionColumnRule(): void
+    {
+        $admin = $this->signedInAs('admin', 'admin-category-delete@example.test');
+
+        // "Action" / "Actions" columns are refused: Edit and Delete are automatic.
+        foreach (['Action', ' actions '] as $reserved) {
+            $refused = $admin->request('POST', '/api/product-category-tables', ['name' => 'Division', 'columns' => [['name' => 'Name'], ['name' => $reserved]]]);
+            self::assertError($refused, 422, 'validation_failed');
+            self::assertStringContainsString('no Action column is needed', $refused['body']['error']['details']['fields']['columns']);
+        }
+
+        $table = $admin->request('POST', '/api/product-category-tables', ['name' => 'Division', 'columns' => [['name' => 'Division Name']]])['body']['data']['table'];
+        $colId = $table['columns'][0]['id'];
+        $item = $admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$colId => 'North']])['body']['data']['item'];
+        $product = $admin->request('POST', '/api/products', ['name' => 'Div Cap', 'customCategories' => [$table['id'] => $item['id']]]);
+        self::assertSame(201, $product['status'], $product['raw']);
+
+        // In use: refused with a clear message.
+        $inUse = $admin->request('POST', '/api/product-category-tables/' . $table['id'] . '/delete', []);
+        self::assertError($inUse, 422, 'validation_failed');
+        self::assertStringContainsString('1 product uses items of Division', $inUse['body']['error']['details']['fields']['record']);
+
+        // Free the product, then delete: hidden everywhere, name can be used again.
+        $freed = $admin->request('PATCH', '/api/products/' . $product['body']['data']['product']['id'], ['name' => 'Div Cap', 'customCategories' => [$table['id'] => null]]);
+        self::assertSame(200, $freed['status'], $freed['raw']);
+        $deleted = $admin->request('POST', '/api/product-category-tables/' . $table['id'] . '/delete', []);
+        self::assertSame(200, $deleted['status'], $deleted['raw']);
+        self::assertSame([], $admin->request('GET', '/api/product-categories')['body']['data']['productCategoryTables']);
+        self::assertSame([], $admin->request('GET', '/api/erp')['body']['data']['productCategoryTables']);
+        self::assertSame(404, $admin->request('PATCH', '/api/product-category-tables/' . $table['id'], ['name' => 'Again'])['status']);
+        self::assertSame(404, $admin->request('POST', "/api/product-category-tables/{$table['id']}/items", ['values' => [$colId => 'South']])['status']);
+        self::assertSame(404, $admin->request('PATCH', '/api/product-category-items/' . $item['id'], ['values' => [$colId => 'X']])['status']);
+        self::assertError($admin->request('POST', '/api/products', ['name' => 'Ghost', 'customCategories' => [$table['id'] => $item['id']]]), 422, 'validation_failed');
+        self::assertSame(201, $admin->request('POST', '/api/product-category-tables', ['name' => 'Division', 'columns' => [['name' => 'Name']]])['status']);
+
+        $viewer = $this->signedInAs('sales_user', 'viewer-category-delete@example.test');
+        self::assertError($viewer->request('POST', '/api/product-category-tables/' . $table['id'] . '/delete', []), 403, 'forbidden');
+    }
 }

@@ -23,12 +23,26 @@ export async function chooseOption(scope, label, option) {
   const box = scope.getByRole('combobox', { name: label })
   await box.click()
   await box.fill(option)
-  await scope.getByRole('option', { name: option, exact: true }).click()
+  // The list is portalled (into the modal or <body>), so find it by the input's aria-controls.
+  const listId = await box.getAttribute('aria-controls')
+  await box.page().locator(`[id="${listId}"]`).getByRole('option', { name: option, exact: true }).click()
 }
 
 /** Clear a SearchableSelect back to its placeholder (for filters, "All …"). */
 export async function clearOption(scope, label) {
   await scope.getByRole('button', { name: `Clear ${label}` }).click()
+}
+
+
+/** Toggle an option in a MultiSelect (components/MultiSelect.jsx). The list stays open. */
+export async function toggleOption(scope, label, option) {
+  const box = scope.getByRole('combobox', { name: label })
+  const listId = await box.getAttribute('aria-controls')
+  const list = box.page().locator(`[id="${listId}"]`)
+  if (await box.getAttribute('aria-expanded') !== 'true') {
+    await box.click()
+  }
+  await list.getByRole('option', { name: option, exact: true }).click()
 }
 
 /** Signed-in JSON call. The browser session cookie is sent with the request. */

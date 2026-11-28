@@ -26,6 +26,7 @@ export const initialErpState = {
   terms: [],
   productTypes: [],
   productGroups: [],
+  productCategoryTables: [],
   products: [],
   productHistory: [],
   masterSheet: {},

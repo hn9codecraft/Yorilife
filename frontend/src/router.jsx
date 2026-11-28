@@ -5,6 +5,7 @@ import RequireAuth from './auth/RequireAuth.jsx'
 import RequirePermission from './auth/RequirePermission.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage.jsx'
+import DashboardPage from './pages/dashboard/DashboardPage.jsx'
 import DesignSystemPreview from './pages/DesignSystemPreview.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 import HierarchyPage from './pages/sales-office/HierarchyPage.jsx'
@@ -35,6 +36,7 @@ import { HOME_PATH, NAV_GROUPS, NAV_ITEMS } from './config/navigation.js'
 // Pages that have a real screen. Every other menu item keeps the shared
 // placeholder until its module is built. Paths must exist in navigation.js.
 const PAGE_ELEMENTS = {
+  '/dashboard': <DashboardPage />,
   '/products/category': <ProductCategoryPage />,
   '/products/list': <ProductListPage />,
   '/sales-office/employees': <SalesEmployeesPage />,

@@ -153,6 +153,7 @@
   --z-header: 1020;
   --z-sidebar-backdrop: 1035;
   --z-sidebar: 1040;
+  --z-floating-menu: 1070;           /* Portalled dropdown lists: above Bootstrap modals (1055) */
 
   --transition-fast: 150ms ease-in-out;
   --transition-base: 220ms ease-in-out;
@@ -184,6 +185,13 @@
   --table-col-pinned-max: 17.5rem;             /* ... up to this, then … + tooltip */
   --bonus-qty-width: 5.75rem;                  /* OP / purchase / sales inputs, all the same width */
   --bonus-month-col: 9.25rem;                  /* a month amount stays on one line, including ₹ */
+  /* ---- Dashboard ------------------------------------------------------ */
+  --dashboard-section-gap: var(--space-6);
+  --stat-card-tint: 8%;                          /* StatCard tone wash over the surface colour */
+  --bar-chart-height: 15rem;
+  --bar-chart-label-space: 1.5rem;
+  --bar-chart-gap: var(--space-2);
+  --bar-chart-bar-max: 2.75rem;
 
   /* ---- Standard list toolbar (FilterBar, SearchInput, SearchableSelect,
      ExportCsvButton). Every list uses the same control size. ---- */
@@ -360,6 +368,7 @@
   --color-info-text: #b9d0fa;        /* 10.6:1 on surface */
 
   --color-overlay: rgba(0, 0, 0, 0.62);
+  --stat-card-tint: 13%;             /* StatCard tone wash: a little stronger so tones stay distinct on dark surfaces */
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);

@@ -721,6 +721,10 @@ final class SalesOfficeService
             'Assigned to' => $row['assigned_employee_id'] ?? null,
             'Drug licence' => $row['drug_licence_no'] ?? null,
             'Drug licence valid up to' => $row['drug_licence_valid_upto'] ?? null,
+            'Drug 20B licence' => $row['drug_licence_20b_no'] ?? null,
+            'Drug 20B licence valid up to' => $row['drug_licence_20b_valid_upto'] ?? null,
+            'Drug 21B licence' => $row['drug_licence_21b_no'] ?? null,
+            'Drug 21B licence valid up to' => $row['drug_licence_21b_valid_upto'] ?? null,
             'Food licence' => $row['food_licence_no'] ?? null,
             'Food licence valid up to' => $row['food_licence_valid_upto'] ?? null,
             'FSSAI licence' => $row['fssai_licence_no'] ?? null,
@@ -731,6 +735,8 @@ final class SalesOfficeService
     /** Licence number field => [column, label], and its valid-up-to date field => column. */
     private const STOCKIST_LICENCES = [
         'drug' => ['drugLicenceNo', 'drug_licence_no', 'drugLicenceValidUpto', 'drug_licence_valid_upto', 'Drug licence'],
+        'drug20b' => ['drugLicence20bNo', 'drug_licence_20b_no', 'drugLicence20bValidUpto', 'drug_licence_20b_valid_upto', 'Drug 20B licence'],
+        'drug21b' => ['drugLicence21bNo', 'drug_licence_21b_no', 'drugLicence21bValidUpto', 'drug_licence_21b_valid_upto', 'Drug 21B licence'],
         'food' => ['foodLicenceNo', 'food_licence_no', 'foodLicenceValidUpto', 'food_licence_valid_upto', 'Food licence'],
         'fssai' => ['fssaiLicenceNo', 'fssai_licence_no', 'fssaiLicenceValidUpto', 'fssai_licence_valid_upto', 'FSSAI licence'],
     ];
