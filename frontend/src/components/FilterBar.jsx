@@ -14,7 +14,10 @@ import SearchInput from './SearchInput.jsx'
  *     <SearchableSelect className="filter-bar__control" labelHidden … />
  *   </FilterBar>
  *
- * Desktop: one row that wraps. Phones: the controls fold behind a "Filters" button.
+ * Desktop: search, filters and actions sit on one row when they fit. If they
+ * wrap, search fills the first row, filters share even full-width rows, and
+ * actions stay right-aligned on the same row as the last filters.
+ * Phones: the controls fold behind a "Filters" button.
  * Below the row: "Showing X of Y", one chip per active filter (× removes it) and Clear all.
  */
 export default function FilterBar({ search, children, actions, chips = [], onClearAll, shown, total, noun = 'records', label = 'Filters' }) {
@@ -24,23 +27,25 @@ export default function FilterBar({ search, children, actions, chips = [], onCle
   const controlsId = `${id}-controls`
 
   return (
-    <div className="filter-bar" role="search" aria-label={label}>
+    <div className={`filter-bar${actions ? ' filter-bar--has-actions' : ''}`} role="search" aria-label={label}>
       <div className="filter-bar__row">
-        {search && <SearchInput value={search.value} onChange={search.onChange} label={search.label} placeholder={search.placeholder} />}
-        {children && (
-          <button
-            type="button"
-            className="btn btn-outline-secondary filter-bar__toggle"
-            aria-expanded={open}
-            aria-controls={controlsId}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <i className="bi bi-funnel" aria-hidden="true" />
-            Filters
-            {active > 0 && <span className="filter-bar__badge">{active}</span>}
-          </button>
-        )}
-        {children && <div id={controlsId} className={`filter-bar__controls${open ? ' is-open' : ''}`}>{children}</div>}
+        <div className="filter-bar__fields">
+          {search && <SearchInput value={search.value} onChange={search.onChange} label={search.label} placeholder={search.placeholder} />}
+          {children && (
+            <button
+              type="button"
+              className="btn btn-outline-secondary filter-bar__toggle"
+              aria-expanded={open}
+              aria-controls={controlsId}
+              onClick={() => setOpen((value) => !value)}
+            >
+              <i className="bi bi-funnel" aria-hidden="true" />
+              Filters
+              {active > 0 && <span className="filter-bar__badge">{active}</span>}
+            </button>
+          )}
+          {children && <div id={controlsId} className={`filter-bar__controls${open ? ' is-open' : ''}`}>{children}</div>}
+        </div>
         {actions && <div className="filter-bar__actions">{actions}</div>}
       </div>
       {(total > 0 || active > 0) && (

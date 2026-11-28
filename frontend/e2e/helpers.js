@@ -10,6 +10,15 @@ export const USERS = {
   disabled: 'e2e-disabled@example.test',
 }
 
+/**
+ * "Today" for month locks and product rates. The API honours the X-Test-Today
+ * header only when APP_ENV=testing (the e2e server). 1 April 2025 keeps
+ * FY 2025-26 and later open so specs can save any month; a spec that needs a
+ * real-looking clock sets test.use({ testToday: '2026-11-15' }).
+ */
+export const DEFAULT_TEST_TODAY = '2025-04-01'
+let currentTestToday = DEFAULT_TEST_TODAY
+
 /** Reset the TEST database to the fixture users (see backend/tests/e2e-seed.php). */
 export function reseed() {
   execFileSync(process.env.PHP_BIN ?? 'php', [resolve(import.meta.dirname, '../../backend/tests/e2e-seed.php')], {
@@ -45,9 +54,12 @@ export async function toggleOption(scope, label, option) {
   await list.getByRole('option', { name: option, exact: true }).click()
 }
 
-/** Signed-in JSON call. The browser session cookie is sent with the request. */
-export async function api(page, method, path, body) {
-  const headers = { Accept: 'application/json' }
+/**
+ * Signed-in JSON call. The browser session cookie is sent with the request.
+ * `extraHeaders` can override X-Test-Today for one call (e.g. a product added in April).
+ */
+export async function api(page, method, path, body, extraHeaders = {}) {
+  const headers = { Accept: 'application/json', 'X-Test-Today': currentTestToday, ...extraHeaders }
   if (method !== 'GET' && method !== 'HEAD') {
     const me = await page.request.get('/api/auth/me')
     const meBody = await me.json()
@@ -106,6 +118,16 @@ export async function signIn(page, email, { password = PASSWORD, path = '/login'
  * directly in the tests).
  */
 export const test = base.extend({
+  testToday: [DEFAULT_TEST_TODAY, { option: true }],
+  testClock: [
+    async ({ context, testToday }, use) => {
+      currentTestToday = testToday
+      await context.setExtraHTTPHeaders({ 'X-Test-Today': testToday })
+      await use(testToday)
+      currentTestToday = DEFAULT_TEST_TODAY
+    },
+    { auto: true },
+  ],
   consoleErrors: [
     async ({ page }, use) => {
       const errors = []

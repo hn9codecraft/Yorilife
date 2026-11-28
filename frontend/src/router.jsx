@@ -14,6 +14,8 @@ import LocationPage from './pages/sales-office/LocationPage.jsx'
 import HeadquarterListPage from './pages/sales-office/HeadquarterListPage.jsx'
 import ProductCategoryPage from './pages/products/ProductCategoryPage.jsx'
 import ProductListPage from './pages/products/ProductListPage.jsx'
+import ProductRatePage from './pages/products/ProductRatePage.jsx'
+import ProductRateChangesPage from './pages/products/ProductRateChangesPage.jsx'
 import BonusCalcPage from './pages/sales/BonusCalcPage.jsx'
 import BonusCalcMonthPage from './pages/sales/BonusCalcMonthPage.jsx'
 import UsersPage from './pages/system/UsersPage.jsx'
@@ -39,6 +41,7 @@ const PAGE_ELEMENTS = {
   '/dashboard': <DashboardPage />,
   '/products/category': <ProductCategoryPage />,
   '/products/list': <ProductListPage />,
+  '/products/rate-changes': <ProductRateChangesPage />,
   '/sales-office/employees': <SalesEmployeesPage />,
   '/sales-office/stockists': <StockistsPage />,
   '/sales-office/locations': <LocationPage />,
@@ -112,6 +115,7 @@ export const router = createBrowserRouter([
       ...moduleRoutes,
       ...groupRedirects,
       { path: '/account/security', element: <SecurityPage /> },
+      { path: '/products/list/:productId', element: <RequirePermission permission="products.view"><ProductRatePage /></RequirePermission> },
       { path: '/sales/bonus-calc/:fy/:employeeId/:month', element: <RequirePermission permission="sales.view"><BonusCalcMonthPage /></RequirePermission> },
       { path: '/sales-office/hierarchy', element: <HierarchyPage /> },
       { path: '/announcements/:id', element: <RequirePermission permission="announcements.view"><AnnouncementDetailPage /></RequirePermission> },

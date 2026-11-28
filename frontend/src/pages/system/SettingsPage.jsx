@@ -102,7 +102,6 @@ export default function SettingsPage() {
           {state.data.groups.map((group) => (
             <TableCard
               key={group.id}
-              className="mb-4"
               title={group.label}
               toolbar={group.editable ? (
                 <div className="d-flex flex-wrap gap-2">

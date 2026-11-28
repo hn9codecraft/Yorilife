@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   LICENCE_BUCKETS,
+  SALES_CARDS,
+  salesCards,
   MONTH_OPTIONS,
   dashboardLinks,
   dashboardQuery,
@@ -10,7 +12,6 @@ import {
   formatQty,
   headquartersForState,
   licenceDueText,
-  percentChange,
 } from './dashboard.js'
 
 test('month options run April to March', () => {
@@ -33,18 +34,6 @@ test('numbers show 0 when empty', () => {
   assert.equal(formatCount(120000), '1,20,000')
   assert.equal(formatAmount(null), '₹ 0.00')
   assert.equal(formatAmount('460'), '₹ 460.00')
-})
-
-test('percent change against the previous period', () => {
-  assert.deepEqual(percentChange('0.00', '0.00'), { direction: 'none', percent: null, text: 'No change' })
-  assert.deepEqual(percentChange('5', '0'), { direction: 'new', percent: null, text: 'New' })
-  assert.deepEqual(percentChange('150', '100'), { direction: 'up', percent: 50, text: '+50%' })
-  assert.deepEqual(percentChange('75', '100'), { direction: 'down', percent: -25, text: '−25%' })
-  assert.deepEqual(percentChange('100.01', '100'), { direction: 'flat', percent: 0, text: '0%' })
-  assert.equal(percentChange('1', '3').text, '−66.7%')
-  // Whole counts such as Active Stockists use the same badge.
-  assert.deepEqual(percentChange(3, 2), { direction: 'up', percent: 50, text: '+50%' })
-  assert.deepEqual(percentChange(0, 4), { direction: 'down', percent: -100, text: '−100%' })
 })
 
 test('query string leaves blank filters out', () => {
@@ -73,4 +62,22 @@ test('drill-down links point at the source pages', () => {
   assert.equal(dashboardLinks.stockist({ code: null, name: 'Ambica' }), '/sales-office/stockists?q=Ambica')
   assert.equal(dashboardLinks.stockistsByLicence('expired'), '/sales-office/stockists?licence=expired')
   assert.equal(dashboardLinks.product({ name: 'Yori Cap' }), '/products/list?q=Yori%20Cap')
+})
+
+test('sales performance shows the five cards in order, each with its own tone', () => {
+  assert.deepEqual(
+    SALES_CARDS.map((card) => card.label),
+    ['Active Stockists', 'Total Product', 'Active Sales Employee', 'Total Sales Value', 'Total State'],
+  )
+  assert.equal(new Set(SALES_CARDS.map((card) => card.tone)).size, 5)
+})
+
+test('sales cards format counts and the amount, and skip a figure the user cannot see', () => {
+  const cards = salesCards({ activeStockists: 3, totalProducts: 120000, activeEmployees: 1, salesValue: '770225.99', totalStates: null }, '2026-27')
+  assert.deepEqual(cards.map((card) => card.value), ['3', '1,20,000', '1', '₹ 7,70,225.99'])
+  assert.equal(cards.length, 4)
+  assert.equal(cards[3].to, '/sales/bonus-calc?year=2026-27')
+  assert.equal(salesCards({ salesValue: '0.00' })[0].value, '₹ 0.00')
+  assert.deepEqual(salesCards(undefined), [])
+  assert.equal(salesCards({ totalProducts: 14, newProducts: 3 }, '2026-27')[0].hint, undefined)
 })

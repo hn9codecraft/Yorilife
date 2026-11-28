@@ -81,6 +81,7 @@ abstract class FeatureTestCase extends TestCase
             'product_category_items' => 'DELETE FROM product_category_items',
             'product_category_columns' => 'DELETE FROM product_category_columns',
             'product_category_tables' => 'DELETE FROM product_category_tables',
+            'product_rates' => 'DELETE FROM product_rates',
             'product_changes' => 'DELETE FROM product_changes',
             'product_terms' => 'DELETE FROM product_terms',
             'products' => 'DELETE FROM products',

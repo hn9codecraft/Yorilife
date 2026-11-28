@@ -38,6 +38,7 @@ final class ProductService
                 'scheme' => $parsed['scheme']['text'],
                 'scheme_buy_qty' => $parsed['scheme']['buy'],
                 'scheme_free_qty' => $parsed['scheme']['free'],
+                'introduced_from' => $parsed['introducedFrom'],
             ]);
             if ($parsed['replaceTerms']) {
                 $this->records->replaceTerms($id, [...$parsed['tagIds'], ...$parsed['badgeIds']]);
@@ -46,12 +47,23 @@ final class ProductService
                 $this->custom->replaceProductValues($id, $parsed['customCategories']);
             }
             $this->records->addChange($id, $parsed['name'], 'created', $parsed['changes'], (int) $actor['id']);
+            // Rate History starts with the rates the product was added with.
+            (new ProductRateService())->recordOpening($id, [
+                'mrp' => $parsed['mrp'],
+                'ptr' => $parsed['ptr'],
+                'pts' => $parsed['pts'],
+                'net_rate' => $parsed['netRate'],
+                'scheme' => $parsed['scheme']['text'],
+                'scheme_buy_qty' => $parsed['scheme']['buy'],
+                'scheme_free_qty' => $parsed['scheme']['free'],
+            ], (int) $actor['id'], $parsed['introducedFrom']);
             AuditLogger::record([
                 'module' => 'products',
                 'action' => 'create',
                 'targetType' => 'product',
                 'targetId' => $id,
                 'targetLabel' => $parsed['name'],
+                'details' => ['introducedFrom' => MonthClock::key($parsed['introducedFrom'])],
             ]);
 
             return $id;
@@ -67,11 +79,12 @@ final class ProductService
         if ($current['deleted_at'] !== null) {
             throw HttpException::validation(['name' => 'Restore this product before editing it.']);
         }
-        $parsed = $this->parse($input, $current);
+        $parsed = $this->parse($this->guardRates($input, $current), $current);
         if ($parsed['changes'] === []) {
             return $this->present($id);
         }
-        $this->records->transaction(function () use ($id, $parsed, $actor): void {
+        $introducedChanged = substr((string) $current['introduced_from'], 0, 10) !== $parsed['introducedFrom'];
+        $this->records->transaction(function () use ($id, $parsed, $actor, $introducedChanged): void {
             $this->records->update($id, [
                 'name' => $parsed['name'],
                 'code' => $parsed['code'],
@@ -88,7 +101,12 @@ final class ProductService
                 'scheme' => $parsed['scheme']['text'],
                 'scheme_buy_qty' => $parsed['scheme']['buy'],
                 'scheme_free_qty' => $parsed['scheme']['free'],
+                'introduced_from' => $parsed['introducedFrom'],
             ]);
+            if ($introducedChanged) {
+                // The opening rate starts in the month the product is introduced in.
+                (new ProductRateService())->moveOpening($id, $parsed['introducedFrom']);
+            }
             if ($parsed['replaceTerms']) {
                 $this->records->replaceTerms($id, [...$parsed['tagIds'], ...$parsed['badgeIds']]);
             }
@@ -107,6 +125,47 @@ final class ProductService
         });
 
         return $this->present($id);
+    }
+
+    /**
+     * Rates (MRP, PTR, PTS, scheme, net rate) change only from the product's
+     * Rate History ("Add new rate"), so every change has a start month and a
+     * reason. On edit, the same values pass and omitted ones keep the rate in
+     * force; any other value is refused.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $current
+     * @return array<string, mixed>
+     */
+    private function guardRates(array $input, array $current): array
+    {
+        $now = ProductRateBook::values($current);
+        $errors = [];
+        $message = static fn (string $label): string => "{$label} changes only from Rate History. Open the product and use Add new rate.";
+        foreach (['mrp' => ['mrp', 'MRP'], 'ptr' => ['ptr', 'PTR'], 'pts' => ['pts', 'PTS'], 'netRate' => ['net_rate', 'Net rate']] as $field => [$column, $label]) {
+            if (array_key_exists($field, $input)) {
+                $parseErrors = [];
+                $value = Input::money($input, $field, $label, $parseErrors);
+                if (isset($parseErrors[$field])) {
+                    $errors[$field] = $parseErrors[$field];
+                } elseif ($value !== $now[$column]) {
+                    $errors[$field] = $message($label);
+                }
+            }
+            $input[$field] = $now[$column];
+        }
+        if (array_key_exists('scheme', $input)) {
+            $scheme = Input::scheme(is_string($input['scheme']) ? $input['scheme'] : '');
+            if ($scheme['text'] !== $now['scheme']) {
+                $errors['scheme'] = $message('Scheme');
+            }
+        }
+        $input['scheme'] = $now['scheme'] ?? '';
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        return $input;
     }
 
     /** @param array<string, mixed> $actor */
@@ -175,7 +234,7 @@ final class ProductService
             'name', 'code', 'groupCategoryId', 'categoryId', 'scheme',
             'strip', 'pack', 'mrp', 'ptr', 'pts', 'tagIds', 'badgeIds',
             // Product List (Products > Product) fields.
-            'sku', 'productTypeId', 'productGroupId', 'packagingUnit', 'netRate',
+            'sku', 'productTypeId', 'productGroupId', 'packagingUnit', 'netRate', 'introducedFrom',
             // Extra category tables: { tableId: itemId or null }.
             'customCategories',
         ], $errors);
@@ -257,6 +316,7 @@ final class ProductService
                 $errors[$field] = "{$label} is too large.";
             }
         }
+        $introduced = $this->introducedMonth($input, $current, $errors);
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -330,6 +390,7 @@ final class ProductService
             'pts' => $pts,
             'net_rate' => $netRate,
             'scheme' => $scheme['text'],
+            'introduced_from' => $introduced,
         ], $links, $customCategories);
 
         return [
@@ -346,6 +407,7 @@ final class ProductService
             'ptr' => $ptr,
             'pts' => $pts,
             'scheme' => $scheme,
+            'introducedFrom' => $introduced,
             'tagIds' => $tagIds,
             'badgeIds' => $badgeIds,
             'replaceTerms' => $replaceTerms,
@@ -353,6 +415,63 @@ final class ProductService
             'replaceCustom' => $replaceCustom,
             'changes' => $this->diff($before, $after),
         ];
+    }
+
+    /**
+     * The month a product is introduced in (first day, "Y-m-01").
+     *
+     * New product: the current month unless a later one (up to 24 months ahead) is chosen.
+     * Existing product: fixed once its month has started. While it is still
+     * scheduled it can move to another current or later month, but not past
+     * saved Bonus Calc figures.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed>|null $current
+     * @param array<string, string> $errors
+     */
+    private function introducedMonth(array $input, ?array $current, array &$errors): string
+    {
+        $now = MonthClock::currentMonth();
+        $stored = $current !== null ? substr((string) $current['introduced_from'], 0, 10) : null;
+        $keep = $stored ?? $now;
+        $raw = $input['introducedFrom'] ?? null;
+        if ($raw === null || $raw === '') {
+            return $keep;
+        }
+        $month = Input::month($raw);
+        if ($month === null) {
+            $errors['introducedFrom'] = 'Choose the month this product is introduced in.';
+
+            return $keep;
+        }
+        if ($stored !== null && $month === $stored) {
+            return $stored;
+        }
+        if ($stored !== null && $stored <= $now) {
+            $errors['introducedFrom'] = 'Introduced in is fixed once ' . MonthClock::label($stored) . ' has started.';
+
+            return $stored;
+        }
+        if ($month < $now) {
+            $errors['introducedFrom'] = MonthClock::label($month) . ' is complete. Choose ' . MonthClock::label($now) . ' or a later month.';
+
+            return $keep;
+        }
+        if ($month > MonthClock::addMonths($now, 24)) {
+            $errors['introducedFrom'] = 'Choose a month within the next 24 months.';
+
+            return $keep;
+        }
+        if ($current !== null) {
+            $first = $this->records->firstSavedMonth((int) $current['id']);
+            if ($first !== null && $month > $first) {
+                $errors['introducedFrom'] = 'Bonus Calc already has figures for this product from ' . MonthClock::label($first) . '. Choose that month or earlier.';
+
+                return $keep;
+            }
+        }
+
+        return $month;
     }
 
     /** @return array{tag: list<int>, badge: list<int>} */
@@ -397,6 +516,7 @@ final class ProductService
             'PTS' => ($product['pts'] ?? null) !== null && $product['pts'] !== '' ? (string) $product['pts'] : null,
             'Net rate' => ($product['net_rate'] ?? null) !== null && $product['net_rate'] !== '' ? number_format((float) $product['net_rate'], 2, '.', '') : null,
             'Scheme' => ($product['scheme'] ?? null) !== null && $product['scheme'] !== '' ? $product['scheme'] : null,
+            'Introduced in' => ($product['introduced_from'] ?? null) !== null && $product['introduced_from'] !== '' ? MonthClock::label((string) $product['introduced_from']) : null,
             'Tags' => $this->termList($links['tag'], $terms),
             'Badges' => $this->termList($links['badge'], $terms),
         ];

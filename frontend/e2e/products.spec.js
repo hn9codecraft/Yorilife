@@ -9,8 +9,8 @@ test('category page manages product types and product groups in popups', async (
   await expect(page.locator('h1.page-header__title')).toHaveText('Category')
   const types = page.getByRole('table', { name: 'Product Type' })
   const groups = page.getByRole('table', { name: 'Product Group' })
-  await expect(types.locator('thead th')).toHaveText(['Product Type', 'Products', 'Last Updated', 'Actions'])
-  await expect(groups.locator('thead th')).toHaveText(['Product Group', 'Products', 'Last Updated', 'Actions'])
+  await expect(types.locator('thead th:not(.table-col--fill)')).toHaveText(['Product Type', 'Products', 'Last Updated', 'Actions'])
+  await expect(groups.locator('thead th:not(.table-col--fill)')).toHaveText(['Product Group', 'Products', 'Last Updated', 'Actions'])
   await expect(groups.getByText('No product groups yet')).toBeVisible()
   await expect(groups.getByRole('button', { name: 'Add product group' })).toBeVisible()
 
@@ -68,7 +68,7 @@ test('product list adds a product with type and group, filters it and blocks del
   await page.goto('/products/list')
   await expect(page.locator('h1.page-header__title')).toHaveText('Product')
   const table = page.getByRole('table', { name: 'Products' })
-  await expect(table.locator('thead th')).toHaveText(['', 'Product', 'Product Type', 'Packaging Unit', 'Product Group', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net Rate', 'Actions'])
+  await expect(table.locator('thead th:not(.table-col--fill)')).toHaveText(['', 'Product', 'Introduced In', 'Product Type', 'Packaging Unit', 'Product Group', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net Rate', 'Actions'])
 
   await page.getByRole('button', { name: 'Add product', exact: true }).first().click()
   let modal = page.locator('.modal.show')

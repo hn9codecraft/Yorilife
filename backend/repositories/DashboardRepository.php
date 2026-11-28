@@ -175,8 +175,88 @@ final class DashboardRepository extends Repository
         );
     }
 
-    /** Financial years that have employees on Bonus Calc. @return list<string> */
-    public function bonusYears(): array
+    /**
+     * Headquarters ranked by sales quantity. A line belongs to the headquarters
+     * of its stockist (the same link the Headquarters filter uses); lines of a
+     * stockist with no headquarters are left out of this table.
+     *
+     * @param array{stateId: ?int, headquartersId: ?int, employeeId: ?int} $filters
+     * @return list<array<string, mixed>>
+     */
+    public function topHeadquarters(string $year, ?int $month, array $filters, int $limit): array
+    {
+        [$where, $params] = $this->salesWhere($year, $month, $filters);
+
+        return $this->many(
+            'SELECT lh.id, lh.name, lh.code, loc.name AS state_name, ' . self::SALES_SUMS . ' '
+            . self::SALES_FROM . ' LEFT JOIN locations loc ON loc.id = lh.location_id'
+            . $where . ' AND lh.id IS NOT NULL
+                GROUP BY lh.id, lh.name, lh.code, loc.name
+                ORDER BY sales_qty DESC, bonus DESC, lh.name, lh.id
+                LIMIT ' . max(1, $limit),
+            $params
+        );
+    }
+
+    /**
+     * Employees on the Bonus Calc list of the financial year who are still active
+     * (not deleted, and not removed from that year). The Employee filter applies;
+     * State and Headquarters apply to the employee's own place on the Employee List.
+     *
+     * @param array{stateId: ?int, headquartersId: ?int, employeeId: ?int} $filters
+     */
+    public function activeEmployeeCount(string $year, array $filters): int
+    {
+        $where = ['r.financial_year = ?', 'r.deleted_at IS NULL', 'e.deleted_at IS NULL'];
+        $params = [$year];
+        if ($filters['employeeId'] !== null) {
+            $where[] = 'e.id = ?';
+            $params[] = $filters['employeeId'];
+        }
+        if ($filters['stateId'] !== null) {
+            $where[] = 'e.location_id = ?';
+            $params[] = $filters['stateId'];
+        }
+        if ($filters['headquartersId'] !== null) {
+            $where[] = 'e.location_headquarters_id = ?';
+            $params[] = $filters['headquartersId'];
+        }
+        $row = $this->one(
+            'SELECT COUNT(DISTINCT e.id) AS total
+             FROM bonus_calc_rows r
+             JOIN sales_employees e ON e.id = r.sales_employee_id
+             WHERE ' . implode(' AND ', $where),
+            $params
+        );
+
+        return (int) ($row['total'] ?? 0);
+    }
+
+    /** Products that are not deleted and were introduced on or before the given month start. */
+    public function productsIntroducedBy(string $monthStart): int
+    {
+        return (int) ($this->one('SELECT COUNT(*) AS total FROM products WHERE deleted_at IS NULL AND introduced_from <= ?', [$monthStart])['total'] ?? 0);
+    }
+
+    /** Products that are not deleted and were introduced from one month start to another (both included). */
+    public function productsIntroducedBetween(string $from, string $to): int
+    {
+        return (int) ($this->one('SELECT COUNT(*) AS total FROM products WHERE deleted_at IS NULL AND introduced_from BETWEEN ? AND ?', [$from, $to])['total'] ?? 0);
+    }
+
+    /** Products that are not deleted. */
+    public function productCount(): int
+    {
+        return (int) ($this->one('SELECT COUNT(*) AS total FROM products WHERE deleted_at IS NULL')['total'] ?? 0);
+    }
+
+    /** States (Sales Office locations). They have no status or delete flag, so every row counts. */
+    public function stateCount(): int
+    {
+        return (int) ($this->one('SELECT COUNT(*) AS total FROM locations')['total'] ?? 0);
+    }
+
+    /** Financial years that have employees on Bonus Calc. @return list<string> */    public function bonusYears(): array
     {
         return array_map(
             static fn (array $row): string => (string) $row['financial_year'],

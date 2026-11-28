@@ -19,6 +19,38 @@ export const MONTHS = Object.freeze([
   { value: 12, short: 'Dec', label: 'December' },
 ])
 
+/** Financial-year month order (April to March). Stored month numbers stay 1–12. */
+export const FY_MONTH_ORDER = Object.freeze([4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3])
+
+export const FY_MONTHS = Object.freeze(
+  FY_MONTH_ORDER.map((value) => MONTHS.find((month) => month.value === value)),
+)
+
+/** Calendar year of a month inside a financial year (Apr–Dec: start year; Jan–Mar: next year). */
+export function financialYearMonthYear(fy, month) {
+  const start = Number(String(fy ?? '').slice(0, 4))
+  const number = Number(month)
+  if (!Number.isFinite(start) || start < 2000 || number < 1 || number > 12) return null
+  return number >= 4 ? start : start + 1
+}
+
+/** "Jan 2027" / "January 2027" when the FY is known; otherwise the plain name. */
+export function fyMonthLabel(fy, month, { short = false } = {}) {
+  const meta = MONTHS.find((item) => item.value === Number(month))
+  if (!meta) return ''
+  const name = short ? meta.short : meta.label
+  const year = financialYearMonthYear(fy, month)
+  return year ? `${name} ${year}` : name
+}
+
+/** Apr→Mar options for FY pickers. Pass a FY label to include the calendar year. */
+export function fyMonthOptions(fy = '', { short = false, withYear = Boolean(fy) } = {}) {
+  return FY_MONTHS.map((month) => ({
+    value: String(month.value),
+    label: withYear && fy ? fyMonthLabel(fy, month.value, { short }) : (short ? month.short : month.label),
+  }))
+}
+
 
 /** Quantity fields the month API stores (OP, new purchase, product sales). */
 export const QTY_FIELDS = Object.freeze([
@@ -27,15 +59,11 @@ export const QTY_FIELDS = Object.freeze([
   ['productSalesQty', 'Product sales'],
 ])
 
-/** Hand-entered month columns (formulas and save are not wired yet). */
+/** Hand-typed month columns the month API stores (empty stays empty). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed, see utils/bonus.js. */
 export const SHEET_FIELDS = Object.freeze([
   ['secQty', 'Sec. Qty'],
-  ['secTotalValue', 'Sec. Total Value'],
   ['extraQty', 'Extra Qty'],
-  ['extraValue', 'Extra Value'],
-  ['secSalesValue', 'Sec. Sales Value'],
   ['closingStock', 'Closing Stock'],
-  ['closingStockValue', 'Closing Stock Value'],
 ])
 
 /** Every quantity/value column that a combined product row sums across stockists. */
@@ -59,6 +87,15 @@ export function isFinancialYear(value) {
 
 function yearLabel(start) {
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`
+}
+
+/** A month key "2026-11" → the financial year (April to March) it falls in, "2026-27"; '' when invalid. */
+export function financialYearOfMonthKey(key) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(key ?? ''))
+  if (!match) return ''
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return ''
+  return yearLabel(month >= 4 ? Number(match[1]) : Number(match[1]) - 1)
 }
 
 /** Years the picker offers, plus any extra year already stored. */
@@ -229,21 +266,23 @@ export function filterLines(lines = [], query = '') {
 
 export const BONUS_CSV = Object.freeze({
   filename: 'bonus-calc',
-  headers: ['Employee', 'Employee code', ...MONTHS.map((month) => month.short), 'Total'],
+  headers: ['Employee', 'Employee code', ...FY_MONTHS.map((month) => month.short), 'Total', 'Rate periods'],
 })
 
-export function bonusCsvRecord(row) {
+/** One employee row of the Bonus list CSV. `ratePeriods` names the product rates the year used (Rate History). */
+export function bonusCsvRecord(row, ratePeriods = '') {
   const record = {
     Employee: row.employeeName ?? '',
     'Employee code': row.employeeCode ?? '',
     Total: row.total ?? '',
+    'Rate periods': typeof ratePeriods === 'string' ? ratePeriods : '',
   }
-  for (const month of MONTHS) record[month.short] = row.months?.[String(month.value)] ?? ''
+  for (const month of FY_MONTHS) record[month.short] = row.months?.[String(month.value)] ?? ''
   return record
 }
 
 export const MONTH_CSV = Object.freeze({
-  headers: ['Stockist', 'Stockist code', 'Product', 'Packaging unit', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate', 'OP', 'New purchase', 'Total product', 'Product sales', 'Bonus amount'],
+  headers: ['Stockist', 'Stockist code', 'Product', 'Packaging unit', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate', 'Rate from', 'OP', 'New purchase', 'Total product', 'Product sales', 'Bonus amount'],
 })
 
 export function monthCsvRecord(stockist, line) {
@@ -258,6 +297,8 @@ export function monthCsvRecord(stockist, line) {
     PTS: line.pts ?? '',
     Scheme: line.scheme ?? '',
     'Net rate': line.netRate ?? '',
+    // Month the line's rate starts (Rate History), e.g. "Apr 2026".
+    'Rate from': line.rateFromLabel ?? '',
     OP: normalizeQuantity(line.openingQty) && String(line.openingQty ?? '').trim() ? normalizeQuantity(line.openingQty) : '',
     'New purchase': String(line.newPurchaseQty ?? '').trim() ? normalizeQuantity(line.newPurchaseQty) ?? '' : '',
     'Total product': figures.totalProduct ?? '',
@@ -310,6 +351,9 @@ export function combineProductLines(stockists = []) {
       pts: first.pts,
       scheme: first.scheme,
       netRate: first.netRate,
+      rateFromLabel: first.rateFromLabel ?? null,
+      // A saved line kept an earlier rate than the month's rate (any stockist).
+      rateDiffers: sources.some((line) => Boolean(line.rateDiffers)),
       sources,
     }
     for (const field of QTY_SUM_FIELDS) {
@@ -317,4 +361,15 @@ export function combineProductLines(stockists = []) {
     }
     return row
   })
+}
+
+/** "Entry open till 15 Dec 2026": a month that has ended but still accepts entries. */
+export function entryOpenText(deadlineLabel) {
+  return deadlineLabel ? `Entry open till ${deadlineLabel}` : ''
+}
+
+/** Why a month is read-only: entries closed after its deadline (rates never change either). */
+export function lockedMonthText(monthLabel, deadlineLabel) {
+  const month = monthLabel || 'This month'
+  return deadlineLabel ? `${month} is locked: entries closed after ${deadlineLabel}.` : `${month} is locked.`
 }

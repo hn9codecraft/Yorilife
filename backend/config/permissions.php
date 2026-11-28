@@ -48,6 +48,7 @@ return [
         'products.manage' => 'Add and edit products',
         'products.delete' => 'Delete products (soft delete)',
         'products.restore' => 'Restore deleted products',
+        'products.rates.manage' => 'Add new product rates (Super Admin only)',
         'financial_years.manage' => 'Add financial years',
         'master_sheet.view' => 'View the Master Product Sheet and its history',
         'master_sheet.update' => 'Update Master Product Sheet entries',

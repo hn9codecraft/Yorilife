@@ -206,6 +206,8 @@ export default function ErpDataProvider({ children }) {
           pts: blankToNull(values.pts),
           scheme: values.scheme ?? '',
           netRate: blankToNull(values.netRate),
+          // "2026-11": the month the product is introduced in (the server keeps it once that month has started).
+          introducedFrom: blankToNull(values.introducedFrom),
         }
         // Extra category tables: { tableId: itemId or null }.
         if (values.customCategories) body.customCategories = values.customCategories

@@ -10,6 +10,7 @@ import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import SelectionBar from '../../components/SelectionBar.jsx'
 import SearchableSelect from '../../components/SearchableSelect.jsx'
 import TableSection from '../../components/TableSection.jsx'
+import RateLegend from '../../components/RateLegend.jsx'
 import { CellStack } from '../../components/TableCells.jsx'
 import { LabelNote, MultiSelectField } from '../../components/FormField.jsx'
 import useFormState from '../../hooks/useFormState.js'
@@ -17,15 +18,19 @@ import useRowSelection from '../../hooks/useRowSelection.js'
 import usePermission from '../../data/usePermission.js'
 import { api } from '../../api/client.js'
 import { formatMoney } from '../../data/productList.js'
+import { rateChangeSummary, ratePeriodsText } from '../../data/productRates.js'
 import {
   BONUS_CSV,
   DEFAULT_FINANCIAL_YEAR,
-  MONTHS,
+  FY_MONTHS,
   bonusCsvRecord,
+  fyMonthLabel,
   employeeOptionLabel,
   filterBonusRows,
+  entryOpenText,
   financialYearOptions,
   isFinancialYear,
+  lockedMonthText,
 } from '../../data/bonusCalc.js'
 
 const EMPTY_ROWS = []
@@ -137,6 +142,17 @@ export default function BonusCalcPage() {
   const shown = useMemo(() => filterBonusRows(rows, query), [rows, query])
   const selection = useRowSelection(canManage ? shown : EMPTY_ROWS)
   const years = financialYearOptions(data?.financialYear ? [data.financialYear] : [])
+  // The lock icon marks months whose ENTRIES are locked (after the 15th of the next month, for everyone).
+  // A month that has ended but still accepts entries is shown open; rate changes come from product Rate History.
+  const lockedMonths = useMemo(() => new Set((data?.lockedMonths ?? []).map(Number)), [data])
+  const entryOpen = useMemo(() => new Map((data?.entryOpenMonths ?? []).map((item) => [Number(item.month), item.deadlineLabel])), [data])
+  const entryOpenNotes = useMemo(
+    () => [...entryOpen].map(([month, deadline]) => `${fyMonthLabel(year, month)}: ${entryOpenText(deadline)}`),
+    [entryOpen, year],
+  )
+  const rateChanges = data?.rateChanges ?? []
+  const ratePeriods = data?.ratePeriods ?? []
+  const periodsText = ratePeriodsText(ratePeriods)
 
   const columns = [
     {
@@ -148,28 +164,46 @@ export default function BonusCalcPage() {
         <CellStack strong primary={row.employeeName} secondary={row.employeeCode || `ID ${row.employeeId}`} />
       ),
     },
-    ...MONTHS.map((month) => ({
-      key: month.short,
-      header: month.short,
-      width: 'money',
-      nowrap: true,
-      render: (row) => {
-        const amount = row.months?.[String(month.value)] ?? null
-        const label = amount == null
-          ? `Open ${month.label} for ${row.employeeName}, no figures yet`
-          : `Open ${month.label} for ${row.employeeName}`
-        return (
-          <button
-            type="button"
-            className="bonus-month"
-            aria-label={label}
-            onClick={() => navigate(`/sales/bonus-calc/${year}/${row.employeeId}/${month.value}`)}
-          >
-            {amount == null ? dash() : formatMoney(amount)}
-          </button>
-        )
-      },
-    })),
+    ...FY_MONTHS.map((month) => {
+      const locked = lockedMonths.has(month.value)
+      const openTill = entryOpen.get(month.value)
+      const change = rateChanges.find((item) => item.month === month.value)
+      const shortLabel = fyMonthLabel(year, month.value, { short: true })
+      const fullLabel = fyMonthLabel(year, month.value)
+      return {
+        key: month.short,
+        header: shortLabel,
+        headerNode: (
+          <span className="bonus-month-head">
+            {locked && <i className="bi bi-lock-fill bonus-month-head__lock" title={lockedMonthText(fullLabel, null)} aria-hidden="true" />}
+            {openTill && <i className="bi bi-unlock-fill bonus-month-head__open" title={`${fullLabel}: ${entryOpenText(openTill)}`} aria-hidden="true" />}
+            {shortLabel}
+            {change && <i className="bi bi-tag-fill bonus-month-head__rate" title={`New rates from ${change.label}: ${rateChangeSummary(change)}`} aria-hidden="true" />}
+            {locked && <span className="visually-hidden"> (locked)</span>}
+            {openTill && <span className="visually-hidden"> ({entryOpenText(openTill).toLowerCase()})</span>}
+            {change && <span className="visually-hidden"> (new rates from {change.label})</span>}
+          </span>
+        ),
+        width: 'money',
+        nowrap: true,
+        render: (row) => {
+          const amount = row.months?.[String(month.value)] ?? null
+          const label = amount == null
+            ? `Open ${fullLabel} for ${row.employeeName}, no figures yet`
+            : `Open ${fullLabel} for ${row.employeeName}`
+          return (
+            <button
+              type="button"
+              className="bonus-month"
+              aria-label={label}
+              onClick={() => navigate(`/sales/bonus-calc/${year}/${row.employeeId}/${month.value}`)}
+            >
+              {amount == null ? dash() : formatMoney(amount)}
+            </button>
+          )
+        },
+      }
+    }),
     {
       key: 'total',
       header: 'Total',
@@ -233,7 +267,7 @@ export default function BonusCalcPage() {
                 headers={BONUS_CSV.headers}
                 auditKind="bonus_calc_csv"
                 mask={false}
-                records={shown.map(bonusCsvRecord)}
+                records={shown.map((row) => bonusCsvRecord(row, periodsText))}
               />
             )}
           >
@@ -251,11 +285,13 @@ export default function BonusCalcPage() {
             />
           </FilterBar>
           {canManage && <SelectionBar count={selection.count} onDelete={() => setDeletingMany(true)} onClear={selection.clear} />}
+          <RateLegend periods={ratePeriods} changes={rateChanges} entryLocked={lockedMonths.size > 0} entryOpen={entryOpenNotes} />
           <div className="bonus-year">
           <DataTable
             caption={`Financial Year ${year}`}
             striped
             scroll
+            scrollAfter={0}
             selection={canManage ? {
               isSelected: (row) => selection.isSelected(row.id),
               onToggle: (row) => selection.toggle(row.id),

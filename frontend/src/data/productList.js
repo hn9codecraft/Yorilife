@@ -1,8 +1,10 @@
 // Helpers for Products > Category (Product Type, Product Group) and
 // Products > Product (the product list). Pure functions, unit tested.
 
-/** URL filter keys for the product list. */
-export const PRODUCT_FILTER_DEFAULTS = Object.freeze({ q: '', type: '', group: '' })
+import { MONTHS, financialYearOfMonthKey } from './bonusCalc.js'
+
+/** URL filter keys for the product list (fy = the financial year a product was introduced in). */
+export const PRODUCT_FILTER_DEFAULTS = Object.freeze({ q: '', type: '', group: '', fy: '' })
 
 /** Filter value meaning "no product type / no product group set". */
 export const NONE = 'none'
@@ -12,7 +14,7 @@ export const MAX_AMOUNT = 9999999999.99
 
 export const PRODUCT_CSV = Object.freeze({
   filename: 'products',
-  headers: ['Product name', 'SKU', 'Product type', 'Packaging unit', 'Product group', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate'],
+  headers: ['Product name', 'SKU', 'Product type', 'Packaging unit', 'Product group', 'Introduced in', 'Financial year', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate'],
 })
 
 export const PRODUCT_CATEGORY_CSV = Object.freeze({
@@ -127,7 +129,74 @@ export function formatMoney(value) {
   return Number.isFinite(number) ? `₹ ${moneyFormat.format(number)}` : null
 }
 
-/** Products that match the search (name / SKU) and the type / group filters. */
+/** The financial year ("2026-27", April to March) a product was introduced in, or ''. */
+export function productFinancialYear(product) {
+  return product?.introducedFinancialYear || financialYearOfMonthKey(product?.introducedFrom)
+}
+
+/** Has the product's introduction month not started yet? */
+export function isScheduledProduct(product) {
+  return product?.introducedStatus === 'scheduled'
+}
+
+/** "2026-27" → "FY 2026-27". */
+export const fyName = (fy) => (fy ? `FY ${fy}` : '')
+
+/** Financial years for the list filter: every year a product was introduced in, plus the current one, oldest first. */
+export function productFyOptions(products = [], currentFy = '') {
+  const years = new Set(products.map(productFinancialYear).filter(Boolean))
+  if (currentFy) years.add(currentFy)
+  return [...years].sort().map((fy) => ({ value: fy, label: fyName(fy) }))
+}
+
+/** "Apr 2026 – Mar 2027" for a financial year. */
+export function fyRangeLabel(fy) {
+  const start = Number(String(fy ?? '').slice(0, 4))
+  return Number.isFinite(start) && start >= 2000 ? `Apr ${start} – Mar ${start + 1}` : ''
+}
+
+const monthParts = (key) => {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(key ?? ''))
+  const month = match ? Number(match[2]) : 0
+  return month >= 1 && month <= 12 ? { year: Number(match[1]), month } : null
+}
+const monthText = (key) => {
+  const parts = monthParts(key)
+  return parts ? `${MONTHS[parts.month - 1].short} ${parts.year}` : ''
+}
+
+/**
+ * Months a product can be introduced in: the current month and the next `ahead` months,
+ * each labelled with its financial year. A month already chosen is always kept in the list.
+ */
+export function introducedMonthOptions(currentKey, selectedKey = '', ahead = 24) {
+  const current = monthParts(currentKey)
+  if (!current) return []
+  const options = []
+  let year = current.year
+  let month = current.month
+  for (let step = 0; step <= ahead; step += 1) {
+    const key = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`
+    options.push({ value: key, label: `${MONTHS[month - 1].short} ${year} · ${fyName(financialYearOfMonthKey(key))}` })
+    month += 1
+    if (month > 12) { month = 1; year += 1 }
+  }
+  if (selectedKey && !options.some((option) => option.value === selectedKey) && monthParts(selectedKey)) {
+    options.unshift({ value: selectedKey, label: `${monthText(selectedKey)} · ${fyName(financialYearOfMonthKey(selectedKey))}` })
+  }
+  return options
+}
+
+/** Overview figures: all products, those introduced in the financial year, and those that start in a later month. */
+export function introducedStats(products = [], fy = '') {
+  return {
+    total: products.length,
+    inFy: fy ? products.filter((product) => productFinancialYear(product) === fy).length : 0,
+    scheduled: products.filter(isScheduledProduct).length,
+  }
+}
+
+/** Products that match the search (name / SKU) and the type / group / financial-year filters. */
 export function filterProducts(products = [], filters = PRODUCT_FILTER_DEFAULTS) {
   const q = clean(filters.q).toLowerCase()
   const matchRef = (value, wanted) => {
@@ -138,6 +207,7 @@ export function filterProducts(products = [], filters = PRODUCT_FILTER_DEFAULTS)
   return products.filter((product) => {
     if (!matchRef(product.productTypeId, filters.type)) return false
     if (!matchRef(product.productGroupId, filters.group)) return false
+    if (filters.fy && productFinancialYear(product) !== filters.fy) return false
     if (!q) return true
     return [product.name, product.sku ?? product.code].filter(Boolean).join(' ').toLowerCase().includes(q)
   })
@@ -151,6 +221,8 @@ export function productCsvRecord(product, types, groups) {
     'Product type': types.get(String(product.productTypeId ?? ''))?.name ?? '',
     'Packaging unit': product.packagingUnit ?? '',
     'Product group': groups.get(String(product.productGroupId ?? ''))?.name ?? '',
+    'Introduced in': product.introducedLabel ?? '',
+    'Financial year': productFinancialYear(product),
     MRP: product.mrp ?? '',
     PTR: product.ptr ?? '',
     PTS: product.pts ?? '',

@@ -4,20 +4,54 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Services\MonthClock;
+use App\Services\ProductRateBook;
+
 final class ProductRepository extends Repository
 {
-    private const COLUMNS = 'id, name, code, category_id, product_type_id, product_group_id, packaging_unit, strip, pack, mrp, ptr, pts, net_rate, scheme, scheme_buy_qty, scheme_free_qty, deleted_at, created_at, updated_at';
+    private const COLUMNS = 'id, name, code, category_id, product_type_id, product_group_id, packaging_unit, strip, pack, mrp, ptr, pts, net_rate, scheme, scheme_buy_qty, scheme_free_qty, introduced_from, deleted_at, created_at, updated_at';
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Products with the rates in force this month (from Rate History).
+     *
+     * @return list<array<string, mixed>>
+     */
     public function all(): array
     {
-        return $this->many('SELECT ' . self::COLUMNS . ' FROM products ORDER BY name, id');
+        return $this->withCurrentRates($this->many('SELECT ' . self::COLUMNS . ' FROM products ORDER BY name, id'));
     }
 
-    /** @return array<string, mixed>|null */
+    /** @return array<string, mixed>|null the product with the rates in force this month */
     public function find(int $id): ?array
     {
-        return $this->one('SELECT ' . self::COLUMNS . ' FROM products WHERE id = ?', [$id]);
+        $row = $this->one('SELECT ' . self::COLUMNS . ' FROM products WHERE id = ?', [$id]);
+
+        return $row === null ? null : $this->withCurrentRates([$row])[0];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withCurrentRates(array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $book = ProductRateBook::load(array_map(static fn (array $row): int => (int) $row['id'], $rows));
+        $month = MonthClock::currentMonth();
+        foreach ($rows as &$row) {
+            $rate = $book->rateFor((int) $row['id'], $month);
+            if ($rate === null) {
+                continue;
+            }
+            foreach (['mrp', 'ptr', 'pts', 'scheme', 'scheme_buy_qty', 'scheme_free_qty', 'net_rate'] as $column) {
+                $row[$column] = $rate[$column];
+            }
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /** @return array<int, array{tag: list<int>, badge: list<int>}> */
@@ -52,6 +86,9 @@ final class ProductRepository extends Repository
     /** @param array<string, mixed> $fields */
     public function insert(array $fields): int
     {
+        // A product is introduced in the current month unless the caller says otherwise.
+        $fields += ['introduced_from' => MonthClock::currentMonth()];
+
         return (int) $this->run(
             fn (): int => $this->insertRow('products', $fields),
             ['products_active_code_unique' => ['code' => 'An active product already uses this code.', 'sku' => 'An active product already uses this SKU.']]
@@ -65,6 +102,21 @@ final class ProductRepository extends Repository
             fn () => $this->updateRow('products', $id, $fields),
             ['products_active_code_unique' => ['code' => 'An active product already uses this code.', 'sku' => 'An active product already uses this SKU.']]
         );
+    }
+
+    /** First month ("Y-m-01") with a saved Bonus Calc line for the product, or null. */
+    public function firstSavedMonth(int $productId): ?string
+    {
+        $first = null;
+        $rows = $this->many('SELECT financial_year, month FROM bonus_calc_lines WHERE product_id = ? GROUP BY financial_year, month', [$productId]);
+        foreach ($rows as $row) {
+            $start = MonthClock::monthStart((string) $row['financial_year'], (int) $row['month']);
+            if ($first === null || $start < $first) {
+                $first = $start;
+            }
+        }
+
+        return $first;
     }
 
     /** Is this code/SKU used by another product that is not deleted? (case-insensitive collation) */

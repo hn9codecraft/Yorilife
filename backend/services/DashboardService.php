@@ -66,7 +66,7 @@ final class DashboardService
 
         $sections = [];
         if ($can('sales.view')) {
-            $sections['sales'] = $this->sales($filters);
+            $sections['sales'] = $this->sales($filters, $can('products.view'), $can('sales_office.view'));
         }
         $counts = $this->counts($can('sales_office.view'), $can('products.view'));
         if ($counts !== []) {
@@ -106,23 +106,6 @@ final class DashboardService
         $start = (int) substr($financialYear, 0, 4);
 
         return $month >= 4 ? $start : $start + 1;
-    }
-
-    /** @return array{0: string, 1: int} financial year and month just before this one */
-    public static function previousMonth(string $financialYear, int $month): array
-    {
-        if ($month === 4) {
-            return [self::shiftYear($financialYear, -1), 3];
-        }
-
-        return [$financialYear, $month === 1 ? 12 : $month - 1];
-    }
-
-    public static function shiftYear(string $financialYear, int $by): string
-    {
-        $start = (int) substr($financialYear, 0, 4) + $by;
-
-        return sprintf('%04d-%02d', $start, ($start + 1) % 100);
     }
 
     /**
@@ -174,7 +157,7 @@ final class DashboardService
     }
 
     /** @param array<string, mixed> $filters @return array<string, mixed> */
-    private function sales(array $filters): array
+    private function sales(array $filters, bool $withProducts, bool $withStates): array
     {
         $year = $filters['year'];
         $month = $filters['month'];
@@ -185,20 +168,12 @@ final class DashboardService
         ];
 
         $current = $this->figures->salesTotals($year, $month, $scope);
-        if ($month !== null) {
-            [$prevYear, $prevMonth] = self::previousMonth($year, $month);
-            $previous = $this->figures->salesTotals($prevYear, $prevMonth, $scope);
-            $comparison = [
-                'basis' => 'month',
-                'label' => BonusCalcMath::MONTH_SHORT[$prevMonth] . ' ' . self::calendarYear($prevYear, $prevMonth),
-            ];
-        } else {
-            $prevYear = self::shiftYear($year, -1);
-            $previous = $this->figures->salesTotals($prevYear, null, $scope);
-            $comparison = ['basis' => 'year', 'label' => 'FY ' . $prevYear];
-        }
+        $periodStart = MonthClock::monthStart($year, $month ?? 4);
+        $periodEnd = MonthClock::monthStart($year, $month ?? 3);
 
         $monthly = $this->figures->monthlyTotals($year, $scope);
+        // Which product rates the year's figures use (Rate History), e.g. "Apr–Oct 2026 rate", "From Nov 2026 rate".
+        $rateChanges = ProductRateBook::load()->yearChanges($year, (new BonusCalcRepository())->productNames());
         $trend = [];
         foreach (self::FY_MONTHS as $number) {
             $row = $monthly[$number] ?? [];
@@ -214,14 +189,19 @@ final class DashboardService
 
         return [
             'kpis' => [
-                'salesQty' => $this->pair($current['sales_qty'], $previous['sales_qty']),
-                'bonus' => $this->pair($current['bonus'], $previous['bonus']),
-                'openingPurchase' => $this->pair($current['opening_purchase'], $previous['opening_purchase']),
-                'salesValue' => $this->pair($current['sales_value'], $previous['sales_value']),
-                'activeStockists' => ['current' => $current['active_stockists'], 'previous' => $previous['active_stockists']],
+                'salesQty' => BonusCalcMath::moneyString($current['sales_qty']),
+                'bonus' => BonusCalcMath::moneyString($current['bonus']),
+                'openingPurchase' => BonusCalcMath::moneyString($current['opening_purchase']),
+                'salesValue' => BonusCalcMath::moneyString($current['sales_value']),
+                'activeStockists' => $current['active_stockists'],
+                // Live counts for the cards. A count from another module is null (card hidden) without that module's permission.
+                // Products introduced up to the end of the chosen month (or financial year), and those introduced in it.
+                'totalProducts' => $withProducts ? $this->figures->productsIntroducedBy($periodEnd) : null,
+                'newProducts' => $withProducts ? $this->figures->productsIntroducedBetween($periodStart, $periodEnd) : null,
+                'activeEmployees' => $this->figures->activeEmployeeCount($year, $scope),
+                'totalStates' => $withStates ? $this->figures->stateCount() : null,
                 'lines' => $current['line_count'],
             ],
-            'comparison' => $comparison,
             'trend' => $trend,
             'topEmployees' => array_map(fn (array $row): array => [
                 'id' => Presenter::id($row['id']),
@@ -234,12 +214,24 @@ final class DashboardService
                 'code' => $this->text($row['code'] ?? null),
                 'headquartersName' => $this->text($row['headquarters_name'] ?? null),
             ] + $this->sums($row), $this->figures->topStockists($year, $month, $scope, self::TOP_LIMIT)),
+            'topHeadquarters' => array_map(fn (array $row): array => [
+                'id' => Presenter::id($row['id']),
+                'name' => $this->text($row['name'] ?? null) ?? 'Unnamed headquarters',
+                'code' => $this->text($row['code'] ?? null),
+                'stateName' => $this->text($row['state_name'] ?? null),
+            ] + $this->sums($row), $this->figures->topHeadquarters($year, $month, $scope, self::TOP_LIMIT)),
             'topProducts' => array_map(fn (array $row): array => [
                 'id' => Presenter::id($row['id']),
                 'name' => $this->text($row['name'] ?? null) ?? 'Unnamed product',
                 'code' => $this->text($row['code'] ?? null),
                 'packagingUnit' => $this->text($row['packaging_unit'] ?? null),
             ] + $this->sums($row), $this->figures->topProducts($year, $month, $scope, self::TOP_LIMIT)),
+            'ratePeriods' => ProductRateBook::yearPeriods($year, $rateChanges),
+            'rateChanges' => array_map(static fn (array $change): array => [
+                'month' => (int) substr($change['monthStart'], 5, 2),
+                'label' => MonthClock::label($change['monthStart']),
+                'products' => $change['products'],
+            ], $rateChanges),
         ];
     }
 
@@ -338,12 +330,6 @@ final class DashboardService
         ], $this->bonus->activeEmployees());
 
         return $options;
-    }
-
-    /** @return array{current: string, previous: string} */
-    private function pair(string $current, string $previous): array
-    {
-        return ['current' => BonusCalcMath::moneyString($current), 'previous' => BonusCalcMath::moneyString($previous)];
     }
 
     /** @param array<string, mixed> $row @return array<string, string> */

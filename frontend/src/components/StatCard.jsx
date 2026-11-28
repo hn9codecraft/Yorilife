@@ -6,21 +6,18 @@ import { Link } from 'react-router'
  *
  *   <StatCardGroup label="Grand total">
  *     <StatCard label="OP" value="0.00" hint="3 products" />
- *     <StatCard label="Bonus" value="₹ 0.00" hint="3 products" accent />
+ *     <StatCard label="Bonus" value="₹ 0.00" hint="3 products" tone="warning" />
  *   </StatCardGroup>
  *
  * Optional:
  *   to     the whole card links to the page the figure comes from (drill-down)
- *   trend  { direction: 'up' | 'down' | 'flat' | 'new' | 'none', text } shown as a
- *          small coloured chip before the hint, e.g. "+12% vs Oct 2026"
- *   tone   light tint from the design-system colours:
- *          'primary' | 'info' | 'success' | 'warning' | 'danger' | 'accent'
+ *   tone   colours the card (gradient wash, 4px bar, border, label, hover lift):
+ *          'primary' | 'info' | 'success' | 'warning' | 'danger' | 'accent' | 'violet' | 'cyan'
  *          (warning / danger also mark an alert count above zero)
  */
-export function StatCard({ label, value, unit = null, hint = null, accent = false, fitChars = null, to = null, trend = null, tone = null }) {
+export function StatCard({ label, value, unit = null, hint = null, fitChars = null, to = null, tone = null }) {
   const className = [
     'stat-card',
-    accent && 'stat-card--accent',
     to && 'stat-card--link',
     tone && `stat-card--tone-${tone}`,
   ].filter(Boolean).join(' ')
@@ -31,12 +28,7 @@ export function StatCard({ label, value, unit = null, hint = null, accent = fals
         <span className="stat-card__number" style={{ '--stat-chars': fitChars ?? Math.max(String(value ?? '').length, 6) }}>{value}</span>
         {unit ? <span className="stat-card__unit">{unit}</span> : null}
       </p>
-      {(trend || hint) ? (
-        <p className="stat-card__hint">
-          {trend ? <span className={`stat-card__trend stat-card__trend--${trend.direction}`}>{trend.text}</span> : null}
-          {hint ? <span className="stat-card__hint-text">{hint}</span> : null}
-        </p>
-      ) : null}
+      {hint ? <p className="stat-card__hint">{hint}</p> : null}
     </>
   )
 
@@ -51,6 +43,20 @@ export function StatCard({ label, value, unit = null, hint = null, accent = fals
     <article className={className} role="listitem">
       {body}
     </article>
+  )
+}
+
+/**
+ * A sign between two cards of a group, for figures that add up ("−", "=").
+ * Decorative: the cards carry the values. Wraps onto its own row on narrow screens.
+ *
+ *   <StatCard label="Total" ... /><StatCardOperator symbol="−" /><StatCard label="Extra" ... />
+ */
+export function StatCardOperator({ symbol }) {
+  return (
+    <span className="stat-card-operator" aria-hidden="true">
+      {symbol}
+    </span>
   )
 }
 

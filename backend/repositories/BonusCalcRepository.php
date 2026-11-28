@@ -97,33 +97,29 @@ final class BonusCalcRepository extends Repository
     }
 
     /**
-     * Month bonus totals for the employees on one financial year.
+     * Saved lines (Sec. Qty, Extra Qty, scheme, PTS) of the employees on one financial year, for the Sec. Sales Value totals of the list.
      *
      * @param list<int> $employeeIds
-     * @return array<int, array<int, array{total: string, count: int}>>
+     * @return array<int, array<int, list<array<string, mixed>>>> saved lines by employee id, then month
      */
-    public function monthTotals(string $year, array $employeeIds): array
+    public function sheetLinesForYear(string $year, array $employeeIds): array
     {
         if ($employeeIds === []) {
             return [];
         }
         $marks = implode(', ', array_fill(0, count($employeeIds), '?'));
         $rows = $this->many(
-            "SELECT sales_employee_id, month, SUM(bonus_amount) AS total, COUNT(*) AS line_count
+            "SELECT sales_employee_id, month, sec_qty, extra_qty, scheme, pts
              FROM bonus_calc_lines
-             WHERE financial_year = ? AND sales_employee_id IN ({$marks})
-             GROUP BY sales_employee_id, month",
+             WHERE financial_year = ? AND sales_employee_id IN ({$marks})",
             [$year, ...$employeeIds]
         );
-        $totals = [];
+        $lines = [];
         foreach ($rows as $row) {
-            $totals[(int) $row['sales_employee_id']][(int) $row['month']] = [
-                'total' => (string) $row['total'],
-                'count' => (int) $row['line_count'],
-            ];
+            $lines[(int) $row['sales_employee_id']][(int) $row['month']][] = $row;
         }
 
-        return $totals;
+        return $lines;
     }
 
     /** Active Sales Office employees for the picker. @return list<array<string, mixed>> */
@@ -184,11 +180,36 @@ final class BonusCalcRepository extends Repository
         return $byId;
     }
 
+    /** Every product (deleted ones too), id => name. @return array<int, string> */
+    public function productNames(): array
+    {
+        $names = [];
+        foreach ($this->many('SELECT id, name FROM products ORDER BY name, id') as $row) {
+            $names[(int) $row['id']] = (string) $row['name'];
+        }
+
+        return $names;
+    }
+
+    /** @param list<int> $months */
+    public function employeeHasLinesInMonths(string $year, int $employeeId, array $months): bool
+    {
+        if ($months === []) {
+            return false;
+        }
+        $marks = implode(', ', array_fill(0, count($months), '?'));
+
+        return $this->exists(
+            "SELECT 1 FROM bonus_calc_lines WHERE financial_year = ? AND sales_employee_id = ? AND month IN ({$marks}) LIMIT 1",
+            [$year, $employeeId, ...$months]
+        );
+    }
+
     /** @return list<array<string, mixed>> */
     public function activeProducts(): array
     {
         return $this->many(
-            'SELECT id, name, packaging_unit, mrp, ptr, pts, scheme, net_rate, deleted_at
+            'SELECT id, name, packaging_unit, mrp, ptr, pts, scheme, net_rate, introduced_from, deleted_at
              FROM products
              WHERE deleted_at IS NULL
              ORDER BY name, id'
@@ -203,7 +224,7 @@ final class BonusCalcRepository extends Repository
         }
         $marks = implode(', ', array_fill(0, count($ids), '?'));
         $rows = $this->many(
-            "SELECT id, name, packaging_unit, mrp, ptr, pts, scheme, net_rate, deleted_at
+            "SELECT id, name, packaging_unit, mrp, ptr, pts, scheme, net_rate, introduced_from, deleted_at
              FROM products WHERE id IN ({$marks})",
             $ids
         );
@@ -221,7 +242,7 @@ final class BonusCalcRepository extends Repository
         return $this->many(
             'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
                     product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
-                    opening_qty, new_purchase_qty, product_sales_qty, bonus_amount
+                    opening_qty, new_purchase_qty, product_sales_qty, sec_qty, extra_qty, closing_stock, bonus_amount
              FROM bonus_calc_lines
              WHERE financial_year = ? AND sales_employee_id = ? AND month = ?',
             [$year, $employeeId, $month]

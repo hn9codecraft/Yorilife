@@ -128,6 +128,10 @@ final class MasterSheetService
             ? ($inclusion !== null || $stripPack !== null || $mrp !== null || $ptr !== null || $pts !== null)
             : !$this->sameSheet($previous, $fields);
         $schemeChanged = $scheme !== null && ($product['scheme'] ?? null) !== $scheme['text'];
+        if ($schemeChanged) {
+            // The product scheme is a rate: it changes only from the product's Rate History (with a start month and reason).
+            throw HttpException::validation(['scheme' => 'Scheme changes only from Rate History. Open the product and use Add new rate.']);
+        }
 
         if (!$sheetChanged && !$schemeChanged) {
             return;

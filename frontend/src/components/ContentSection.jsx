@@ -1,5 +1,5 @@
 /**
- * A titled block of a page (e.g. Dashboard "Sales performance"): an h2,
+ * A titled panel of a page (e.g. Dashboard "Sales performance"): an h2,
  * optional muted note and optional actions on the right, then the content.
  * No icon next to the heading. Styles: theme.css "Content sections".
  *
@@ -8,7 +8,7 @@
 export default function ContentSection({ title, note, actions, children, className = '', id }) {
   const headingId = id ? `${id}-title` : undefined
   return (
-    <section className={`content-section${className ? ` ${className}` : ''}`} aria-labelledby={headingId} id={id}>
+    <section className={`content-section panel${className ? ` ${className}` : ''}`} aria-labelledby={headingId} id={id}>
       <div className="content-section__header">
         <div className="min-w-0">
           <h2 className="content-section__title" id={headingId}>{title}</h2>

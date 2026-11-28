@@ -24,9 +24,6 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame('2026-27', DashboardService::financialYearFor(new DateTimeImmutable('2026-11-25', $tz)));
         self::assertSame('2025-26', DashboardService::financialYearFor(new DateTimeImmutable('2026-03-31', $tz)));
         self::assertSame('2026-27', DashboardService::financialYearFor(new DateTimeImmutable('2026-04-01', $tz)));
-        self::assertSame(['2025-26', 3], DashboardService::previousMonth('2026-27', 4));
-        self::assertSame(['2026-27', 12], DashboardService::previousMonth('2026-27', 1));
-        self::assertSame(['2026-27', 7], DashboardService::previousMonth('2026-27', 8));
         self::assertSame(2027, DashboardService::calendarYear('2026-27', 2));
         self::assertSame(2026, DashboardService::calendarYear('2026-27', 12));
     }
@@ -34,14 +31,27 @@ final class DashboardTest extends FeatureTestCase
     public function testLiveFiguresIgnoreDeletedRowsAndShowEditsImmediately(): void
     {
         $admin = $this->signedInAs('admin', 'dash-admin@example.test');
-        $year = DashboardService::shiftYear(DashboardService::financialYearFor($this->today()), -1);
+        $year = $this->previousFinancialYear();
 
         $asha = $this->employee($admin, 'Asha', 'Rao', 'EMP-1');
         $bina = $this->employee($admin, 'Bina', 'Shah', 'EMP-2');
         $cap = $this->product($admin, 'Yori Cap', '80.00', '120.00');
         $tab = $this->product($admin, 'Yori Tab', '10.00', '40.00');
-        $ambica = $this->stockist($admin, ['name' => 'Ambica Medical', 'code' => 'STK-1', 'assignedEmployeeId' => $asha]);
-        $shree = $this->stockist($admin, ['name' => 'Shree Pharma', 'code' => 'STK-2', 'assignedEmployeeId' => $bina]);
+        $states = $admin->request('GET', '/api/locations')['body']['data']['locations'];
+        $stateCount = count($states);
+        $surat = $admin->request('POST', '/api/location-headquarters', ['locationId' => $states[0]['id'], 'name' => 'Surat', 'code' => '12']);
+        self::assertSame(201, $surat['status'], $surat['raw']);
+        $suratId = null;
+        foreach ($surat['body']['data']['locations'] as $location) {
+            foreach ($location['headquarters'] as $office) {
+                if ($office['name'] === 'Surat') {
+                    $suratId = (int) $office['id'];
+                }
+            }
+        }
+        self::assertNotNull($suratId);
+        $ambica = $this->stockist($admin, ['name' => 'Ambica Medical', 'code' => 'STK-1', 'assignedEmployeeId' => $asha, 'locationHeadquartersId' => $suratId]);
+        $shree = $this->stockist($admin, ['name' => 'Shree Pharma', 'code' => 'STK-2', 'assignedEmployeeId' => $bina, 'locationHeadquartersId' => $suratId]);
         $spare = $this->stockist($admin, [
             'name' => 'Spare Store',
             'code' => 'STK-3',
@@ -68,15 +78,23 @@ final class DashboardTest extends FeatureTestCase
         $data = $this->dashboard($admin, $year);
         $sales = $data['sections']['sales'];
         // Asha: 4 × 80 + 6 × 10 = 380; Bina: 1 × 80 = 80.
-        self::assertSame('11.00', $sales['kpis']['salesQty']['current']);
-        self::assertSame('460.00', $sales['kpis']['bonus']['current']);
-        self::assertSame('22.00', $sales['kpis']['openingPurchase']['current']);
+        self::assertSame('11.00', $sales['kpis']['salesQty']);
+        self::assertSame('460.00', $sales['kpis']['bonus']);
+        self::assertSame('22.00', $sales['kpis']['openingPurchase']);
         // Sales value = product sales × MRP on the line: 4 × 120 + 6 × 40 + 1 × 120.
-        self::assertSame('840.00', $sales['kpis']['salesValue']['current']);
-        self::assertSame('0.00', $sales['kpis']['salesValue']['previous']);
-        self::assertSame(['current' => 2, 'previous' => 0], $sales['kpis']['activeStockists']);
-        self::assertSame('0.00', $sales['kpis']['salesQty']['previous']);
-        self::assertSame('year', $sales['comparison']['basis']);
+        self::assertSame('840.00', $sales['kpis']['salesValue']);
+        self::assertSame(2, $sales['kpis']['activeStockists']);
+        // Card counts: products not deleted, employees on this year's Bonus Calc list who are active, every state.
+        self::assertSame(2, $sales['kpis']['totalProducts']);
+        self::assertSame(2, $sales['kpis']['activeEmployees']);
+        self::assertSame($stateCount, $sales['kpis']['totalStates']);
+        // Top headquarters: both stockists sit in Surat, so all 11 units land there.
+        self::assertCount(1, $sales['topHeadquarters']);
+        self::assertSame('Surat', $sales['topHeadquarters'][0]['name']);
+        self::assertSame($states[0]['name'], $sales['topHeadquarters'][0]['stateName']);
+        self::assertSame('11.00', $sales['topHeadquarters'][0]['salesQty']);
+        self::assertSame('460.00', $sales['topHeadquarters'][0]['bonus']);
+        self::assertArrayNotHasKey('comparison', $sales);
         self::assertCount(12, $sales['trend']);
         self::assertSame(4, $sales['trend'][0]['month']);
         self::assertSame('10.00', $sales['trend'][0]['salesQty']);
@@ -96,22 +114,24 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame(1, $alerts['licences']['within90']);
         self::assertSame(0, $alerts['licences']['expired']);
 
-        // Month filter compares with the month before (May vs April).
+        // Month filter shows that month only.
         $may = $this->dashboard($admin, $year, ['month' => '5']);
-        self::assertSame('1.00', $may['sections']['sales']['kpis']['salesQty']['current']);
-        self::assertSame('10.00', $may['sections']['sales']['kpis']['salesQty']['previous']);
-        self::assertSame('month', $may['sections']['sales']['comparison']['basis']);
-        self::assertSame('120.00', $may['sections']['sales']['kpis']['salesValue']['current']);
-        self::assertSame('720.00', $may['sections']['sales']['kpis']['salesValue']['previous']);
-        self::assertSame(['current' => 1, 'previous' => 1], $may['sections']['sales']['kpis']['activeStockists']);
+        self::assertSame('1.00', $may['sections']['sales']['kpis']['salesQty']);
+        self::assertSame('120.00', $may['sections']['sales']['kpis']['salesValue']);
+        self::assertSame(1, $may['sections']['sales']['kpis']['activeStockists']);
         $june = $this->dashboard($admin, $year, ['month' => '6']);
-        self::assertSame(['current' => 0, 'previous' => 1], $june['sections']['sales']['kpis']['activeStockists']);
-        self::assertSame('0.00', $june['sections']['sales']['kpis']['salesValue']['current']);
+        self::assertSame(0, $june['sections']['sales']['kpis']['activeStockists']);
+        self::assertSame('0.00', $june['sections']['sales']['kpis']['salesValue']);
         // Employee filter.
         $onlyBina = $this->dashboard($admin, $year, ['employeeId' => (string) $bina]);
-        self::assertSame('80.00', $onlyBina['sections']['sales']['kpis']['bonus']['current']);
-        self::assertSame('120.00', $onlyBina['sections']['sales']['kpis']['salesValue']['current']);
-        self::assertSame(1, $onlyBina['sections']['sales']['kpis']['activeStockists']['current']);
+        self::assertSame('80.00', $onlyBina['sections']['sales']['kpis']['bonus']);
+        self::assertSame('120.00', $onlyBina['sections']['sales']['kpis']['salesValue']);
+        self::assertSame(1, $onlyBina['sections']['sales']['kpis']['activeStockists']);
+        self::assertSame(1, $onlyBina['sections']['sales']['kpis']['activeEmployees']);
+        self::assertSame('80.00', $onlyBina['sections']['sales']['topHeadquarters'][0]['bonus']);
+        // Headquarters filter: a headquarters with no sales leaves the table empty.
+        $otherHq = $this->dashboard($admin, $year, ['headquartersId' => (string) ($suratId + 1000)]);
+        self::assertSame([], $otherHq['sections']['sales']['topHeadquarters']);
 
         // An edit shows on the very next request (no cache).
         $this->saveMonth($admin, $year, $asha, 4, [
@@ -119,9 +139,9 @@ final class DashboardTest extends FeatureTestCase
             ['stockistId' => $ambica, 'productId' => $tab, 'openingQty' => '2', 'newPurchaseQty' => '0', 'productSalesQty' => '6'],
         ]);
         $edited = $this->dashboard($admin, $year);
-        self::assertSame('16.00', $edited['sections']['sales']['kpis']['salesQty']['current']);
-        self::assertSame('860.00', $edited['sections']['sales']['kpis']['bonus']['current']);
-        self::assertSame('1440.00', $edited['sections']['sales']['kpis']['salesValue']['current']);
+        self::assertSame('16.00', $edited['sections']['sales']['kpis']['salesQty']);
+        self::assertSame('860.00', $edited['sections']['sales']['kpis']['bonus']);
+        self::assertSame('1440.00', $edited['sections']['sales']['kpis']['salesValue']);
 
         // A licence date changed straight in the database is picked up too.
         Database::connection()->prepare('UPDATE stockists SET food_licence_valid_upto = ? WHERE id = ?')
@@ -135,17 +155,19 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame(200, $admin->request('POST', "/api/products/{$tab}/delete", [])['status']);
         $afterProduct = $this->dashboard($admin, $year);
         self::assertSame(1, $afterProduct['sections']['counts']['products']);
-        self::assertSame('10.00', $afterProduct['sections']['sales']['kpis']['salesQty']['current']);
-        self::assertSame('1200.00', $afterProduct['sections']['sales']['kpis']['salesValue']['current']);
+        self::assertSame(1, $afterProduct['sections']['sales']['kpis']['totalProducts']);
+        self::assertSame('10.00', $afterProduct['sections']['sales']['kpis']['salesQty']);
+        self::assertSame('1200.00', $afterProduct['sections']['sales']['kpis']['salesValue']);
         self::assertNotContains('Yori Tab', array_column($afterProduct['sections']['sales']['topProducts'], 'name'));
 
         // Soft-deleted employee: gone from the count, the sales and the filter list.
         self::assertSame(200, $admin->request('POST', "/api/sales-employees/{$bina}/delete", [])['status']);
         $afterEmployee = $this->dashboard($admin, $year);
         self::assertSame(1, $afterEmployee['sections']['counts']['employees']);
-        self::assertSame('9.00', $afterEmployee['sections']['sales']['kpis']['salesQty']['current']);
-        self::assertSame('1080.00', $afterEmployee['sections']['sales']['kpis']['salesValue']['current']);
-        self::assertSame(1, $afterEmployee['sections']['sales']['kpis']['activeStockists']['current']);
+        self::assertSame(1, $afterEmployee['sections']['sales']['kpis']['activeEmployees']);
+        self::assertSame('9.00', $afterEmployee['sections']['sales']['kpis']['salesQty']);
+        self::assertSame('1080.00', $afterEmployee['sections']['sales']['kpis']['salesValue']);
+        self::assertSame(1, $afterEmployee['sections']['sales']['kpis']['activeStockists']);
         self::assertNotContains('Bina Shah', array_column($afterEmployee['sections']['sales']['topEmployees'], 'name'));
         self::assertNotContains('Bina Shah', array_column($afterEmployee['options']['employees'], 'name'));
 
@@ -161,10 +183,12 @@ final class DashboardTest extends FeatureTestCase
         $ashaRow = array_values(array_filter($rows, static fn (array $row): bool => (int) $row['employeeId'] === $asha))[0];
         self::assertSame(200, $admin->request('POST', "/api/bonus-calc/rows/{$ashaRow['id']}/delete", [])['status']);
         $afterRow = $this->dashboard($admin, $year);
-        self::assertSame('0.00', $afterRow['sections']['sales']['kpis']['salesQty']['current']);
-        self::assertSame('0.00', $afterRow['sections']['sales']['kpis']['salesValue']['current']);
-        self::assertSame(0, $afterRow['sections']['sales']['kpis']['activeStockists']['current']);
+        self::assertSame('0.00', $afterRow['sections']['sales']['kpis']['salesQty']);
+        self::assertSame('0.00', $afterRow['sections']['sales']['kpis']['salesValue']);
+        self::assertSame(0, $afterRow['sections']['sales']['kpis']['activeStockists']);
         self::assertSame([], $afterRow['sections']['sales']['topEmployees']);
+        self::assertSame([], $afterRow['sections']['sales']['topHeadquarters']);
+        self::assertSame(0, $afterRow['sections']['sales']['kpis']['activeEmployees']);
     }
 
     public function testSectionsFollowPermissionsAndInputIsValidated(): void
@@ -179,7 +203,7 @@ final class DashboardTest extends FeatureTestCase
         self::assertArrayNotHasKey('announcements', $data['sections']);
         self::assertArrayNotHasKey('system', $data['sections']);
         self::assertSame(DashboardService::financialYearFor($this->today()), $data['filters']['financialYear']);
-        self::assertSame('0.00', $data['sections']['sales']['kpis']['salesQty']['current']);
+        self::assertSame('0.00', $data['sections']['sales']['kpis']['salesQty']);
 
         self::assertError($sales->request('GET', '/api/dashboard?financialYear=2026-2027'), 422, 'validation_failed');
         self::assertError($sales->request('GET', '/api/dashboard?month=13'), 422, 'validation_failed');
@@ -189,6 +213,14 @@ final class DashboardTest extends FeatureTestCase
         $admin = $this->signedInAs('admin', 'dash-admin2@example.test');
         $adminData = $this->dashboard($admin, null);
         self::assertSame(['sales', 'counts', 'alerts'], array_keys($adminData['sections']));
+    }
+
+    /** The financial year before the current one, e.g. 2025-26 while it is 2026-27. */
+    private function previousFinancialYear(): string
+    {
+        $start = (int) substr(DashboardService::financialYearFor($this->today()), 0, 4) - 1;
+
+        return sprintf('%04d-%02d', $start, ($start + 1) % 100);
     }
 
     private function today(): DateTimeImmutable

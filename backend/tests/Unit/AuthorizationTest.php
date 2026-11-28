@@ -30,9 +30,13 @@ final class AuthorizationTest extends TestCase
 
     public function testAdminHasEveryBusinessPermission(): void
     {
+        // Changing product rates is Super Admin only (Rate History).
+        $superAdminOnly = ['products.rates.manage'];
         foreach (Authorization::permissionsFor('super_admin') as $permission) {
-            self::assertTrue(Authorization::can(self::user('admin'), $permission), $permission);
+            self::assertSame(!in_array($permission, $superAdminOnly, true), Authorization::can(self::user('admin'), $permission), $permission);
         }
+        self::assertFalse(Authorization::can(self::user('sales_manager'), 'products.rates.manage'));
+        self::assertFalse(Authorization::can(self::user('sales_user'), 'products.rates.manage'));
     }
 
     public function testSalesUserMayOnlyViewBusinessScreens(): void

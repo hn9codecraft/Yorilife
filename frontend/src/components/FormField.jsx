@@ -65,6 +65,25 @@ export function TextField({ id, label, required, error, help, className, value, 
   )
 }
 
+/** Multi-line text, e.g. the reason for a change. Same wiring as TextField. */
+export function TextAreaField({ id, label, required, error, help, className, value, onChange, rows = 3, ...inputProps }) {
+  return (
+    <FormField id={id} label={label} required={required} error={error} help={help} className={className}>
+      <textarea
+        id={id}
+        rows={rows}
+        className={`form-control${error ? ' is-invalid' : ''}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={describedBy(id, error, help)}
+        aria-required={required || undefined}
+        {...inputProps}
+      />
+    </FormField>
+  )
+}
+
 // options: [{ value, label }]; `placeholder` adds an empty first option.
 export function SelectField({ id, label, required, error, help, className, value, onChange, options, placeholder, disabled }) {
   return (

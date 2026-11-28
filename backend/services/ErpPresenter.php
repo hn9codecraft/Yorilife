@@ -284,6 +284,8 @@ final class ErpPresenter
     /** @param array<int, int> $customCategories table id => item id */
     public static function product(array $row, array $tagIds = [], array $badgeIds = [], array $customCategories = []): array
     {
+        $introduced = isset($row['introduced_from']) && $row['introduced_from'] !== null ? substr((string) $row['introduced_from'], 0, 10) : null;
+
         return [
             'id' => Presenter::id($row['id']),
             'name' => $row['name'],
@@ -300,6 +302,11 @@ final class ErpPresenter
             'pts' => self::money($row['pts'] ?? null),
             'netRate' => self::money($row['net_rate'] ?? null),
             'scheme' => $row['scheme'] ?? null,
+            // The month the product is introduced in, its financial year (April to March) and whether it has started.
+            'introducedFrom' => $introduced === null ? null : MonthClock::key($introduced),
+            'introducedLabel' => $introduced === null ? null : MonthClock::label($introduced),
+            'introducedFinancialYear' => $introduced === null ? null : MonthClock::financialYear($introduced),
+            'introducedStatus' => $introduced === null ? null : ($introduced > MonthClock::currentMonth() ? 'scheduled' : 'live'),
             'tagIds' => array_map(Presenter::id(...), $tagIds),
             'badgeIds' => array_map(Presenter::id(...), $badgeIds),
             // Extra category tables: { tableId: itemId }.

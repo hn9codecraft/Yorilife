@@ -47,6 +47,7 @@ final class BonusCalcController
             (string) ($request->params['financialYear'] ?? ''),
             Input::pathId($request->params, 'Employee not found.', 'employeeId'),
             (string) ($request->params['month'] ?? ''),
+            $request->user,
         ));
     }
 
@@ -57,6 +58,7 @@ final class BonusCalcController
             Input::pathId($request->params, 'Employee not found.', 'employeeId'),
             (string) ($request->params['month'] ?? ''),
             $request->json(),
+            $request->user,
         ));
     }
 }

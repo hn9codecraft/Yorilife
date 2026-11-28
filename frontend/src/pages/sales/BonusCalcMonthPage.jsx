@@ -1,33 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
+import ContentSection from '../../components/ContentSection.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import ExportCsvButton from '../../components/ExportCsvButton.jsx'
 import SearchInput from '../../components/SearchInput.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import Modal from '../../components/Modal.jsx'
-import MultiSelect from '../../components/MultiSelect.jsx'
+import Tabs from '../../components/Tabs.jsx'
 import TableSection, { TableSectionStack } from '../../components/TableSection.jsx'
-import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
+import { StatCard, StatCardGroup, StatCardOperator } from '../../components/StatCard.jsx'
+import { StatusTag } from '../../components/TableCells.jsx'
 import usePermission from '../../data/usePermission.js'
 import useRouteMeta from '../../hooks/useRouteMeta.js'
 import { api } from '../../api/client.js'
 import { formatMoney } from '../../data/productList.js'
+import { monthKeyLabel, rateChangeSummary } from '../../data/productRates.js'
+import { closingStockValue, extraValue, secSalesValue, secTotalValue, sheetValueTotals } from '../../utils/bonus.js'
 import {
   MONTH_CSV,
   MONTHS,
+  fyMonthLabel,
   QTY_FIELDS,
   SHEET_FIELDS,
   combineProductLines,
+  entryOpenText,
   filterLines,
   formatQuantity,
   isFinancialYear,
+  lockedMonthText,
   monthCsvRecord,
-  monthTotals,
   normalizeQuantity,
   quantityError,
-  selectedStockists,
 } from '../../data/bonusCalc.js'
 
 function fieldKey(line, field) {
@@ -50,10 +55,6 @@ function showQuantity(value) {
   return formatQuantity(value) ?? dash()
 }
 
-function statQuantity(value) {
-  return formatQuantity(value) ?? formatQuantity(0)
-}
-
 function statMoney(value) {
   return formatMoney(value) ?? formatMoney(0)
 }
@@ -64,24 +65,26 @@ function countLabel(count, singular, plural) {
 }
 
 function MonthStats({ totals, label, hint }) {
+  // Sec. Total Value − Extra Value = Sec. Sales Value; Closing Stock Value stands alone.
   const items = [
-    ['OP', statQuantity(totals.openingQty)],
-    ['New purchase', statQuantity(totals.newPurchaseQty)],
-    ['Total product', statQuantity(totals.totalProduct)],
-    ['Sales', statQuantity(totals.productSalesQty)],
-    ['Bonus', statMoney(totals.bonusAmount)],
-  ]
+    ['Sec. Total Value', totals.secTotalValue, 'info', '−'],
+    ['Extra Value', totals.extraValue, 'warning', '='],
+    ['Sec. Sales Value', totals.secSalesValue, 'success', null],
+    ['Closing Stock Value', totals.closingStockValue, 'cyan', null],
+  ].map(([name, value, tone, sign]) => [name, statMoney(value), tone, sign])
   // Same text size on every card, set by the longest figure in the row.
   const fitChars = Math.max(6, ...items.map(([, value]) => String(value).length))
   return (
     <StatCardGroup label={label}>
-      {items.map(([name, value]) => (
-        <StatCard key={name} label={name} value={value} hint={hint} accent={name === 'Bonus'} fitChars={fitChars} />
+      {items.map(([name, value, tone, sign]) => (
+        <Fragment key={name}>
+          <StatCard label={name} value={value} hint={hint} tone={tone} fitChars={fitChars} />
+          {sign && <StatCardOperator symbol={sign} />}
+        </Fragment>
       ))}
     </StatCardGroup>
   )
 }
-
 export default function BonusCalcMonthPage() {
   const canManage = usePermission('sales.manage')
   const routeMeta = useRouteMeta()
@@ -99,11 +102,12 @@ export default function BonusCalcMonthPage() {
   const [formError, setFormError] = useState(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  // null means All stockists.
-  const [selectedIds, setSelectedIds] = useState(null)
+  // 'all' is the read-only total of every stockist; otherwise the id of one stockist, whose table is editable.
+  const [tab, setTab] = useState('all')
+  const [pendingTab, setPendingTab] = useState(null)
 
   useEffect(() => {
-    setSelectedIds(null)
+    setTab('all')
   }, [fy, employeeId, monthNumber])
 
   useEffect(() => {
@@ -154,32 +158,49 @@ export default function BonusCalcMonthPage() {
     })
   }, [sheet, drafts, query])
 
-  const allIds = useMemo(() => view.map((stockist) => String(stockist.id)), [view])
-  const activeIds = useMemo(() => {
-    if (selectedIds == null) return allIds
-    const allowed = new Set(allIds)
-    return selectedIds.map(String).filter((id) => allowed.has(id))
-  }, [selectedIds, allIds])
-  const isAll = selectedIds == null || (allIds.length > 0 && activeIds.length === allIds.length)
-  const picked = selectedStockists(view, isAll ? null : activeIds)
+  const tabs = useMemo(() => [
+    { value: 'all', label: 'All stockists' },
+    ...view.map((stockist) => ({ value: String(stockist.id), label: stockist.name })),
+  ], [view])
+  const activeStockist = tab === 'all' ? null : (view.find((stockist) => String(stockist.id) === tab) ?? null)
+  const isAll = activeStockist === null
+  const activeTab = isAll ? 'all' : tab
+  const picked = useMemo(() => (isAll ? view : [activeStockist]), [isAll, view, activeStockist])
   const combined = useMemo(() => combineProductLines(picked), [picked])
-  const editable = Boolean(canManage && picked.length === 1)
-  const tableRows = editable ? (picked[0]?.shown ?? []) : filterLines(combined, query)
+  // Entries close after the cutoff day of the next month, for every role (Super Admin too). A month that has
+  // ended but is not locked yet stays editable: its saved rates are fixed, but quantities can still be entered.
+  const locked = Boolean(sheet?.locked)
+  const entryOpenTill = !locked && sheet?.rateLocked ? entryOpenText(sheet.entryDeadlineLabel) : ''
+  const editable = Boolean(activeStockist && canManage && !locked)
+  const tableRows = editable ? activeStockist.shown : filterLines(combined, query)
   const productCount = combined.length
-  const grand = monthTotals(picked)
+  // Totals add up each stockist's own lines, so All stockists is exactly the sum of the stockist tabs (no cent lost to rounding a combined quantity).
+  const grand = sheetValueTotals(picked.flatMap((stockist) => stockist.lines ?? []))
   const back = `/sales/bonus-calc?year=${encodeURIComponent(fy || '')}`
   const employee = sheet?.employee
   const subtitle = employee
-    ? `${monthMeta?.label ?? ''} · Financial Year ${fy}${employee.employeeCode ? ` · ${employee.employeeCode}` : employee.id ? ` · ID ${employee.id}` : ''}`
+    ? `${fyMonthLabel(fy, monthNumber) || monthMeta?.label || ''} · Financial Year ${fy}${employee.employeeCode ? '' : employee.id ? ` · ID ${employee.id}` : ''}`
     : undefined
-  const crumbLabel = employee && monthMeta ? `${employee.name} - ${monthMeta.label}` : (monthMeta?.label ?? 'Bonus month')
+  // The employee ID sits next to the name as small muted text; the sub line then leaves it out.
+  const heading = employee?.name
+    ? (
+      <>
+        {employee.name}
+        {employee.employeeCode && <> <span className="page-header__title-meta">({employee.employeeCode})</span></>}
+        {locked && <> <StatusTag tone="neutral" title={lockedMonthText(monthMeta?.label, sheet?.entryDeadlineLabel)}><i className="bi bi-lock-fill" aria-hidden="true" /> Locked</StatusTag></>}
+        {entryOpenTill && <> <StatusTag tone="success" title={`${monthMeta?.label} has ended. Quantities can be entered until ${sheet.entryDeadlineLabel}.`}><i className="bi bi-unlock-fill" aria-hidden="true" /> {entryOpenTill}</StatusTag></>}
+      </>
+    )
+    : 'Bonus month'
+  const monthTitle = fyMonthLabel(fy, monthNumber) || monthMeta?.label || 'Bonus month'
+  const crumbLabel = employee && monthMeta ? `${employee.name} - ${monthTitle}` : monthTitle
   const breadcrumbs = routeMeta.breadcrumbs.map((crumb, index, all) => (
     index === all.length - 1 ? { label: crumbLabel } : crumb
   ))
-  const dirty = Boolean(canManage && sheet && sheet.stockists.some((stockist) => stockist.lines.some((line) => {
+  const dirty = Boolean(editable && sheet && sheet.stockists.some((stockist) => stockist.lines.some((line) => {
     const draft = drafts[lineKey(line)]
     if (!draft) return false
-    return QTY_FIELDS.some(([field]) => Object.prototype.hasOwnProperty.call(draft, field) && String(draft[field]) !== String(line[field] ?? ''))
+    return [...QTY_FIELDS, ...SHEET_FIELDS].some(([field]) => Object.prototype.hasOwnProperty.call(draft, field) && String(draft[field]) !== String(line[field] ?? ''))
   })))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
 
@@ -202,20 +223,27 @@ export default function BonusCalcMonthPage() {
   }
 
   async function save() {
-    if (!sheet || saving) return
+    if (!sheet || saving || !activeStockist) return
     const lines = []
     const errors = {}
-    for (const stockist of sheet.stockists) {
+    // Save writes the open stockist only.
+    for (const stockist of sheet.stockists.filter((item) => String(item.id) === String(activeStockist.id))) {
       for (const line of stockist.lines) {
         const values = {
           openingQty: valueOf(line, 'openingQty'),
           newPurchaseQty: valueOf(line, 'newPurchaseQty'),
           productSalesQty: valueOf(line, 'productSalesQty'),
         }
-        const touched = Object.values(values).some((item) => String(item).trim() !== '')
+        // Sec. Qty, Extra Qty and Closing Stock stay empty (null) until something is typed.
+        const sheetValues = Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, valueOf(line, field)]))
+        const touched = [...Object.values(values), ...Object.values(sheetValues)].some((item) => String(item).trim() !== '')
         if (!touched && !line.saved) continue
         for (const [field, label] of QTY_FIELDS) {
           const message = quantityError(values[field], label)
+          if (message) errors[fieldKey(line, field)] = message
+        }
+        for (const [field, label] of SHEET_FIELDS) {
+          const message = quantityError(sheetValues[field], label)
           if (message) errors[fieldKey(line, field)] = message
         }
         lines.push({
@@ -224,6 +252,7 @@ export default function BonusCalcMonthPage() {
           openingQty: normalizeQuantity(values.openingQty) ?? '0.00',
           newPurchaseQty: normalizeQuantity(values.newPurchaseQty) ?? '0.00',
           productSalesQty: normalizeQuantity(values.productSalesQty) ?? '0.00',
+          ...Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, String(sheetValues[field]).trim() === '' ? null : normalizeQuantity(sheetValues[field])])),
         })
       }
     }
@@ -232,6 +261,10 @@ export default function BonusCalcMonthPage() {
       setFormError('Some quantities are not valid.')
       return
     }
+    await performSave(lines)
+  }
+
+  async function performSave(lines) {
     setSaving(true)
     setFormError(null)
     try {
@@ -248,38 +281,40 @@ export default function BonusCalcMonthPage() {
     }
   }
 
-  const stockistOptions = view.map((stockist) => ({
-    value: String(stockist.id),
-    label: stockist.name,
-    keywords: stockist.code,
-  }))
   const exportStockist = editable
-    ? picked[0]
+    ? activeStockist
     : { name: picked.map((stockist) => stockist.name).join('; '), code: '' }
   const exportRecords = tableRows.map((line) => monthCsvRecord(exportStockist, line))
   const noStockists = sheet && sheet.stockists.length === 0
   const noProducts = sheet && sheet.stockists.length > 0 && sheet.stockists.every((stockist) => stockist.lines.length === 0)
   const unassigned = picked.filter((stockist) => stockist.assigned === false)
-  const tableCaption = editable
-    ? `${picked[0].name} products`
-    : (isAll ? 'Products for all stockists' : `Products for ${picked.map((stockist) => stockist.name).join(', ')}`)
+  const tableCaption = isAll ? 'Products for all stockists' : `${activeStockist.name} products`
 
-  function onStockistsChange(ids) {
-    const allowed = new Set(allIds)
-    const next = ids.map(String).filter((id) => allowed.has(id))
-    if (next.length === 0 || next.length === allIds.length) setSelectedIds(null)
-    else setSelectedIds(next)
+  function switchTab(next) {
+    setTab(next)
+    setPendingTab(null)
+    setDrafts({})
+    setFieldErrors({})
+    setFormError(null)
+    setSaved(false)
+  }
+
+  // Typed figures belong to the open stockist, so leaving it asks first.
+  function selectTab(next) {
+    if (next === activeTab) return
+    if (dirty) setPendingTab(next)
+    else switchTab(next)
   }
 
   return (
     <PageShell
-      title={employee?.name || 'Bonus month'}
+      title={heading}
       subtitle={subtitle}
       breadcrumbs={breadcrumbs}
       actions={(
         <>
           <Link className="btn btn-outline-secondary" to={back}>Back</Link>
-          {canManage && status === 'ready' && !noStockists && !noProducts && (
+          {editable && status === 'ready' && !noStockists && !noProducts && (
             <button type="button" className="btn btn-primary" onClick={save} aria-busy={saving || undefined} disabled={saving}>
               {saving && <span className="spinner-border spinner-border-sm" aria-hidden="true" />} {saving ? 'Saving…' : 'Save'}
             </button>
@@ -304,15 +339,41 @@ export default function BonusCalcMonthPage() {
       )}
       {status === 'ready' && sheet && (
         <>
-          <section className="bonus-grand" aria-labelledby="bonus-grand-title">
-            <h2 id="bonus-grand-title" className="bonus-grand__title">Grand total</h2>
+          <ContentSection id="bonus-grand" title={isAll ? 'Grand total' : `Grand total · ${activeStockist.name}`}>
             <MonthStats
               totals={grand}
               label="Grand total"
               hint={`${countLabel(picked.length, 'stockist', 'stockists')} · ${countLabel(productCount, 'product', 'products')}`}
             />
-          </section>
-          <p className="bonus-note">Rates are kept from the first save of each product, so a later price change does not change this month.</p>
+          </ContentSection>
+          {locked && (
+            <div className="alert alert-light" role="status">
+              <i className="bi bi-lock-fill" aria-hidden="true" />
+              <div>
+                <strong>{lockedMonthText(monthMeta?.label, sheet.entryDeadlineLabel)}</strong>
+                {' '}Nobody can add or change figures now, Super Admin included. Saved rates never change.
+              </div>
+            </div>
+          )}
+          {entryOpenTill && (
+            <div className="alert alert-light" role="status">
+              <i className="bi bi-unlock-fill" aria-hidden="true" />
+              <div>
+                <strong>{entryOpenTill}.</strong>
+                {' '}{monthMeta?.label} has ended, so its rates are fixed. Quantities can still be entered until {sheet.entryDeadlineLabel}.
+                {' '}New rates can only start from {monthKeyLabel(sheet.currentMonth)} or later.
+              </div>
+            </div>
+          )}
+          {(sheet.rateChanges ?? []).length > 0 && (
+            <div className="alert alert-info" role="status">
+              <i className="bi bi-tag-fill" aria-hidden="true" />
+              <div>
+                <strong>New rates from {monthKeyLabel(sheet.monthKey)}:</strong> {rateChangeSummary({ products: sheet.rateChanges })}.
+                {' '}The Rate from column shows the rate each product uses this month.
+              </div>
+            </div>
+          )}
           {saved && <div className="alert alert-success" role="status">Saved.</div>}
           {formError && (
             <div className="alert alert-danger" role="alert">
@@ -330,17 +391,21 @@ export default function BonusCalcMonthPage() {
           {noProducts && (
             <EmptyState
               icon="bi-box2"
-              title="No products yet"
-              text="Add products on the Product list. They appear here for every stockist."
+              title="No products in this month"
+              text={sheet.productsLater > 0
+                ? 'Products appear here from the month they are introduced in. Check the Introduced In month on the Product list.'
+                : 'Add products on the Product list. They appear here for every stockist.'}
             />
           )}
           {!noStockists && !noProducts && (
-            <>
-              <p className="bonus-sheet-note">
-                {editable
-                  ? `Enter figures for ${picked[0].name}.`
-                  : 'Figures are the total of the selected stockists. Select one stockist to enter values.'}
-              </p>
+            <Tabs label="Stockists" tabs={tabs} value={activeTab} onChange={selectTab}>
+              {isAll && (
+                <p className="bonus-sheet-note">
+                  {locked
+                    ? 'Figures are the total of all stockists. This month is locked, so stockist tabs are read-only.'
+                    : 'Figures are the total of all stockists. Open a stockist tab to enter values.'}
+                </p>
+              )}
               {unassigned.length > 0 && (
                 <p className="bonus-sheet-note">
                   {unassigned.length === 1
@@ -355,18 +420,6 @@ export default function BonusCalcMonthPage() {
                   actions={(
                     <>
                       <SearchInput value={query} onChange={setQuery} label="Search products" placeholder="Search product name" />
-                      <MultiSelect
-                        id="bonus-stockists"
-                        className="searchable-select--toolbar"
-                        label="Stockists"
-                        labelHidden
-                        placeholder="Select stockists"
-                        options={stockistOptions}
-                        value={isAll ? allIds : activeIds}
-                        onChange={onStockistsChange}
-                        allOption={{ label: 'All stockists' }}
-                        countLabel={(count) => `${count} stockists`}
-                      />
                       <ExportCsvButton
                         name={`bonus-calc-${fy}-${monthMeta?.short ?? month}`}
                         headers={MONTH_CSV.headers}
@@ -396,7 +449,7 @@ export default function BonusCalcMonthPage() {
                   </div>
                 </TableSection>
               </TableSectionStack>
-            </>
+            </Tabs>
           )}
         </>
       )}
@@ -412,6 +465,19 @@ export default function BonusCalcMonthPage() {
         )}
       >
         Leave this month? The quantities you typed have not been saved.
+      </Modal>
+      <Modal
+        open={pendingTab !== null}
+        onClose={() => setPendingTab(null)}
+        title="Unsaved changes"
+        footer={(
+          <>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setPendingTab(null)}>Stay</button>
+            <button type="button" className="btn btn-primary" onClick={() => switchTab(pendingTab)}>Discard and switch</button>
+          </>
+        )}
+      >
+        Switch tab? The quantities you typed for this stockist have not been saved and will be discarded.
       </Modal>
     </PageShell>
   )
@@ -450,6 +516,44 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     },
   })
 
+  const secTotalValueColumn = {
+    key: 'secTotalValue',
+    header: 'Sec. Total Value',
+    width: 'money',
+    nowrap: true,
+    render: (row) => showMoney(secTotalValue(row)),
+  }
+
+  const extraValueColumn = {
+    key: 'extraValue',
+    header: 'Extra Value',
+    width: 'money',
+    nowrap: true,
+    render: (row) => showMoney(extraValue(row)),
+  }
+
+  const secSalesValueColumn = {
+    key: 'secSalesValue',
+    header: 'Sec. Sales Value',
+    width: 'money',
+    nowrap: true,
+    render: (row) => showMoney(secSalesValue(row)),
+  }
+
+  const closingStockValueColumn = {
+    key: 'closingStockValue',
+    header: 'Closing Stock Value',
+    width: 'money',
+    nowrap: true,
+    render: (row) => showMoney(closingStockValue(row)),
+  }
+
+  const computedAfter = {
+    secQty: [secTotalValueColumn],
+    extraQty: [extraValueColumn, secSalesValueColumn],
+    closingStock: [closingStockValueColumn],
+  }
+
   return [
     {
       key: 'productName',
@@ -464,6 +568,23 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     money('pts', 'PTS'),
     { key: 'scheme', header: 'Scheme', width: 'sm', nowrap: true, render: (row) => (row.scheme ? row.scheme : dash()) },
     money('netRate', 'Net Rate'),
-    ...SHEET_FIELDS.map(([field, header]) => qty(field, header)),
+    {
+      // Month the product's rate starts (Rate History). A saved line keeps the rate it was saved with.
+      key: 'rateFrom',
+      header: 'Rate from',
+      width: 'sm',
+      nowrap: true,
+      title: (row) => (row.rateDiffers ? 'Saved with an earlier rate; saved figures keep the rate they were saved with.' : row.rateFromLabel ?? ''),
+      render: (row) => (row.rateFromLabel
+        ? (
+          <span className="rate-from">
+            {row.rateFromLabel}
+            {row.rateDiffers && <StatusTag tone="warning" title="Saved with an earlier rate">Saved rate</StatusTag>}
+          </span>
+        )
+        : dash()),
+    },
+    // Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed (utils/bonus.js): no input, shown after their quantity.
+    ...SHEET_FIELDS.flatMap(([field, header]) => [qty(field, header), ...(computedAfter[field] ?? [])]),
   ]
 }

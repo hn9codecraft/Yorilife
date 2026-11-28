@@ -286,7 +286,7 @@ export default function SearchableSelect({
 
   return (
     <FormField id={id} label={label} required={required} error={error} help={help} className={className} labelHidden={labelHidden}>
-      <div className="searchable-select" ref={wrapRef} onBlur={onBlur}>
+      <div className={`searchable-select${clearable && current && !disabled ? ' searchable-select--clearable' : ''}`} ref={wrapRef} onBlur={onBlur}>
         <div className="searchable-select__control" ref={controlRef}>
           <input
             ref={inputRef}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import TableCard from '../../components/TableCard.jsx'
@@ -9,14 +10,17 @@ import FormModal from '../../components/FormModal.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import ExportCsvButton from '../../components/ExportCsvButton.jsx'
 import SearchableSelect from '../../components/SearchableSelect.jsx'
+import ContentSection from '../../components/ContentSection.jsx'
+import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
 import { LabelNote, TextField } from '../../components/FormField.jsx'
-import { CellStack, ChipList } from '../../components/TableCells.jsx'
+import { CellStack, ChipList, StatusTag } from '../../components/TableCells.jsx'
 import useErpData from '../../data/useErpData.js'
 import usePermission from '../../data/usePermission.js'
 import useEditor from '../../hooks/useEditor.js'
 import useFormState from '../../hooks/useFormState.js'
 import useRowSelection from '../../hooks/useRowSelection.js'
 import useUrlFilters from '../../hooks/useUrlFilters.js'
+import { financialYearOfMonthKey } from '../../data/bonusCalc.js'
 import {
   NONE,
   PRODUCT_CSV,
@@ -25,8 +29,15 @@ import {
   customCategoryName,
   filterProducts,
   formatMoney,
+  fyName,
+  fyRangeLabel,
+  introducedMonthOptions,
+  introducedStats,
+  isScheduledProduct,
   moneyError,
   productCsvRecord,
+  productFinancialYear,
+  productFyOptions,
 } from '../../data/productList.js'
 
 const MONEY_FIELDS = [
@@ -39,9 +50,17 @@ const MONEY_FIELDS = [
 const optionsOf = (records) => records.map((record) => ({ value: String(record.id), label: record.name }))
 const idOrBlank = (value) => (value == null ? '' : String(value))
 
-/** Add / edit a product. Only the name is required. */
-function ProductForm({ formId, record, products, types, groups, customTables = [], onSave }) {
+/**
+ * Add / edit a product. Only the name is required.
+ * Rates (MRP, PTR, PTS, Scheme, Net Rate) are set here when the product is added
+ * (its opening rate). After that they change only from the product's Rate History
+ * ("Add new rate", Super Admin, with a start month and reason), so on edit they are read-only.
+ */
+function ProductForm({ formId, record, products, types, groups, customTables = [], currentMonth, onSave }) {
   const customKey = (table) => `custom_${table.id}`
+  const ratesLocked = Boolean(record?.id)
+  // "Introduced in" is open for a new product and while the product has not started; then it is fixed.
+  const introducedLocked = Boolean(record?.id) && !isScheduledProduct(record)
   const form = useFormState(
     {
       // Extra category tables from the Category page, one dropdown each.
@@ -56,10 +75,16 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
       pts: record?.pts ?? '',
       scheme: record?.scheme ?? '',
       netRate: record?.netRate ?? '',
+      introducedFrom: record?.introducedFrom ?? currentMonth,
     },
     (values) => {
       const errors = {}
       if (!values.name.trim()) errors.name = 'Enter the product name.'
+      // Blank means the current month, which the server also uses when the field is left out.
+      const introduced = values.introducedFrom || currentMonth
+      if (!introducedLocked && introduced && !introducedMonthOptions(currentMonth, record?.introducedFrom).some((option) => option.value === introduced)) {
+        errors.introducedFrom = 'Choose the month this product is introduced in.'
+      }
       const sku = values.sku.trim().toLowerCase()
       if (sku && products.some((product) => product.id !== record?.id && (product.sku ?? product.code ?? '').trim().toLowerCase() === sku)) {
         errors.sku = 'An active product already uses this SKU.'
@@ -89,6 +114,7 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
     pts: values.pts.toString().trim(),
     scheme: values.scheme.trim(),
     netRate: values.netRate.toString().trim(),
+    introducedFrom: values.introducedFrom || currentMonth,
     customCategories: Object.fromEntries(customTables.map((table) => [String(table.id), values[customKey(table)] || null])),
   })
 
@@ -115,6 +141,25 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
         autoComplete="off"
         className="col-12 col-md-6"
       />
+      <SearchableSelect
+        id={form.fieldId('introducedFrom')}
+        label={<LabelNote label="Introduced In" note="month and financial year" />}
+        ariaLabel="Introduced In"
+        value={form.values.introducedFrom || currentMonth}
+        onChange={form.set('introducedFrom')}
+        options={introducedMonthOptions(currentMonth, record?.introducedFrom)}
+        placeholder="Select month"
+        noResultsText="No month matches"
+        error={form.errors.introducedFrom}
+        disabled={introducedLocked}
+        className="col-12 col-md-6"
+      />
+      <p className="form-text col-12 col-md-6 rate-form__hint align-self-center">
+        <i className={`bi ${introducedLocked ? 'bi-lock' : 'bi-info-circle'}`} aria-hidden="true" />{' '}
+        {introducedLocked
+          ? `Fixed: ${record.introducedLabel} has started. It counts in ${fyName(productFinancialYear(record))}.`
+          : `Counts in ${fyName(financialYearOfMonthKey(form.values.introducedFrom || currentMonth))}. Bonus Calc offers it, and its rates start, from this month.`}
+      </p>
       <SearchableSelect
         id={form.fieldId('productTypeId')}
         label={<LabelNote label="Product Type" note="from Category" />}
@@ -167,6 +212,12 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
           className="col-12 col-md-6"
         />
       ))}
+      {ratesLocked && (
+        <p className="form-text col-12 rate-form__hint">
+          <i className="bi bi-lock" aria-hidden="true" /> Rates change only from Rate History, from a chosen month with a reason.
+          {' '}<Link to={`/products/list/${record.id}`}>Open Rate History</Link>
+        </p>
+      )}
       <TextField
         id={form.fieldId('scheme')}
         label={<LabelNote label="Scheme" note="e.g. 10+1" />}
@@ -175,7 +226,8 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
         error={form.errors.scheme}
         maxLength={50}
         autoComplete="off"
-        className="col-12 col-md-6"
+        readOnly={ratesLocked}
+        className={`col-12 col-md-6${ratesLocked ? ' rate-field--locked' : ''}`}
       />
       {MONEY_FIELDS.map(([field, label]) => (
         <TextField
@@ -188,7 +240,8 @@ function ProductForm({ formId, record, products, types, groups, customTables = [
           inputMode="decimal"
           autoComplete="off"
           placeholder="0.00"
-          className="col-6 col-md-3"
+          readOnly={ratesLocked}
+          className={`col-6 col-md-3${ratesLocked ? ' rate-field--locked' : ''}`}
         />
       ))}
     </form>
@@ -215,6 +268,13 @@ export default function ProductListPage() {
   const rows = filterProducts(products, filters)
   const selection = useRowSelection(rows)
 
+  // "Today" comes from the server (India time), never from the browser clock.
+  const currentMonth = state.meta?.currentMonth ?? ''
+  const currentFy = state.meta?.currentFinancialYear ?? financialYearOfMonthKey(currentMonth)
+  const statsFy = filters.fy || currentFy
+  const stats = introducedStats(products, statsFy)
+  const fyOptions = productFyOptions(products, currentFy)
+
   const typeOptions = [{ value: NONE, label: 'No product type' }, ...optionsOf(types)]
   const groupOptions = [{ value: NONE, label: 'No product group' }, ...optionsOf(groups)]
   const optionLabel = (options, value) => options.find((option) => option.value === value)?.label ?? value
@@ -222,6 +282,7 @@ export default function ProductListPage() {
     filters.q && { key: 'q', label: `Search: ${filters.q}` },
     filters.type && { key: 'type', label: `Product type: ${optionLabel(typeOptions, filters.type)}` },
     filters.group && { key: 'group', label: `Product group: ${optionLabel(groupOptions, filters.group)}` },
+    filters.fy && { key: 'fy', label: `Introduced in: ${fyName(filters.fy)}` },
   ].filter(Boolean).map((chip) => ({ ...chip, onRemove: () => setFilter(chip.key, '') }))
 
   const money = (key, header) => ({
@@ -239,7 +300,29 @@ export default function ProductListPage() {
       sticky: 'start',
       truncate: true,
       title: (product) => [product.name, product.sku].filter(Boolean).join(' · '),
-      render: (product) => <CellStack strong primary={product.name} secondary={product.sku ? `SKU ${product.sku}` : null} />,
+      render: (product) => (
+        <Link to={`/products/list/${product.id}`} className="table-link" aria-label={`${product.name}: open rate history`}>
+          <CellStack strong primary={product.name} secondary={product.sku ? `SKU ${product.sku}` : null} />
+        </Link>
+      ),
+    },
+    {
+      key: 'introduced',
+      header: 'Introduced In',
+      width: 'md',
+      nowrap: true,
+      title: (product) => `${product.introducedLabel ?? ''} · ${fyName(productFinancialYear(product))}`,
+      render: (product) => (product.introducedLabel ? (
+        <CellStack
+          primary={(
+            <>
+              {product.introducedLabel}
+              {isScheduledProduct(product) && <>{' '}<StatusTag tone="warning" title="Not in Bonus Calc until this month">Starts later</StatusTag></>}
+            </>
+          )}
+          secondary={fyName(productFinancialYear(product))}
+        />
+      ) : null),
     },
     { key: 'type', header: 'Product Type', width: 'md', render: (product) => typesById.get(String(product.productTypeId ?? ''))?.name ?? null },
     { key: 'packagingUnit', header: 'Packaging Unit', width: 'md', truncate: true, title: (product) => product.packagingUnit, render: (product) => product.packagingUnit },
@@ -272,8 +355,11 @@ export default function ProductListPage() {
       align: 'end',
       nowrap: true,
       sticky: 'end',
-      render: (product) => (canManage || canDelete) ? (
+      render: (product) => (
         <div className="table-actions">
+          <Link className="btn btn-sm btn-outline-secondary btn-icon" to={`/products/list/${product.id}`} aria-label={`Rate history of ${product.name}`} title="Rate history">
+            <i className="bi bi-clock-history" aria-hidden="true" />
+          </Link>
           {canManage && (
             <button type="button" className="btn btn-sm btn-outline-secondary btn-icon" aria-label={`Edit ${product.name}`} title="Edit" onClick={() => editor.openEdit(product)}>
               <i className="bi bi-pencil" aria-hidden="true" />
@@ -285,7 +371,7 @@ export default function ProductListPage() {
             </button>
           )}
         </div>
-      ) : null,
+      ),
     },
   ]
 
@@ -298,6 +384,13 @@ export default function ProductListPage() {
       )}
     >
       <DataStatusNotice />
+      <ContentSection title="Overview" note="Products are counted in the financial year (April to March) they are introduced in" id="product-overview">
+        <StatCardGroup label="Product figures">
+          <StatCard label="Total products" value={String(stats.total)} hint="Across all financial years" tone="primary" />
+          <StatCard label={`New in ${fyName(statsFy)}`} value={String(stats.inFy)} hint={fyRangeLabel(statsFy)} tone="success" />
+          <StatCard label="Starting later" value={String(stats.scheduled)} hint="Introduced in a future month" tone="warning" />
+        </StatCardGroup>
+      </ContentSection>
       <TableCard title="Products" count={products.length}>
         <FilterBar
           label="Filter products"
@@ -340,6 +433,17 @@ export default function ProductListPage() {
             options={groupOptions}
             placeholder="All product groups"
             noResultsText="No product group matches"
+            className="filter-bar__control"
+          />
+          <SearchableSelect
+            id="product-list-fy"
+            label="Introduced in financial year"
+            labelHidden
+            value={filters.fy}
+            onChange={(value) => setFilter('fy', value)}
+            options={fyOptions}
+            placeholder="All financial years"
+            noResultsText="No financial year matches"
             className="filter-bar__control"
           />
         </FilterBar>
@@ -385,6 +489,7 @@ export default function ProductListPage() {
             types={types}
             groups={groups}
             customTables={customTables}
+            currentMonth={currentMonth}
             onSave={async (values) => {
               await actions.saveProductListItem({ id: editor.record?.id, ...values })
               editor.close()

@@ -14,6 +14,7 @@ use App\Services\SalesOfficeService;
 use App\Services\CustomCategoryService;
 use App\Services\Input;
 use App\Services\MasterSheetService;
+use App\Services\MonthClock;
 use App\Services\ProductCategoryService;
 use App\Services\Presenter;
 use App\Utils\JsonResponse;
@@ -62,6 +63,11 @@ final class ErpController
             'productGroups' => (new ProductCategoryService('group'))->list(),
             'productCategoryTables' => (new CustomCategoryService())->list(),
             'products' => $presentedProducts,
+            // The month "today" falls in (India time), for the Introduced in picker and New in FY figures.
+            'meta' => [
+                'currentMonth' => MonthClock::key(MonthClock::currentMonth()),
+                'currentFinancialYear' => MonthClock::financialYear(MonthClock::currentMonth()),
+            ],
             'productHistory' => ErpPresenter::productHistory($products->changes(), $sheets->changes()),
             'financialYears' => array_column($sheets->years(), 'label'),
             'masterSheet' => $masterSheet === [] ? new \stdClass() : $masterSheet,

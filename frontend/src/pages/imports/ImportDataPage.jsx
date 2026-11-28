@@ -42,7 +42,7 @@ const PREVIEW_COLUMNS = [
 
 function Stepper({ current }) {
   return (
-    <ol className="d-flex flex-wrap gap-2 list-unstyled mb-4" aria-label="Import steps">
+    <ol className="d-flex flex-wrap gap-2 list-unstyled mb-0" aria-label="Import steps">
       {STEPS.map((label, index) => {
         const step = index + 1
         const state = step < current ? 'done' : step === current ? 'current' : 'todo'
