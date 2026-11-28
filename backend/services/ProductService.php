@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Repositories\CustomCategoryRepository;
 use App\Repositories\ProductCategoryRepository;
 use App\Repositories\ProductRepository;
 use App\Utils\HttpException;
 
 final class ProductService
 {
-    public function __construct(private readonly ProductRepository $records = new ProductRepository())
-    {
+    public function __construct(
+        private readonly ProductRepository $records = new ProductRepository(),
+        private readonly CustomCategoryRepository $custom = new CustomCategoryRepository(),
+    ) {
     }
 
     /** @param array<string, mixed> $input @param array<string, mixed> $actor */
@@ -38,6 +41,9 @@ final class ProductService
             ]);
             if ($parsed['replaceTerms']) {
                 $this->records->replaceTerms($id, [...$parsed['tagIds'], ...$parsed['badgeIds']]);
+            }
+            if ($parsed['replaceCustom']) {
+                $this->custom->replaceProductValues($id, $parsed['customCategories']);
             }
             $this->records->addChange($id, $parsed['name'], 'created', $parsed['changes'], (int) $actor['id']);
             AuditLogger::record([
@@ -85,6 +91,9 @@ final class ProductService
             ]);
             if ($parsed['replaceTerms']) {
                 $this->records->replaceTerms($id, [...$parsed['tagIds'], ...$parsed['badgeIds']]);
+            }
+            if ($parsed['replaceCustom']) {
+                $this->custom->replaceProductValues($id, $parsed['customCategories']);
             }
             $this->records->addChange($id, $parsed['name'], 'updated', $parsed['changes'], (int) $actor['id']);
             AuditLogger::record([
@@ -151,7 +160,7 @@ final class ProductService
         $row = $this->records->find($id);
         $links = $this->records->linksByProduct()[$id] ?? [];
 
-        return ErpPresenter::product($row, $links['tag'] ?? [], $links['badge'] ?? []);
+        return ErpPresenter::product($row, $links['tag'] ?? [], $links['badge'] ?? [], $this->custom->valuesByProduct($id)[$id] ?? []);
     }
 
     /**
@@ -167,6 +176,8 @@ final class ProductService
             'strip', 'pack', 'mrp', 'ptr', 'pts', 'tagIds', 'badgeIds',
             // Product List (Products > Product) fields.
             'sku', 'productTypeId', 'productGroupId', 'packagingUnit', 'netRate',
+            // Extra category tables: { tableId: itemId or null }.
+            'customCategories',
         ], $errors);
         $name = Input::text($input, 'name', 'product name', 200, $errors);
         // SKU is stored in products.code (unique among active products).
@@ -299,8 +310,12 @@ final class ProductService
             // Group alone without a category is ignored for storage (products only store category_id).
         }
 
+        $keptCustom = $current === null ? [] : ($this->custom->valuesByProduct((int) $current['id'])[(int) $current['id']] ?? []);
+        $replaceCustom = array_key_exists('customCategories', $input);
+        $customCategories = $replaceCustom ? $this->customCategories($input['customCategories'], $keptCustom) : $keptCustom;
+
         $links = ['tag' => $tagIds, 'badge' => $badgeIds];
-        $before = $current === null ? [] : $this->snapshot($current, $kept);
+        $before = $current === null ? [] : $this->snapshot($current, $kept, $keptCustom);
         $after = $this->snapshot([
             'name' => $name,
             'code' => $code,
@@ -315,7 +330,7 @@ final class ProductService
             'pts' => $pts,
             'net_rate' => $netRate,
             'scheme' => $scheme['text'],
-        ], $links);
+        ], $links, $customCategories);
 
         return [
             'name' => $name,
@@ -334,6 +349,8 @@ final class ProductService
             'tagIds' => $tagIds,
             'badgeIds' => $badgeIds,
             'replaceTerms' => $replaceTerms,
+            'customCategories' => $customCategories,
+            'replaceCustom' => $replaceCustom,
             'changes' => $this->diff($before, $after),
         ];
     }
@@ -349,9 +366,10 @@ final class ProductService
     /**
      * @param array<string, mixed> $product
      * @param array{tag: list<int>, badge: list<int>} $links
+     * @param array<int, int> $custom table id => item id
      * @return array<string, ?string>
      */
-    private function snapshot(array $product, array $links): array
+    private function snapshot(array $product, array $links, array $custom = []): array
     {
         $categoryId = isset($product['category_id']) && $product['category_id'] !== null && $product['category_id'] !== ''
             ? (int) $product['category_id']
@@ -364,7 +382,7 @@ final class ProductService
             $groupName = $groups[(int) $category['parent_id']]['name'] ?? null;
         }
 
-        return [
+        $snapshot = [
             'Name' => $product['name'] !== '' ? $product['name'] : null,
             'Code' => ($product['code'] ?? null) !== null && $product['code'] !== '' ? $product['code'] : null,
             'Group category' => $groupName,
@@ -382,6 +400,62 @@ final class ProductService
             'Tags' => $this->termList($links['tag'], $terms),
             'Badges' => $this->termList($links['badge'], $terms),
         ];
+        // Extra category tables, by table name ("Therapy" => "Cardiac").
+        $items = $this->custom->itemsById(array_values($custom));
+        foreach ($this->custom->tables() as $table) {
+            $itemId = $custom[(int) $table['id']] ?? null;
+            $snapshot[$table['name']] = $itemId === null ? null : ($items[$itemId]['name'] ?? null);
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * Picks for the extra category tables: { tableId: itemId or null }.
+     * Tables left out keep their current pick. An item must belong to its
+     * table and not be deleted (unless the product already had it).
+     *
+     * @param array<int, int> $kept
+     * @return array<int, int>
+     */
+    private function customCategories(mixed $value, array $kept): array
+    {
+        if (!is_array($value)) {
+            throw HttpException::validation(['customCategories' => 'Category picks must be a list of tables and items.']);
+        }
+        $tables = [];
+        foreach ($this->custom->tables() as $table) {
+            $tables[(int) $table['id']] = $table;
+        }
+        $result = $kept;
+        $wanted = [];
+        foreach ($value as $tableKey => $itemValue) {
+            $tableId = Input::id($tableKey);
+            if ($tableId === null || !isset($tables[$tableId])) {
+                throw HttpException::validation(['customCategories' => 'One of the category tables does not exist.']);
+            }
+            if ($itemValue === null || $itemValue === '') {
+                unset($result[$tableId]);
+                continue;
+            }
+            $itemId = Input::id($itemValue);
+            if ($itemId === null) {
+                throw HttpException::validation(['customCategories' => "Choose a {$tables[$tableId]['name']} from the list."]);
+            }
+            $wanted[$tableId] = $itemId;
+        }
+        $items = $this->custom->itemsById(array_values($wanted));
+        foreach ($wanted as $tableId => $itemId) {
+            $item = $items[$itemId] ?? null;
+            $unchanged = ($kept[$tableId] ?? null) === $itemId;
+            if ($item === null || (int) $item['table_id'] !== $tableId || ($item['deleted_at'] !== null && !$unchanged)) {
+                throw HttpException::validation(['customCategories' => "Choose a {$tables[$tableId]['name']} from the list."]);
+            }
+            $result[$tableId] = $itemId;
+        }
+        ksort($result);
+
+        return $result;
     }
 
     /**

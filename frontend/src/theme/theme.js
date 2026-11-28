@@ -3,6 +3,9 @@
 
 export const THEME_STORAGE_KEY = 'yorilife.theme'
 
+/** Used until the user picks a theme in the header toggle. Keep in sync with index.html. */
+export const DEFAULT_THEME_PREFERENCE = 'dark'
+
 export const THEME_OPTIONS = [
   { id: 'light', label: 'Light', icon: 'bi-sun' },
   { id: 'dark', label: 'Dark', icon: 'bi-moon-stars' },
@@ -14,8 +17,9 @@ const THEME_COLOR = {
   dark: '#0e1419',
 }
 
+/** Saved choice, or the default (dark) when nothing valid is saved yet. */
 export function readThemePreference(value) {
-  return value === 'light' || value === 'dark' || value === 'system' ? value : 'system'
+  return value === 'light' || value === 'dark' || value === 'system' ? value : DEFAULT_THEME_PREFERENCE
 }
 
 export function resolveTheme(preference, systemPrefersDark) {

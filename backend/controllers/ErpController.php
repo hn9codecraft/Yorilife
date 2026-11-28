@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Repositories\CatalogueRepository;
+use App\Repositories\CustomCategoryRepository;
 use App\Repositories\MasterSheetRepository;
 use App\Repositories\ProductRepository;
 use App\Repositories\SalesOfficeRepository;
 use App\Services\ErpPresenter;
 use App\Services\SalesOfficeService;
+use App\Services\CustomCategoryService;
 use App\Services\Input;
 use App\Services\MasterSheetService;
 use App\Services\ProductCategoryService;
@@ -26,10 +28,11 @@ final class ErpController
         $products = new ProductRepository();
         $sheets = new MasterSheetRepository();
         $links = $products->linksByProduct();
+        $custom = (new CustomCategoryRepository())->valuesByProduct();
         $presentedProducts = [];
         foreach ($products->all() as $row) {
             $id = (int) $row['id'];
-            $presentedProducts[] = ErpPresenter::product($row, $links[$id]['tag'] ?? [], $links[$id]['badge'] ?? []);
+            $presentedProducts[] = ErpPresenter::product($row, $links[$id]['tag'] ?? [], $links[$id]['badge'] ?? [], $custom[$id] ?? []);
         }
 
         $masterSheet = [];
@@ -57,6 +60,7 @@ final class ErpController
             'terms' => array_map(ErpPresenter::term(...), (new CatalogueRepository())->all()),
             'productTypes' => (new ProductCategoryService('type'))->list(),
             'productGroups' => (new ProductCategoryService('group'))->list(),
+            'productCategoryTables' => (new CustomCategoryService())->list(),
             'products' => $presentedProducts,
             'productHistory' => ErpPresenter::productHistory($products->changes(), $sheets->changes()),
             'financialYears' => array_column($sheets->years(), 'label'),

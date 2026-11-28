@@ -2,7 +2,8 @@
 
 /** Licence fields shown on the stockist form and list, in order. */
 export const STOCKIST_LICENCES = [
-  { key: 'drug', label: 'Drug Licence', number: 'drugLicenceNo', validUpto: 'drugLicenceValidUpto' },
+  { key: 'drug20b', label: 'Drug 20B Licence', number: 'drugLicence20bNo', validUpto: 'drugLicence20bValidUpto' },
+  { key: 'drug21b', label: 'Drug 21B Licence', number: 'drugLicence21bNo', validUpto: 'drugLicence21bValidUpto' },
   { key: 'food', label: 'Food Licence', number: 'foodLicenceNo', validUpto: 'foodLicenceValidUpto' },
   { key: 'fssai', label: 'FSSAI Licence', number: 'fssaiLicenceNo', validUpto: 'fssaiLicenceValidUpto' },
 ]

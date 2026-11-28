@@ -8,7 +8,7 @@ namespace App\Repositories;
 final class SalesOfficeRepository extends Repository
 {
     private const STOCKIST_COLUMNS = 'id, name, code, address, pincode, phone, email, headquarters_id, location_headquarters_id, assigned_employee_id,
-        drug_licence_no, drug_licence_valid_upto, food_licence_no, food_licence_valid_upto, fssai_licence_no, fssai_licence_valid_upto,
+        drug_licence_no, drug_licence_valid_upto, drug_licence_20b_no, drug_licence_20b_valid_upto, drug_licence_21b_no, drug_licence_21b_valid_upto, food_licence_no, food_licence_valid_upto, fssai_licence_no, fssai_licence_valid_upto,
         created_at, updated_at';
 
     /** @return list<array<string, mixed>> */

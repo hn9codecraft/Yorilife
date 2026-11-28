@@ -1100,12 +1100,11 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   box-shadow: var(--focus-ring);
 }
 
+/* Portalled with position: fixed (top/bottom/left/width/max-height are set
+   inline from the input's position), so a scrolling modal body never clips it. */
 .searchable-select__menu {
-  position: absolute;
-  z-index: 1060;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  position: fixed;
+  z-index: var(--z-floating-menu);
   max-height: min(18rem, 50vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1166,6 +1165,55 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
     max-width: 100%;
   }
 }
+/* ==== Multi-select (components/MultiSelect.jsx) ========================
+   Same control and portalled menu as SearchableSelect. Options show a
+   checkbox instead of a trailing tick, and stay open after a click. */
+/* The menu is portalled to body, so these rules hang off the menu class,
+   not the field wrapper. */
+.searchable-select__menu--multiple .searchable-select__option[aria-selected="true"] {
+  font-weight: var(--font-weight-regular);
+}
+
+.searchable-select__menu--multiple .searchable-select__option[aria-selected="true"]::after {
+  content: none;
+}
+
+.multi-select__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.multi-select__check {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2em;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+}
+
+.multi-select__option[aria-selected="true"] .multi-select__check {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.75rem 0.75rem;
+}
+
+.multi-select__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.multi-select__option--all {
+  font-weight: var(--font-weight-semibold);
+  border-bottom: 1px solid var(--color-border);
+}
+
 
 .form-control:focus,
 .form-select:focus {
@@ -1395,8 +1443,11 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .stat-card__number {
-  /* Shrinks with the card so ₹ 12,34,56,789.00 stays on one line. */
-  font-size: clamp(0.75rem, 14cqi, var(--font-size-3xl));
+  /* Size follows the card width and the number of characters, so even
+     ₹ 12,34,56,789.00 stays on one line inside the card. */
+  font-size: clamp(0.75rem, calc(150cqi / var(--stat-chars, 10)), var(--font-size-3xl));
+  overflow: hidden;
+  max-width: 100%;
   font-weight: var(--font-weight-bold);
   line-height: 1.15;
   white-space: nowrap;
@@ -1409,9 +1460,13 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .stat-card__hint {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stat-card--accent {
@@ -3611,11 +3666,26 @@ legend.form-label {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
 }
-
-.bonus-stockist-stats {
-  padding: var(--table-cell-padding-y) var(--table-cell-padding-x);
-  border-top: 1px solid var(--color-border);
+.bonus-sheet-note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
+
+/* Count line inside the Products card, only when a search is active. */
+.bonus-sheet-summary {
+  margin: 0;
+  padding: var(--space-2) var(--table-card-header-padding-x, var(--space-4));
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.bonus-sheet-summary strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
 
 /* ==========================================================================
    5. Utilities — only helpers Bootstrap does not already provide.
@@ -3772,6 +3842,16 @@ legend.form-label {
   .table-container:has(td[data-label]) tr {
     display: block;
     width: 100%;
+  }
+
+  /* Label/value rows fit the screen: the sideways-scroll min-width that
+     DataTable sets inline does not apply here. */
+  .table-container:has(td[data-label]) .table {
+    min-width: 0 !important;
+  }
+  /* Status tags keep their own width on the right instead of stretching. */
+  .table-container:has(td[data-label]) td[data-label] > .status-tag {
+    justify-self: end;
   }
 
   .table-container:has(td[data-label]) .table-col--fill {
@@ -4077,4 +4157,341 @@ legend.form-label {
     box-shadow: none;
     min-height: auto;
   }
+}
+
+/* ==== Stat card extras (components/StatCard.jsx) ========================
+   Clickable cards (drill-down), a change chip, and tone tints. */
+.stat-card--link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.stat-card--link:hover {
+  border-color: var(--color-primary-200);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.stat-card--link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Tone tints: a light wash of a design-system colour; text colours stay the same. */
+.stat-card--tone-primary { --stat-card-tone: var(--color-primary); }
+.stat-card--tone-info { --stat-card-tone: var(--color-info); }
+.stat-card--tone-success { --stat-card-tone: var(--color-success); }
+.stat-card--tone-warning { --stat-card-tone: var(--color-warning); }
+.stat-card--tone-danger { --stat-card-tone: var(--color-danger); }
+.stat-card--tone-accent { --stat-card-tone: var(--color-accent); }
+
+.stat-card[class*="stat-card--tone-"] {
+  border-left-width: 3px;
+  border-left-color: var(--stat-card-tone);
+  background-color: color-mix(in srgb, var(--stat-card-tone) var(--stat-card-tint), var(--color-surface));
+}
+
+.stat-card__trend {
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 0 0.4em;
+  border-radius: var(--radius-pill);
+  font-weight: var(--font-weight-semibold);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.stat-card__trend--up { background-color: var(--color-success-bg); color: var(--color-success-text); }
+.stat-card__trend--down { background-color: var(--color-danger-bg); color: var(--color-danger-text); }
+.stat-card__trend--new { background-color: var(--color-info-bg); color: var(--color-info-text); }
+
+/* ==== Content sections (components/ContentSection.jsx) ==================
+   A titled block of a page. Heading has no icon. */
+.content-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.content-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.content-section__title {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.content-section__note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.content-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Cards side by side; one column on phones and tablets. */
+.card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.card-grid > .card {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (min-width: 1200px) {
+  .card-grid--2,
+  .card-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Three cards on two columns: the last one takes the full row. */
+  .card-grid--3 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1600px) {
+  .card-grid--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .card-grid--3 > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/* ==== Refresh control (components/RefreshControl.jsx) =================== */
+.refresh-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.refresh-control__time {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.refresh-control .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ==== Bar chart (components/BarChart.jsx) ===============================
+   CSS bars, no chart library. Height comes from --bar-height (0–100%). */
+.bar-chart {
+  margin: 0;
+  container-type: inline-size;
+}
+
+.bar-chart__plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  height: var(--bar-chart-height);
+}
+
+.bar-chart__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: var(--bar-chart-label-space);
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-note);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bar-chart__tick {
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.bar-chart__tick:first-child {
+  transform: none;
+}
+
+.bar-chart__area {
+  position: relative;
+  min-width: 0;
+}
+
+.bar-chart__grid {
+  position: absolute;
+  inset: 0 0 var(--bar-chart-label-space) 0;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.bar-chart__line {
+  display: block;
+  border-top: 1px dashed var(--color-border);
+}
+
+.bar-chart__line:first-child {
+  border-top-style: solid;
+  border-top-color: var(--color-border-strong);
+}
+
+.bar-chart__bars {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--bar-chart-gap);
+  height: 100%;
+}
+
+.bar-chart__column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--bar-chart-label-space);
+  min-width: 0;
+}
+
+.bar-chart__hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.bar-chart__column > .bar-chart__bar {
+  align-self: end;
+  justify-self: center;
+}
+
+.bar-chart__bar {
+  display: block;
+  width: min(100%, var(--bar-chart-bar-max));
+  height: var(--bar-height, 0%);
+  min-height: 2px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background-color: var(--color-primary);
+  transition: height 0.25s ease, background-color 0.15s ease;
+}
+
+.bar-chart__bar.is-zero {
+  background-color: var(--color-border-strong);
+}
+
+.bar-chart__bar.is-active {
+  background-color: var(--color-secondary-fill);
+}
+
+.bar-chart__hit:hover .bar-chart__bar:not(.is-zero) {
+  background-color: var(--color-primary-600);
+}
+
+.bar-chart__label {
+  align-self: center;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-note);
+  text-align: center;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.bar-chart__label-tiny {
+  display: none;
+}
+
+/* Narrow cards: one letter per month so labels never overlap. */
+@container (max-width: 480px) {
+  .bar-chart__label-full {
+    display: none;
+  }
+
+  .bar-chart__label-tiny {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-chart__bar,
+  .stat-card--link {
+    transition: none;
+  }
+}
+
+/* ==== Dashboard (pages/dashboard/DashboardPage.jsx) ===================== */
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dashboard-section-gap);
+  transition: opacity 0.15s ease;
+}
+
+.dashboard.is-refreshing {
+  opacity: 0.7;
+}
+
+.dashboard-filters {
+  margin-bottom: var(--dashboard-section-gap);
+}
+
+.dashboard-filters > .filter-bar {
+  border-bottom: 0;
+  border-radius: inherit;
+}
+
+.dashboard-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.dashboard-rank {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.table-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.table-link:hover .cell-stack__primary,
+.table-link:focus-visible .cell-stack__primary {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.skeleton--label { width: 45%; }
+.skeleton--figure { width: 70%; height: 1.75rem; }
+.skeleton--hint { width: 35%; }
+.skeleton--block { height: var(--bar-chart-height); }
+
+.dashboard-skeleton__panel {
+  padding: var(--space-4);
 }

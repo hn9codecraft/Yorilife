@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  DEFAULT_THEME_PREFERENCE,
   THEME_OPTIONS,
   THEME_STORAGE_KEY,
   readThemePreference,
@@ -8,7 +9,8 @@ import {
   subscribeTheme,
 } from '../theme/theme.js'
 
-// Light, dark, or match the device. The choice is stored in localStorage.
+// Light, dark, or match the device. The choice is stored in localStorage;
+// until the user picks one the app uses dark (DEFAULT_THEME_PREFERENCE).
 export default function ThemeToggle() {
   const [preference, setPreference] = useState(() => readThemePreference(localStorage.getItem(THEME_STORAGE_KEY)))
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -18,7 +20,8 @@ export default function ThemeToggle() {
     setSystemDark(isDark)
   }), [])
 
-  const current = THEME_OPTIONS.find((option) => option.id === preference) ?? THEME_OPTIONS[2]
+  const current = THEME_OPTIONS.find((option) => option.id === preference)
+    ?? THEME_OPTIONS.find((option) => option.id === DEFAULT_THEME_PREFERENCE)
   const resolved = resolveTheme(preference, systemDark)
   const detail = preference === 'system' ? `System (${resolved})` : current.label
 

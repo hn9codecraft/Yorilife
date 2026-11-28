@@ -11,9 +11,11 @@ import {
   multiplyMoney,
   normalizeQuantity,
   quantityError,
+  selectedStockists,
   stockistSubtitle,
   stockistTotals,
   sumMoney,
+  combineProductLines,
 } from './bonusCalc.js'
 
 test('financial year labels', () => {
@@ -91,4 +93,40 @@ test('employee search matches name and code', () => {
   assert.equal(filterBonusRows(rows, 'emp-2').length, 1)
   assert.equal(filterBonusRows(rows, 'rao')[0].employeeName, 'Asha Rao')
   assert.equal(filterBonusRows(rows, '').length, 2)
+})
+
+test('combineProductLines keeps one row per product and sums quantities across stockists', () => {
+  const first = {
+    id: 1,
+    name: 'Ambica Medical',
+    lines: [
+      { productId: 10, productName: 'Yori Cap', packagingUnit: '10 x 10', mrp: '120.00', ptr: '96.00', pts: '86.00', scheme: '10+1', netRate: '80.00', openingQty: '10', newPurchaseQty: '5.50', productSalesQty: '4', secQty: '2' },
+      { productId: 11, productName: 'Yori Syrup', packagingUnit: '100 ml', netRate: '60.00', openingQty: '', newPurchaseQty: '', productSalesQty: '', secQty: '' },
+    ],
+  }
+  const second = {
+    id: 2,
+    name: 'Shree Pharma',
+    lines: [
+      { productId: 10, productName: 'Yori Cap', packagingUnit: '10 x 10', mrp: '120.00', ptr: '96.00', pts: '86.00', scheme: '10+1', netRate: '90.00', openingQty: '1', newPurchaseQty: '', productSalesQty: '2', secQty: '3' },
+    ],
+  }
+  const all = combineProductLines([first, second])
+  assert.equal(all.length, 2)
+  assert.equal(all[0].productName, 'Yori Cap')
+  assert.equal(all[0].packagingUnit, '10 x 10')
+  assert.equal(all[0].netRate, '80.00')
+  assert.equal(all[0].openingQty, '11.00')
+  assert.equal(all[0].newPurchaseQty, '5.50')
+  assert.equal(all[0].productSalesQty, '6.00')
+  assert.equal(all[0].secQty, '5.00')
+  assert.equal(all[0].sources.length, 2)
+  assert.equal(all[1].productName, 'Yori Syrup')
+  assert.equal(all[1].secQty, null)
+  const onlyFirst = combineProductLines(selectedStockists([first, second], [1]))
+  assert.equal(onlyFirst.length, 2)
+  assert.equal(onlyFirst[0].openingQty, '10.00')
+  assert.equal(onlyFirst[0].secQty, '2.00')
+  assert.equal(selectedStockists([first, second], null).length, 2)
+  assert.equal(selectedStockists([first, second], ['2'])[0].name, 'Shree Pharma')
 })

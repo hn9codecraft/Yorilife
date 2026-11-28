@@ -7,8 +7,8 @@ const today = '2026-11-14'
 const offices = { 1: { id: 1, stateId: 10 }, 2: { id: 2, stateId: 20 } }
 const officeOf = (stockist) => offices[stockist.locationHeadquartersId] ?? null
 const stockists = [
-  { id: 1, name: 'Ambica', code: 'STK-1', phone: '98790 01001', locationHeadquartersId: 1, assignedEmployeeId: 5, drugLicenceNo: 'D1', drugLicenceValidUpto: '2031-03-31' },
-  { id: 2, name: 'Krishna', code: 'surat 12', email: 'k@example.test', locationHeadquartersId: 1, assignedEmployeeId: 6, drugLicenceValidUpto: '2026-06-30', foodLicenceValidUpto: '2031-01-01' },
+  { id: 1, name: 'Ambica', code: 'STK-1', phone: '98790 01001', locationHeadquartersId: 1, assignedEmployeeId: 5, drugLicence20bNo: 'D1', drugLicence20bValidUpto: '2031-03-31' },
+  { id: 2, name: 'Krishna', code: 'surat 12', email: 'k@example.test', locationHeadquartersId: 1, assignedEmployeeId: 6, drugLicence21bValidUpto: '2026-06-30', foodLicenceValidUpto: '2031-01-01' },
   { id: 3, name: 'Jai Ganesh', locationHeadquartersId: 2, assignedEmployeeId: 6, fssaiLicenceValidUpto: '2026-11-30' },
   { id: 4, name: 'Marudhar', locationHeadquartersId: 2, assignedEmployeeId: null },
 ]

@@ -18,6 +18,8 @@ use App\Controllers\ErpController;
 use App\Controllers\HealthController;
 use App\Controllers\ImportController;
 use App\Controllers\ProductCategoryController;
+use App\Controllers\CustomCategoryController;
+use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
 use App\Controllers\SalesEmployeeController;
 use App\Controllers\SalesOfficeController;
@@ -63,6 +65,12 @@ $router->patch('/api/users/{id}', [UserController::class, 'update'], [$auth, Aut
 $router->get('/api/erp', [ErpController::class, 'state'], [$auth, AuthMiddleware::can('sales_office.view')]);
 $router->get('/api/search', [SearchController::class, 'index'], [$auth]);
 
+// Dashboard: one live summary read from the module tables on every request (no cache).
+// Any signed-in user may call it; DashboardService returns only the sections their
+// module permissions allow (sales.view, sales_office.view, products.view,
+// announcements.view, audit.view, users.view).
+$router->get('/api/dashboard', [DashboardController::class, 'index'], [$auth]);
+
 $router->get('/api/headquarters', [SalesOfficeController::class, 'headquarters'], [$auth, AuthMiddleware::can('sales_office.view')]);
 $router->post('/api/headquarters', [SalesOfficeController::class, 'storeHeadquarters'], [$auth, AuthMiddleware::can('sales_office.manage')]);
 $router->patch('/api/headquarters/{id}', [SalesOfficeController::class, 'updateHeadquarters'], [$auth, AuthMiddleware::can('sales_office.manage')]);
@@ -106,6 +114,13 @@ $router->post('/api/product-types/{id}/delete', [ProductCategoryController::clas
 $router->post('/api/product-groups', [ProductCategoryController::class, 'storeGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 $router->patch('/api/product-groups/{id}', [ProductCategoryController::class, 'updateGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 $router->post('/api/product-groups/{id}/delete', [ProductCategoryController::class, 'deleteGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+// Extra category tables (added from the Category page) and their items. Tables are renamed, never deleted.
+$router->post('/api/product-category-tables', [CustomCategoryController::class, 'storeTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-category-tables/{id}', [CustomCategoryController::class, 'updateTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-tables/{id}/delete', [CustomCategoryController::class, 'deleteTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-tables/{id}/items', [CustomCategoryController::class, 'storeItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-category-items/{id}', [CustomCategoryController::class, 'updateItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-items/{id}/delete', [CustomCategoryController::class, 'deleteItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 
 $router->get('/api/products', [ProductController::class, 'index'], [$auth, AuthMiddleware::can('products.view')]);
 $router->post('/api/products', [ProductController::class, 'store'], [$auth, AuthMiddleware::can('products.manage')]);

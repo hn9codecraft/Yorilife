@@ -74,8 +74,10 @@ export default function ErpDataProvider({ children }) {
             pincode: values.pincode ?? '',
             phone: values.phone ?? '',
             email: values.email ?? '',
-            drugLicenceNo: values.drugLicenceNo ?? '',
-            drugLicenceValidUpto: values.drugLicenceValidUpto ?? null,
+            drugLicence20bNo: values.drugLicence20bNo ?? '',
+            drugLicence20bValidUpto: values.drugLicence20bValidUpto ?? null,
+            drugLicence21bNo: values.drugLicence21bNo ?? '',
+            drugLicence21bValidUpto: values.drugLicence21bValidUpto ?? null,
             foodLicenceNo: values.foodLicenceNo ?? '',
             foodLicenceValidUpto: values.foodLicenceValidUpto ?? null,
             fssaiLicenceNo: values.fssaiLicenceNo ?? '',
@@ -205,6 +207,8 @@ export default function ErpDataProvider({ children }) {
           scheme: values.scheme ?? '',
           netRate: blankToNull(values.netRate),
         }
+        // Extra category tables: { tableId: itemId or null }.
+        if (values.customCategories) body.customCategories = values.customCategories
         return values.id ? save(`/api/products/${values.id}`, 'PATCH', body) : save('/api/products', 'POST', body)
       },
 
@@ -213,6 +217,29 @@ export default function ErpDataProvider({ children }) {
         const base = kind === 'type' ? '/api/product-types' : '/api/product-groups'
         const body = { name: values.name }
         return values.id ? save(`${base}/${values.id}`, 'PATCH', body) : save(base, 'POST', body)
+      },
+
+      // Extra category tables on the Category page: name and columns
+      // ([{ id?, name }], in order; columns left out are removed).
+      saveCategoryTable(values) {
+        const body = { name: values.name }
+        if (values.columns) body.columns = values.columns.map((column) => ({ id: column.id ?? null, name: column.name }))
+        return values.id ? save(`/api/product-category-tables/${values.id}`, 'PATCH', body) : save('/api/product-category-tables', 'POST', body)
+      },
+
+      // Item of an extra table: values is { columnId: text or null }.
+      // Soft delete; the server refuses while a product uses one of its items.
+      deleteCategoryTable(id) {
+        return save(`/api/product-category-tables/${id}/delete`, 'POST', {})
+      },
+
+      saveCategoryItem(tableId, values) {
+        const body = values.values ? { values: values.values } : { name: values.name }
+        return values.id ? save(`/api/product-category-items/${values.id}`, 'PATCH', body) : save(`/api/product-category-tables/${tableId}/items`, 'POST', body)
+      },
+
+      deleteCategoryItem(id) {
+        return save(`/api/product-category-items/${id}/delete`, 'POST', {})
       },
 
       deleteProductCategory(kind, id) {

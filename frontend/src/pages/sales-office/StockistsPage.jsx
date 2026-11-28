@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import usePermission from '../../data/usePermission.js'
@@ -153,7 +153,8 @@ function StockistForm({ formId, record, stockists, headquarters, employees, onSa
           />
       </FormRow>
       {STOCKIST_LICENCES.map((licence) => (
-        <FormRow key={licence.key}>
+        <Fragment key={licence.key}>
+        <FormRow>
             <TextField
               id={form.fieldId(licence.number)}
               label={`${licence.label} Number`}
@@ -173,6 +174,7 @@ function StockistForm({ formId, record, stockists, headquarters, employees, onSa
               className="col-12 col-md-6"
             />
         </FormRow>
+        </Fragment>
       ))}
     </form>
   )
@@ -349,8 +351,10 @@ export default function StockistsPage() {
                   Pincode: stockist.pincode ?? '',
                   'Phone number': stockist.phone ?? '',
                   Email: stockist.email ?? '',
-                  'Drug licence number': stockist.drugLicenceNo ?? '',
-                  'Drug licence valid up to': formatDate(stockist.drugLicenceValidUpto),
+                  'Drug 20B licence number': stockist.drugLicence20bNo ?? '',
+                  'Drug 20B licence valid up to': formatDate(stockist.drugLicence20bValidUpto),
+                  'Drug 21B licence number': stockist.drugLicence21bNo ?? '',
+                  'Drug 21B licence valid up to': formatDate(stockist.drugLicence21bValidUpto),
                   'Food licence number': stockist.foodLicenceNo ?? '',
                   'Food licence valid up to': formatDate(stockist.foodLicenceValidUpto),
                   'FSSAI licence number': stockist.fssaiLicenceNo ?? '',

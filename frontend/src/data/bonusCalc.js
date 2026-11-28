@@ -19,6 +19,31 @@ export const MONTHS = Object.freeze([
   { value: 12, short: 'Dec', label: 'December' },
 ])
 
+
+/** Quantity fields the month API stores (OP, new purchase, product sales). */
+export const QTY_FIELDS = Object.freeze([
+  ['openingQty', 'OP'],
+  ['newPurchaseQty', 'New purchase'],
+  ['productSalesQty', 'Product sales'],
+])
+
+/** Hand-entered month columns (formulas and save are not wired yet). */
+export const SHEET_FIELDS = Object.freeze([
+  ['secQty', 'Sec. Qty'],
+  ['secTotalValue', 'Sec. Total Value'],
+  ['extraQty', 'Extra Qty'],
+  ['extraValue', 'Extra Value'],
+  ['secSalesValue', 'Sec. Sales Value'],
+  ['closingStock', 'Closing Stock'],
+  ['closingStockValue', 'Closing Stock Value'],
+])
+
+/** Every quantity/value column that a combined product row sums across stockists. */
+export const QTY_SUM_FIELDS = Object.freeze([
+  ...QTY_FIELDS.map(([field]) => field),
+  ...SHEET_FIELDS.map(([field]) => field),
+])
+
 const QTY_MAX_CENTS = 999999999999n
 const BONUS_MAX_CENTS = 9999999999999999n
 const qtyFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -239,4 +264,57 @@ export function monthCsvRecord(stockist, line) {
     'Product sales': String(line.productSalesQty ?? '').trim() ? normalizeQuantity(line.productSalesQty) ?? '' : '',
     'Bonus amount': figures.bonusAmount ?? '',
   }
+}
+
+
+/**
+ * Stockists in the current filter. `selectedIds` of null means All.
+ */
+export function selectedStockists(stockists = [], selectedIds) {
+  if (selectedIds == null) return stockists
+  const want = new Set(selectedIds.map((id) => String(id)))
+  return stockists.filter((stockist) => want.has(String(stockist.id)))
+}
+
+/**
+ * One row per product: product details come from the first stockist that has
+ * the product (list order); each quantity/value column is the sum across the
+ * given stockists. The product master is not changed.
+ */
+export function combineProductLines(stockists = []) {
+  const order = []
+  const groups = new Map()
+  for (const stockist of stockists) {
+    for (const line of stockist.lines ?? []) {
+      const id = line.productId
+      if (!groups.has(id)) {
+        order.push(id)
+        groups.set(id, [])
+      }
+      groups.get(id).push({
+        ...line,
+        stockistId: line.stockistId ?? stockist.id,
+        stockistName: line.stockistName ?? stockist.name,
+      })
+    }
+  }
+  return order.map((id) => {
+    const sources = groups.get(id)
+    const first = sources[0]
+    const row = {
+      productId: first.productId,
+      productName: first.productName,
+      packagingUnit: first.packagingUnit,
+      mrp: first.mrp,
+      ptr: first.ptr,
+      pts: first.pts,
+      scheme: first.scheme,
+      netRate: first.netRate,
+      sources,
+    }
+    for (const field of QTY_SUM_FIELDS) {
+      row[field] = columnTotal(sources.map((line) => line[field]))
+    }
+    return row
+  })
 }

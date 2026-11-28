@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Services\CustomCategoryService;
 use App\Services\Input;
 use App\Services\ProductCategoryService;
 use App\Utils\JsonResponse;
@@ -17,6 +18,7 @@ final class ProductCategoryController
         JsonResponse::success([
             'productTypes' => (new ProductCategoryService('type'))->list(),
             'productGroups' => (new ProductCategoryService('group'))->list(),
+            'productCategoryTables' => (new CustomCategoryService())->list(),
         ]);
     }
 

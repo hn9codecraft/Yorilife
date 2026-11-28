@@ -53,7 +53,7 @@ test('the hierarchy page shows the chain from a 3rd line manager down to stockis
   await stockist.getByRole('button', { name: 'Save' }).click()
   const stockistRow = page.locator('tbody tr', { hasText: 'Chain Stockist' })
   await expect(stockistRow).toHaveCount(1)
-  await expect(page.getByRole('table', { name: 'Stockists' }).locator('thead th')).toHaveText(['', 'Stockist', 'Headquarter', 'Assigned To', 'Address', 'Contact', 'Drug Licence', 'Food Licence', 'FSSAI Licence', 'Actions'])
+  await expect(page.getByRole('table', { name: 'Stockists' }).locator('thead th')).toHaveText(['', 'Stockist', 'Headquarter', 'Assigned To', 'Address', 'Contact', 'Drug 20B Licence', 'Drug 21B Licence', 'Food Licence', 'FSSAI Licence', 'Actions'])
   await expect(stockistRow).toContainText('ST-001')
   await expect(stockistRow).toContainText('Gujarat')
   await expect(stockistRow).toContainText('12452724')

@@ -4,9 +4,10 @@ import PageShell from '../../components/PageShell.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import ExportCsvButton from '../../components/ExportCsvButton.jsx'
-import FilterBar from '../../components/FilterBar.jsx'
+import SearchInput from '../../components/SearchInput.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import Modal from '../../components/Modal.jsx'
+import MultiSelect from '../../components/MultiSelect.jsx'
 import TableSection, { TableSectionStack } from '../../components/TableSection.jsx'
 import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
 import usePermission from '../../data/usePermission.js'
@@ -16,23 +17,18 @@ import { formatMoney } from '../../data/productList.js'
 import {
   MONTH_CSV,
   MONTHS,
+  QTY_FIELDS,
+  SHEET_FIELDS,
+  combineProductLines,
   filterLines,
   formatQuantity,
   isFinancialYear,
-  lineFigures,
   monthCsvRecord,
   monthTotals,
   normalizeQuantity,
   quantityError,
-  stockistSubtitle,
-  stockistTotals,
+  selectedStockists,
 } from '../../data/bonusCalc.js'
-
-const QTY_FIELDS = [
-  ['openingQty', 'OP'],
-  ['newPurchaseQty', 'New purchase'],
-  ['productSalesQty', 'Product sales'],
-]
 
 function fieldKey(line, field) {
   return `s${line.stockistId}-p${line.productId}-${field}`
@@ -75,10 +71,12 @@ function MonthStats({ totals, label, hint }) {
     ['Sales', statQuantity(totals.productSalesQty)],
     ['Bonus', statMoney(totals.bonusAmount)],
   ]
+  // Same text size on every card, set by the longest figure in the row.
+  const fitChars = Math.max(6, ...items.map(([, value]) => String(value).length))
   return (
     <StatCardGroup label={label}>
       {items.map(([name, value]) => (
-        <StatCard key={name} label={name} value={value} hint={hint} accent={name === 'Bonus'} />
+        <StatCard key={name} label={name} value={value} hint={hint} accent={name === 'Bonus'} fitChars={fitChars} />
       ))}
     </StatCardGroup>
   )
@@ -101,6 +99,12 @@ export default function BonusCalcMonthPage() {
   const [formError, setFormError] = useState(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  // null means All stockists.
+  const [selectedIds, setSelectedIds] = useState(null)
+
+  useEffect(() => {
+    setSelectedIds(null)
+  }, [fy, employeeId, monthNumber])
 
   useEffect(() => {
     if (!yearOk || !monthNumber) {
@@ -143,13 +147,26 @@ export default function BonusCalcMonthPage() {
           openingQty: pick('openingQty'),
           newPurchaseQty: pick('newPurchaseQty'),
           productSalesQty: pick('productSalesQty'),
+          ...Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, pick(field)])),
         }
       })
       return { ...stockist, lines, shown: filterLines(lines, query) }
     })
   }, [sheet, drafts, query])
 
-  const grand = monthTotals(view)
+  const allIds = useMemo(() => view.map((stockist) => String(stockist.id)), [view])
+  const activeIds = useMemo(() => {
+    if (selectedIds == null) return allIds
+    const allowed = new Set(allIds)
+    return selectedIds.map(String).filter((id) => allowed.has(id))
+  }, [selectedIds, allIds])
+  const isAll = selectedIds == null || (allIds.length > 0 && activeIds.length === allIds.length)
+  const picked = selectedStockists(view, isAll ? null : activeIds)
+  const combined = useMemo(() => combineProductLines(picked), [picked])
+  const editable = Boolean(canManage && picked.length === 1)
+  const tableRows = editable ? (picked[0]?.shown ?? []) : filterLines(combined, query)
+  const productCount = combined.length
+  const grand = monthTotals(picked)
   const back = `/sales/bonus-calc?year=${encodeURIComponent(fy || '')}`
   const employee = sheet?.employee
   const subtitle = employee
@@ -231,9 +248,28 @@ export default function BonusCalcMonthPage() {
     }
   }
 
-  const exportRecords = view.flatMap((stockist) => stockist.shown.map((line) => monthCsvRecord(stockist, line)))
+  const stockistOptions = view.map((stockist) => ({
+    value: String(stockist.id),
+    label: stockist.name,
+    keywords: stockist.code,
+  }))
+  const exportStockist = editable
+    ? picked[0]
+    : { name: picked.map((stockist) => stockist.name).join('; '), code: '' }
+  const exportRecords = tableRows.map((line) => monthCsvRecord(exportStockist, line))
   const noStockists = sheet && sheet.stockists.length === 0
   const noProducts = sheet && sheet.stockists.length > 0 && sheet.stockists.every((stockist) => stockist.lines.length === 0)
+  const unassigned = picked.filter((stockist) => stockist.assigned === false)
+  const tableCaption = editable
+    ? `${picked[0].name} products`
+    : (isAll ? 'Products for all stockists' : `Products for ${picked.map((stockist) => stockist.name).join(', ')}`)
+
+  function onStockistsChange(ids) {
+    const allowed = new Set(allIds)
+    const next = ids.map(String).filter((id) => allowed.has(id))
+    if (next.length === 0 || next.length === allIds.length) setSelectedIds(null)
+    else setSelectedIds(next)
+  }
 
   return (
     <PageShell
@@ -273,7 +309,7 @@ export default function BonusCalcMonthPage() {
             <MonthStats
               totals={grand}
               label="Grand total"
-              hint={`${countLabel(view.length, 'stockist', 'stockists')} · ${countLabel(view.reduce((count, stockist) => count + stockist.lines.length, 0), 'product', 'products')}`}
+              hint={`${countLabel(picked.length, 'stockist', 'stockists')} · ${countLabel(productCount, 'product', 'products')}`}
             />
           </section>
           <p className="bonus-note">Rates are kept from the first save of each product, so a later price change does not change this month.</p>
@@ -300,49 +336,65 @@ export default function BonusCalcMonthPage() {
           )}
           {!noStockists && !noProducts && (
             <>
-              <div className="bonus-month-filters">
-              <FilterBar
-                label="Filter products"
-                search={{ value: query, onChange: setQuery, label: 'Search products', placeholder: 'Search product name' }}
-                shown={exportRecords.length}
-                total={sheet.stockists.reduce((count, stockist) => count + stockist.lines.length, 0)}
-                noun="products"
-                actions={(
-                  <ExportCsvButton
-                    name={`bonus-calc-${fy}-${monthMeta?.short ?? month}`}
-                    headers={MONTH_CSV.headers}
-                    auditKind="bonus_calc_month_csv"
-                    mask={false}
-                    records={exportRecords}
-                  />
-                )}
-              />
-              </div>
+              <p className="bonus-sheet-note">
+                {editable
+                  ? `Enter figures for ${picked[0].name}.`
+                  : 'Figures are the total of the selected stockists. Select one stockist to enter values.'}
+              </p>
+              {unassigned.length > 0 && (
+                <p className="bonus-sheet-note">
+                  {unassigned.length === 1
+                    ? `${unassigned[0].name} is no longer assigned to this employee.`
+                    : `${unassigned.map((stockist) => stockist.name).join(', ')} are no longer assigned to this employee.`}
+                </p>
+              )}
               <TableSectionStack>
-                {view.map((stockist) => (
-                    <TableSection key={stockist.id} title={stockist.name}>
-                      <p className="bonus-stockist-note">{stockistSubtitle(stockist, stockist.lines.length)}</p>
-                      <div className="bonus-sheet">
-                        <DataTable
-                          caption={`${stockist.name} products`}
-                          striped
-                          columns={sheetColumns({ canManage, fieldErrors, setQty })}
-                          rows={stockist.shown}
-                          rowKey={(row) => lineKey(row)}
-                          emptyText={stockist.lines.length ? 'No products match your search' : 'No products yet'}
-                          emptyHint={stockist.lines.length ? 'Change the search to see the products for this stockist.' : 'Add products on the Product list. They appear here for every stockist.'}
-                          emptyIcon={stockist.lines.length ? 'bi-funnel' : 'bi-box2'}
-                        />
-                      </div>
-                      <div className="bonus-stockist-stats">
-                        <MonthStats
-                          totals={stockistTotals(stockist.lines)}
-                          label={`${stockist.name} totals`}
-                          hint={countLabel(stockist.lines.length, 'product', 'products')}
-                        />
-                      </div>
-                    </TableSection>
-                ))}
+                <TableSection
+                  title="Products"
+                  count={productCount}
+                  actions={(
+                    <>
+                      <SearchInput value={query} onChange={setQuery} label="Search products" placeholder="Search product name" />
+                      <MultiSelect
+                        id="bonus-stockists"
+                        className="searchable-select--toolbar"
+                        label="Stockists"
+                        labelHidden
+                        placeholder="Select stockists"
+                        options={stockistOptions}
+                        value={isAll ? allIds : activeIds}
+                        onChange={onStockistsChange}
+                        allOption={{ label: 'All stockists' }}
+                        countLabel={(count) => `${count} stockists`}
+                      />
+                      <ExportCsvButton
+                        name={`bonus-calc-${fy}-${monthMeta?.short ?? month}`}
+                        headers={MONTH_CSV.headers}
+                        auditKind="bonus_calc_month_csv"
+                        mask={false}
+                        records={exportRecords}
+                      />
+                    </>
+                  )}
+                >
+                  {query.trim() !== '' && (
+                    <p className="bonus-sheet-summary" aria-live="polite">
+                      Showing <strong>{tableRows.length}</strong> of {productCount} products
+                    </p>
+                  )}
+                  <div className="bonus-sheet">
+                    <DataTable
+                      caption={tableCaption}
+                      striped
+                      columns={sheetColumns({ canManage, editable, fieldErrors, setQty })}
+                      rows={tableRows}
+                      rowKey={(row) => (editable ? lineKey(row) : String(row.productId))}
+                      emptyText={productCount ? 'No products match your search' : 'No products yet'}
+                      emptyHint={productCount ? 'Change the search or the stockist filter to see products.' : 'Add products on the Product list. They appear here for every stockist.'}
+                      emptyIcon={productCount ? 'bi-funnel' : 'bi-box2'}
+                    />
+                  </div>
+                </TableSection>
               </TableSectionStack>
             </>
           )}
@@ -365,21 +417,13 @@ export default function BonusCalcMonthPage() {
   )
 }
 
-function sheetColumns({ canManage, fieldErrors, setQty }) {
+function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
   const money = (key, header) => ({
     key,
     header,
     width: 'money',
     nowrap: true,
     render: (row) => showMoney(row[key]),
-  })
-  const figure = (header, moneyColumn, pick) => ({
-    key: moneyColumn ? 'bonusAmount' : 'totalProduct',
-    header,
-    width: moneyColumn ? 'money' : 'sm',
-    align: 'end',
-    nowrap: true,
-    render: (row) => (moneyColumn ? showMoney(pick(lineFigures(row))) : showQuantity(pick(lineFigures(row)))),
   })
   const qty = (field, header) => ({
     key: field,
@@ -388,6 +432,7 @@ function sheetColumns({ canManage, fieldErrors, setQty }) {
     align: 'end',
     nowrap: true,
     render: (row) => {
+      if (!editable) return showQuantity(row[field])
       const error = fieldErrors[fieldKey(row, field)]
       return (
         <input
@@ -419,10 +464,6 @@ function sheetColumns({ canManage, fieldErrors, setQty }) {
     money('pts', 'PTS'),
     { key: 'scheme', header: 'Scheme', width: 'sm', nowrap: true, render: (row) => (row.scheme ? row.scheme : dash()) },
     money('netRate', 'Net Rate'),
-    qty('openingQty', 'OP'),
-    qty('newPurchaseQty', 'New Purchase'),
-    figure('Total Product', false, (figures) => figures.totalProduct),
-    qty('productSalesQty', 'Product Sales'),
-    figure('Bonus Amount', true, (figures) => figures.bonusAmount),
+    ...SHEET_FIELDS.map(([field, header]) => qty(field, header)),
   ]
 }
