@@ -99,23 +99,15 @@ export default function AnnouncementsListPage() {
       )}
     >
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <div className="mb-3 overflow-auto">
-        <SegmentedControl
-          label="Status"
-          value={tab}
-          onChange={setTab}
-          options={TABS.map((value) => ({ value, label: value === 'all' ? 'All' : ANNOUNCEMENT_STATUS[value].label, count: counts[value] }))}
-        />
-      </div>
       <TableCard
         title={`Announcements (${shown.length})`}
         toolbar={(
           <>
-            <select className="form-select form-select-sm w-auto" aria-label="Type" value={type} onChange={(event) => setType(event.target.value)}>
+            <select className="form-select form-select-sm toolbar__select" aria-label="Type" value={type} onChange={(event) => setType(event.target.value)}>
               <option value="">All types</option>
               {TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
-            <select className="form-select form-select-sm w-auto" aria-label="Priority" value={priority} onChange={(event) => setPriority(event.target.value)}>
+            <select className="form-select form-select-sm toolbar__select" aria-label="Priority" value={priority} onChange={(event) => setPriority(event.target.value)}>
               <option value="">All priorities</option>
               {PRIORITIES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
@@ -123,6 +115,14 @@ export default function AnnouncementsListPage() {
           </>
         )}
       >
+        <div className="card-body border-bottom overflow-auto">
+          <SegmentedControl
+            label="Status"
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((value) => ({ value, label: value === 'all' ? 'All' : ANNOUNCEMENT_STATUS[value].label, count: counts[value] }))}
+          />
+        </div>
         <DataTable
           caption="Announcements"
           columns={columns}

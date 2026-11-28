@@ -9,49 +9,65 @@ use App\Utils\HttpException;
 use App\Utils\JsonResponse;
 use App\Utils\Request;
 
-/** DPDP consent, export, correction tracking and in-place anonymising. */
 final class PrivacyController
 {
+    /** GET /api/privacy/me — the signed-in person's own data. */
+    public function me(Request $request): void
+    {
+        JsonResponse::success(['export' => (new PrivacyService())->exportSelf($request->user)]);
+    }
+
+    /** GET /api/privacy/consents */
     public function consents(Request $request): void
     {
         JsonResponse::success((new PrivacyService())->listConsents($request->user, $_GET));
     }
 
+    /** POST /api/privacy/consents */
     public function storeConsent(Request $request): void
     {
-        JsonResponse::success((new PrivacyService())->recordConsent($request->user, $request->json()), 201);
+        JsonResponse::success(['consent' => (new PrivacyService())->recordConsent($request->user, $request->json())], 201);
     }
 
-    public function withdrawConsent(Request $request): void
-    {
-        JsonResponse::success((new PrivacyService())->withdrawConsent($request->user, self::id($request, 'Consent record not found.')));
-    }
-
+    /** GET /api/privacy/requests */
     public function requests(Request $request): void
     {
         JsonResponse::success((new PrivacyService())->listRequests($request->user, $_GET));
     }
 
+    /** POST /api/privacy/requests */
     public function storeRequest(Request $request): void
     {
-        JsonResponse::success((new PrivacyService())->openRequest($request->user, $request->json()), 201);
+        JsonResponse::success(['request' => (new PrivacyService())->openRequest($request->user, $request->json())], 201);
     }
 
-    public function fulfill(Request $request): void
+    /** PATCH /api/privacy/requests/{id} */
+    public function updateRequest(Request $request): void
     {
-        JsonResponse::success((new PrivacyService())->fulfill($request->user, self::id($request, 'Privacy request not found.'), $request->json()));
+        $updated = (new PrivacyService())->updateRequest($request->user, self::id($request), $request->json());
+
+        JsonResponse::success(['request' => $updated]);
     }
 
-    public function reject(Request $request): void
+    /** POST /api/privacy/requests/{id}/export */
+    public function export(Request $request): void
     {
-        JsonResponse::success((new PrivacyService())->reject($request->user, self::id($request, 'Privacy request not found.'), $request->json()));
+        $request->json();
+        JsonResponse::success((new PrivacyService())->fulfillExport($request->user, self::id($request)));
     }
 
-    private static function id(Request $request, string $message): int
+    /** POST /api/privacy/requests/{id}/anonymize */
+    public function anonymize(Request $request): void
+    {
+        $request->json();
+        JsonResponse::success(['request' => (new PrivacyService())->fulfillAnonymize($request->user, self::id($request))]);
+    }
+
+    private static function id(Request $request): int
     {
         $id = $request->params['id'] ?? '';
         if (!ctype_digit($id) || (int) $id < 1) {
-            throw HttpException::notFound($message);
+            throw HttpException::notFound('Privacy request not found.');
         }
 
         return (int) $id;

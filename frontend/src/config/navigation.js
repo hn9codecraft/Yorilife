@@ -29,84 +29,41 @@ export const NAV_MENU = [
     basePath: '/products',
     items: [
       {
-        path: '/products/group-categories',
-        label: 'Group Categories',
-        icon: 'bi-diagram-3',
-        description: 'Group categories with description and status. Product categories may optionally belong to a group.',
-      },
-      {
-        path: '/products/categories',
-        label: 'Categories',
+        path: '/products/category',
+        label: 'Category',
         icon: 'bi-tags',
-        description: 'Product categories with an optional group. Products may optionally use a category.',
-      },
-      {
-        path: '/products/tags-badges',
-        label: 'Tags & Badges',
-        icon: 'bi-award',
-        description: 'Tags and badges, each in its own table, and the products associated with them.',
+        permission: 'catalogue.view',
+        description: 'Product types and product groups, each in its own table. Products choose one of each.',
       },
       {
         path: '/products/list',
-        label: 'Product List',
-        icon: 'bi-list-ul',
-        description: 'Active products with strip, pack, MRP, PTR, PTS, scheme and an optional product category. Deleting moves a product to Deleted Products.',
+        label: 'Product',
+        icon: 'bi-box2',
+        permission: 'products.view',
+        description: 'Products with SKU, product type, packaging unit, product group, MRP, PTR, PTS, scheme and net rate.',
       },
       {
-        path: '/products/master-sheet',
-        label: 'Master Product Sheet',
-        icon: 'bi-file-earmark-spreadsheet',
-        description: 'Financial-year prices and Extra Bonus / Incentive eligibility. The scheme is the product’s current scheme.',
-      },
-      {
-        path: '/products/deleted',
-        label: 'Deleted Products',
-        icon: 'bi-trash3',
-        description: 'Products removed from the Product List. Their records are kept for history.',
-      },
-      {
-        path: '/products/change-history',
-        label: 'Change History',
-        icon: 'bi-clock-history',
-        description: 'Product creation, edits, scheme changes and deletions, with previous and updated values.',
+        path: '/products/rate-changes',
+        label: 'Rate Changes',
+        icon: 'bi-arrow-left-right',
+        permission: 'products.view',
+        description: 'Every product rate change in one list: what changed, from when, who changed it and why.',
       },
     ],
   },
   {
+    // Old sales entry pages were removed on 2026-11-14; the group stays for Bonus Calc.
     id: 'sales',
     label: 'Sales Management',
     icon: 'bi-graph-up-arrow',
     basePath: '/sales',
     items: [
       {
-        path: '/sales/stockist-sales',
-        label: 'Stockist Sales',
-        icon: 'bi-receipt',
-        description: 'Enter sales per stockist: achievement value, bonus, deduction and final value.',
-      },
-      {
-        path: '/sales/monthly',
-        label: 'Monthly Sales',
-        icon: 'bi-calendar3',
-        description: 'Sales entries for a chosen month.',
-      },
-      {
-        path: '/sales/by-headquarters',
-        label: 'Sales by Headquarters',
-        icon: 'bi-building',
-        description: 'Sales entries for one headquarters.',
-      },
-      {
-        path: '/sales/by-stockist',
-        label: 'Sales by Stockist',
-        icon: 'bi-shop-window',
-        description: 'Sales entries for one stockist within its headquarters.',
-      },
-      {
-        path: '/sales/calculation-history',
-        label: 'Sales Calculation History',
+        path: '/sales/bonus-calc',
+        label: 'Bonus Calc',
         icon: 'bi-calculator',
-        description: 'A record of past sales calculation runs.',
+        permission: 'sales.view',
+        description: 'Monthly bonus by employee, stockist and product for a financial year.',
       },
     ],
   },
@@ -116,6 +73,7 @@ export const NAV_MENU = [
     icon: 'bi-buildings',
     basePath: '/sales-office',
     items: [
+      // Order requested by the owner: Stockist Entry, Employee List, Headquarter List, State List.
       {
         path: '/sales-office/stockists',
         label: 'Stockist Entry',
@@ -123,34 +81,22 @@ export const NAV_MENU = [
         description: 'Stockists and the headquarters each one is mapped to.',
       },
       {
-        path: '/sales-office/headquarters',
-        label: 'Headquarters',
-        icon: 'bi-building',
-        description: 'Headquarters linked to a location headquarters and a 1st line manager.',
-      },
-      {
-        path: '/sales-office/first-line-managers',
-        label: '1st Line Manager',
-        icon: 'bi-person-badge',
-        description: '1st line managers. Each one belongs to a 2nd line manager.',
-      },
-      {
-        path: '/sales-office/second-line-managers',
-        label: '2nd Line Manager',
+        path: '/sales-office/employees',
+        label: 'Employee List',
         icon: 'bi-people',
-        description: '2nd line managers. Each one belongs to a 3rd line manager.',
+        description: 'Employees with an optional name, designation, states, headquarters, and the managers they report to.',
       },
       {
-        path: '/sales-office/third-line-managers',
-        label: '3rd Line Manager',
-        icon: 'bi-diagram-2',
-        description: '3rd line managers. Each one is at the top of the hierarchy.',
+        path: '/sales-office/headquarter-list',
+        label: 'Headquarter List',
+        icon: 'bi-geo',
+        description: 'Headquarters that belong to a state, with address and contact details.',
       },
       {
         path: '/sales-office/locations',
-        label: 'Location',
+        label: 'State List',
         icon: 'bi-geo-alt',
-        description: 'States, location codes, and the headquarters names configured for each state.',
+        description: 'States and location codes. Headquarters for each state are on the Headquarter List.',
       },
       // Excel data import for the Sales Office lists (Super Admin and Admin only).
       {
@@ -242,13 +188,6 @@ export const NAV_MENU = [
     ],
   },
   {
-    id: 'account-security',
-    label: 'Security',
-    icon: 'bi-shield-lock',
-    path: '/account/security',
-    description: 'Authenticator app, recovery codes, and device sign-in keys for a mobile app.',
-  },
-  {
     id: 'system',
     label: 'System & Audit',
     icon: 'bi-shield-check',
@@ -287,7 +226,7 @@ export const NAV_MENU = [
         path: '/system/privacy',
         label: 'Privacy',
         icon: 'bi-person-lock',
-        description: 'Consent, a copy of someone’s personal data, correction requests, and masking personal data without deleting the record.',
+        description: 'Consent, personal-data export, correction requests and anonymising a person without deleting the record.',
         permission: 'privacy.manage',
       },
     ],
@@ -296,6 +235,11 @@ export const NAV_MENU = [
 
 // Routes that exist but are not in the sidebar.
 export const STANDALONE_PAGES = [
+  {
+    path: '/account/security',
+    label: 'Security',
+    description: 'Authenticator app, recovery codes and device tokens for this account.',
+  },
   {
     path: '/design-system',
     label: 'Design System',
@@ -311,6 +255,18 @@ export const STANDALONE_PAGES = [
 // Routes with an id in the path (not in the sidebar). `parent` is the menu
 // item highlighted while the page is open.
 export const DYNAMIC_PAGES = [
+  {
+    pattern: /^\/products\/list\/\d+$/,
+    label: 'Product rates',
+    description: 'The rate in force, upcoming rates and every rate change with who changed it and why.',
+    parent: '/products/list',
+  },
+  {
+    pattern: /^\/sales\/bonus-calc\/\d{4}-\d{2}\/\d+\/(?:[1-9]|1[0-2])$/,
+    label: 'Bonus month',
+    description: 'Opening stock, purchases and bonus for one employee and month.',
+    parent: '/sales/bonus-calc',
+  },
   {
     pattern: /^\/announcements\/\d+\/edit$/,
     label: 'Edit Announcement',

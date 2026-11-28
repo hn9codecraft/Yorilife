@@ -15,28 +15,27 @@ use App\Utils\Request;
  * Route guards. Use in routes/api.php:
  *   [AuthMiddleware::authenticated()]                       signed-in, active user
  *   [AuthMiddleware::authenticated(), AuthMiddleware::can('users.view')]
- * State-changing cookie requests must also carry the session's CSRF token
- * in the X-CSRF-Token header. A device key (Authorization: Bearer) is enough
- * on its own: the mobile app does not use cookies or a CSRF token.
+ * State-changing requests (POST/PUT/PATCH/DELETE) must also carry the
+ * session's CSRF token in the X-CSRF-Token header.
  */
 final class AuthMiddleware
 {
     public static function authenticated(): callable
     {
         return static function (Request $request): void {
+            RequestContext::boot($request->ip(), $request->header('User-Agent'));
             $bearer = self::bearer($request);
             if ($bearer !== null) {
                 $user = (new ApiTokenService())->authenticate($bearer);
-                RequestContext::boot($request->ip(), $request->header('User-Agent'));
                 RequestContext::setActor($user);
                 $request->user = $user;
-                $request->csrfToken = null;
+                $request->csrfToken = '';
+                $request->twoFactor = 'ok';
 
                 return;
             }
 
             $session = (new AuthService())->currentSession();
-            RequestContext::boot($request->ip(), $request->header('User-Agent'));
             RequestContext::setActor($session['user']);
 
             if ($request->isStateChanging()) {
@@ -48,6 +47,8 @@ final class AuthMiddleware
 
             $request->user = $session['user'];
             $request->csrfToken = $session['csrfToken'];
+            $request->twoFactor = $session['twoFactor'];
+            self::enforceTwoFactor($request);
         };
     }
 
@@ -64,10 +65,31 @@ final class AuthMiddleware
     private static function bearer(Request $request): ?string
     {
         $header = $request->header('Authorization');
-        if (!is_string($header) || preg_match('/^Bearer\s+(\S+)$/i', $header, $match) !== 1) {
+        if ($header === null || preg_match('/^Bearer\s+(\S+)$/i', $header, $match) !== 1) {
             return null;
         }
 
         return $match[1];
+    }
+
+    private static function enforceTwoFactor(Request $request): void
+    {
+        $state = $request->twoFactor;
+        if ($state === 'ok') {
+            return;
+        }
+        $allowed = $state === 'pending'
+            ? ['/api/auth/me', '/api/auth/logout', '/api/auth/2fa', '/api/auth/2fa/verify', '/api/auth/2fa/recover']
+            : ['/api/auth/me', '/api/auth/logout', '/api/auth/2fa', '/api/auth/2fa/setup', '/api/auth/2fa/confirm'];
+        if (in_array($request->path, $allowed, true)) {
+            return;
+        }
+
+        throw HttpException::forbidden(
+            $state === 'pending'
+                ? 'Enter the code from your authenticator app to continue.'
+                : 'Set up an authenticator app to continue.',
+            $state === 'pending' ? 'two_factor_required' : 'two_factor_enrollment_required',
+        );
     }
 }

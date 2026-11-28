@@ -7,30 +7,41 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
+
   /* ---- Brand ---------------------------------------------------------- */
   --color-primary: #24aeb1;          /* Brand teal — accents, focus, icons */
   --color-primary-rgb: 36, 174, 177;
   --color-primary-50: #e9f7f7;
   --color-primary-100: #c9ecec;
   --color-primary-200: #94d8d9;
-  --color-primary-600: #1a7f81;      /* Filled buttons/links: 4.8:1 on white */
-  --color-primary-700: #156769;      /* Hover / active */
-  --color-primary-800: #0f4f50;      /* Text on primary-50 */
+  --color-primary-600: #1a7f81;      /* Filled controls: 4.8:1 with white text */
+  --color-primary-700: #156769;      /* Hover fill */
+  --color-primary-800: #0f4f50;      /* Pressed fill; also the light-theme text on primary-50 */
+  --color-on-primary: #ffffff;       /* Text and icons on primary-600 fills */
+  --color-on-subtle: var(--color-primary-800); /* Text on primary-50 / primary-subtle */
+  --color-link: var(--color-primary-600);
+  --color-link-hover: var(--color-primary-700);
 
-  --color-secondary: #373f85;        /* Brand navy — 9.5:1 on white */
+  --color-secondary: #373f85;        /* Brand navy — text and light-theme fills, 9.5:1 on white */
   --color-secondary-rgb: 55, 63, 133;
   --color-secondary-50: #eeeff7;
   --color-secondary-100: #d5d8eb;
-  --color-secondary-700: #2c336c;
-  --color-secondary-800: #222754;
+  --color-secondary-700: #2c336c;    /* Secondary button hover fill */
+  --color-secondary-800: #222754;    /* Secondary button press and tooltip surface */
+  --color-secondary-fill: #373f85;   /* Solid secondary buttons (not a var: dark mode splits text from fill) */
+  --color-on-secondary: #ffffff;
 
   --color-accent: #eb3a7b;           /* Website accent pink — use sparingly */
+  --color-logo-plate: #ffffff;       /* Plate behind the official logo in dark mode */
+  --color-overlay: rgba(29, 42, 56, 0.45);
 
   /* ---- Text ----------------------------------------------------------- */
   --color-text: #1d2a38;
   --color-text-rgb: 29, 42, 56;
   --color-text-muted: #5f6b7e;       /* 5.4:1 on white — secondary text */
   --color-text-subtle: #7d879c;      /* Placeholders, disabled, meta only */
+  --color-placeholder: #aab2c0;      /* Input / select / textarea placeholder text (light, not highlighted) */
   --color-text-inverse: #ffffff;
   --color-heading: #1d2a38;
 
@@ -86,6 +97,12 @@
   --font-size-xl: clamp(1.0625rem, 1.0089rem + 0.2679vw, 1.25rem);    /* 17 → 20 */
   --font-size-2xl: clamp(1.1875rem, 1.0982rem + 0.4464vw, 1.5rem);    /* 19 → 24 */
   --font-size-3xl: clamp(1.375rem, 1.2321rem + 0.7143vw, 1.875rem);   /* 22 → 30 */
+  /* Inputs stay at least 16px so mobile browsers do not zoom the page on focus. */
+  --font-size-input: max(1rem, var(--font-size-base));
+  /* Shared form text sizes: placeholders (inputs, selects, date fields) and
+     helper notes (.form-text, .label-note). Used once in theme.css. */
+  --font-size-placeholder: var(--font-size-sm);                       /* 13 → 14 */
+  --font-size-note: clamp(0.6875rem, 0.6696rem + 0.0893vw, 0.75rem);   /* 11 → 12 */
 
   /* Icon glyph sizes (Bootstrap Icons are a font, so they share the scale) */
   --icon-size-sm: var(--font-size-md);
@@ -97,10 +114,29 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
-  --line-height-tight: 1.25;
-  --line-height-base: 1.55;
+  --line-height-none: 1;             /* single-line icons and glyphs */
+  --line-height-tight: 1.25;         /* headings, big figures */
+  --line-height-snug: 1.35;          /* compact UI text: menu items, chips, tags, cells */
+  --line-height-base: 1.55;          /* body text */
+  --letter-spacing-label: 0.06em;    /* uppercase labels and table headers */
+
+  /* Type roles: the one scale every page uses (theme.css section 2 applies them).
+     Page title and h1-h6 share the fluid sizes above; body text is one size. */
+  --font-size-page-title: var(--font-size-2xl);   /* h1 inside the page header panel */
+  --font-size-h1: var(--font-size-3xl);
+  --font-size-h2: var(--font-size-2xl);
+  --font-size-h3: var(--font-size-xl);
+  --font-size-h4: var(--font-size-lg);
+  --font-size-h5: var(--font-size-md);
+  --font-size-h6: var(--font-size-base);
+  --font-size-body: var(--font-size-base);        /* paragraphs, table cells, inputs' text */
+  --font-size-small: var(--font-size-sm);         /* helper text, secondary lines */
+  --font-size-label: var(--font-size-sm);         /* form labels, button text in small buttons */
+  --font-size-caption: var(--font-size-xs);       /* table headers, eyebrows, notes */
 
   /* ---- Spacing (4px scale) ------------------------------------------- */
+  --space-px: 0.0625rem;             /* 1px hairline padding (chips, tags) */
+  --space-0-5: 0.125rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -136,9 +172,92 @@
   --z-header: 1020;
   --z-sidebar-backdrop: 1035;
   --z-sidebar: 1040;
+  --z-floating-menu: 1070;           /* Portalled dropdown lists: above Bootstrap modals (1055) */
 
   --transition-fast: 150ms ease-in-out;
   --transition-base: 220ms ease-in-out;
+
+  /* ---- Data tables (components/DataTable.jsx, theme.css "Data tables") --
+     Colours derive from the surface/text tokens, so dark mode follows. */
+  --table-font-size: var(--font-size-small);
+  --table-header-font-size: var(--font-size-caption);
+  --table-secondary-font-size: var(--font-size-caption);
+  --table-cell-padding-y: 0.625rem;
+  --table-cell-padding-x: 0.75rem;
+  --table-row-height: 3.25rem;                 /* min height of a body row */
+  --table-stripe-bg: color-mix(in srgb, var(--color-surface-muted) 45%, var(--color-surface));
+  --table-sticky-bg: var(--color-surface);
+  --table-sticky-shadow-width: 10px;
+  --table-sticky-shadow: rgba(var(--color-text-rgb), 0.10);
+  --table-scroll-max-height: max(22rem, calc(100vh - 17rem));
+  --table-select-col-width: 2.75rem;
+  --table-col-sm: 7rem;                        /* column min-widths */
+  --table-col-md: 10rem;
+  --table-col-lg: 13rem;
+  --table-col-xl: 17rem;
+  --table-truncate-max: 20rem;                 /* long text cut with … + tooltip */
+  --table-chip-max-width: 10rem;
+
+  --table-col-money: 7.5rem;                   /* MRP / PTR / amounts, right-aligned */
+  --table-col-auto: 6rem;                      /* columns without a width, for the table min-width */
+  --table-col-actions: 9.25rem;                /* up to three icon buttons plus the cell's horizontal padding; DataTable may override with the measured width */
+  --table-col-pinned-min: 8.75rem;             /* pinned first column: sizes to content ... */
+  --table-col-pinned-max: 17.5rem;             /* ... up to this, then … + tooltip */
+  --bonus-qty-width: 5.75rem;                  /* OP / purchase / sales inputs, all the same width */
+  --bonus-month-col: 9.25rem;                  /* a month amount stays on one line, including ₹ */
+  /* ---- Dashboard ------------------------------------------------------ */
+  --panel-gap: var(--space-5);                  /* one gap between the panels of a page (20px) */
+  --stat-card-value-size: 1.25rem;               /* the big figure of every StatCard, one size everywhere (20px) */
+  --stat-card-value-line-height: var(--line-height-tight);
+  --stat-card-wash-from: 17%;                    /* StatCard tone wash: tone share at the top left ... */
+  --stat-card-wash-to: 6%;                       /* ... and at the bottom right, mixed into the surface */
+  --stat-card-wash-border: 32%;                  /* tone share in the card border */
+  --color-violet: #7048c8;                       /* Extra StatCard tones: violet and cyan */
+  --color-cyan: #0b87a6;
+  --bar-chart-height: 15rem;
+  --bar-chart-label-space: 1.5rem;
+  --bar-chart-gap: var(--space-2);
+  --bar-chart-bar-max: 2.75rem;
+
+  /* ---- Standard list toolbar (FilterBar, SearchInput, SearchableSelect,
+     ExportCsvButton). Every list uses the same control size. ---- */
+  --control-height: 2.5rem;                    /* inputs, selects, icon buttons (40px) */
+  --control-radius: var(--radius-sm);
+  --control-padding-x: 0.75rem;
+  --control-icon-offset: 0.75rem;              /* search / caret icon from the edge */
+  --control-icon-space: 2.25rem;               /* input padding next to an icon */
+  --control-actions-space: 4rem;               /* input padding next to its clear + caret buttons */
+  --toolbar-gap: var(--space-2);
+  --toolbar-padding-y: var(--space-3);
+  --toolbar-padding-x: var(--space-4);
+  --toolbar-search-min: 15rem;                 /* fits "Search name or SKU" */
+  --toolbar-search-max: 24rem;                 /* unused on the FilterBar row (search flexes) */
+  /* Dropdown filters: wide enough for "All financial years" / "All product types"
+     plus left padding and the caret. A selected value is usually shorter; when
+     the clear button is shown the input uses --control-actions-space instead.
+     Filters share leftover space evenly; they have no max on the FilterBar row
+     so a wrapped row fills the width instead of leaving a ragged gap. */
+  --toolbar-control-min: calc(18ch + var(--control-padding-x) + var(--control-icon-space) + 2px);
+  --toolbar-control-max: 16rem;                /* older .toolbar / list-filter caps */
+  --toolbar-icon-button-size: var(--control-height);
+  --toolbar-icon-size: 1.25rem;
+  --toolbar-icon-button-color: var(--color-text);
+  --toolbar-icon-button-border: var(--color-border-strong);
+  --toolbar-icon-button-hover-bg: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  --toolbar-icon-button-hover-color: var(--color-link-hover);
+  --toolbar-icon-button-disabled-color: var(--color-text-subtle);
+  --toolbar-icon-button-disabled-bg: var(--color-surface-muted);
+
+  /* ---- List card header (TableCard / TableSection) ---- */
+  --table-card-header-padding-y: var(--space-3);
+  --table-card-header-padding-x: var(--space-4);
+  --table-card-header-min-height: 3.5rem;
+
+  /* ---- Empty table state (DataTable -> EmptyState) ---- */
+  --table-empty-min-height: 10rem;              /* ~160px */
+  --table-empty-padding: var(--space-8) var(--space-4);
+
+  /* ---- Stacked list cards (components/TableSection.jsx) ---- */
 
   /* ---- Breakpoints (reference only — CSS vars can't be used in @media).
      Mirror Bootstrap 5: sm 576, md 768, lg 992, xl 1200, xxl 1400. ---- */
@@ -203,9 +322,9 @@
   --bs-border-radius-lg: var(--radius-md);
   --bs-border-radius-xl: var(--radius-lg);
 
-  --bs-link-color: var(--color-primary-600);
+  --bs-link-color: var(--color-link);
   --bs-link-color-rgb: 26, 127, 129;
-  --bs-link-hover-color: var(--color-primary-700);
+  --bs-link-hover-color: var(--color-link-hover);
   --bs-link-hover-color-rgb: 21, 103, 105;
 
   --bs-focus-ring-color: var(--focus-ring-color);
@@ -213,4 +332,140 @@
   --bs-form-valid-border-color: var(--color-success);
   --bs-form-invalid-color: var(--color-danger);
   --bs-form-invalid-border-color: var(--color-danger);
+}
+
+/* ==========================================================================
+   Dark colour mode (Bootstrap 5.3 data-bs-theme="dark").
+   Filled teal and navy (primary-600/700/800, secondary-700/800) stay as in
+   light mode: white text on those fills is already above 4.5:1.
+   Surfaces, text, links and subtle tints change here. Every custom colour
+   the theme uses is one of these variables.
+   ========================================================================== */
+[data-bs-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #3ec8cb;          /* 9.1:1 on the dark background */
+  --color-primary-rgb: 62, 200, 203;
+  --color-primary-50: #143033;
+  --color-primary-100: #1c4548;
+  --color-primary-200: #2f6d70;
+  --color-on-subtle: #d7f7f7;        /* 12:1 on primary-50 */
+  --color-link: #3ec8cb;             /* 8.1:1 on surface */
+  --color-link-hover: #8ef3f4;
+
+  --color-secondary: #d5daf6;        /* Navy is unreadable on dark surfaces; this is the text colour */
+  --color-secondary-rgb: 213, 218, 246;
+  --color-secondary-50: #1c2144;
+  --color-secondary-100: #2c3468;
+  --color-secondary-fill: #4c5694;   /* 6.8:1 with white text */
+  --color-on-secondary: #ffffff;
+
+  --color-accent: #ff7aa6;
+
+  --color-text: #e8eef3;             /* 14:1 on surface */
+  --color-text-rgb: 232, 238, 243;
+  --color-text-muted: #b7c3d0;       /* 9.2:1 on surface */
+  --color-text-subtle: #8b9aab;      /* 5.7:1 on surface — placeholders */
+  --color-placeholder: #66768a;      /* Input / select / textarea placeholder text (soft on dark surface) */
+  --color-text-inverse: #ffffff;
+  --color-heading: #f5f8fb;
+
+  --color-background: #0e1419;
+  --color-surface: #172027;
+  --color-surface-muted: #1e2932;
+  --color-surface-hover: #24303a;
+
+  --color-border: #31404c;
+  --color-border-strong: #425566;
+
+  --color-success: #3dbe86;
+  --color-success-rgb: 61, 190, 134;
+  --color-success-bg: #123328;
+  --color-success-text: #8ee0b8;     /* 10.6:1 on surface, 8.8:1 on success-bg */
+
+  --color-warning: #f0b429;
+  --color-warning-rgb: 240, 180, 41;
+  --color-warning-bg: #3a2c0c;
+  --color-warning-text: #f6d48a;     /* 11.6:1 on surface */
+
+  --color-danger: #d23c47;           /* Unchanged fill: 4.7:1 with white text */
+  --color-danger-rgb: 210, 60, 71;
+  --color-danger-bg: #3a171b;
+  --color-danger-text: #f7b4b8;      /* 9.6:1 on surface */
+
+  --color-info: #7aa2f0;
+  --color-info-rgb: 122, 162, 240;
+  --color-info-bg: #16233f;
+  --color-info-text: #b9d0fa;        /* 10.6:1 on surface */
+
+  --color-overlay: rgba(0, 0, 0, 0.62);
+  --stat-card-wash-from: 26%;        /* StatCard wash: stronger on dark surfaces so tones stay distinct */
+  --stat-card-wash-to: 9%;
+  --stat-card-wash-border: 45%;
+  --color-violet: #a78bfa;
+  --color-cyan: #4cc9e4;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  --table-sticky-shadow: rgba(0, 0, 0, 0.28);
+
+  --bs-primary-text-emphasis: var(--color-on-subtle);
+  --bs-secondary-text-emphasis: var(--color-secondary);
+  --bs-link-color-rgb: 62, 200, 203;
+  --bs-link-hover-color-rgb: 142, 243, 244;
+}
+
+/* The on-screen A4 sheet stays paper-white in either colour mode. */
+.print-sheet {
+  color-scheme: light;
+  --color-text: #1d2a38;
+  --color-text-rgb: 29, 42, 56;
+  --color-text-muted: #5f6b7e;
+  --color-text-subtle: #7d879c;
+  --color-heading: #1d2a38;
+  --color-surface: #ffffff;
+  --color-background: #ffffff;
+  --color-border: #e3e8ee;
+  --color-border-strong: #cfd7e1;
+  --color-secondary: #373f85;
+  --color-danger-text: #8c2730;
+  --color-link: #1a7f81;
+}
+
+/* Printing stays on the light palette so paper and the A4 sheet stay readable. */
+@media print {
+  :root {
+    color-scheme: light;
+    --color-primary: #24aeb1;
+    --color-primary-rgb: 36, 174, 177;
+    --color-primary-50: #e9f7f7;
+    --color-primary-100: #c9ecec;
+    --color-primary-200: #94d8d9;
+    --color-on-subtle: #0f4f50;
+    --color-link: #1a7f81;
+    --color-link-hover: #156769;
+    --color-secondary: #373f85;
+    --color-secondary-rgb: 55, 63, 133;
+    --color-secondary-50: #eeeff7;
+    --color-secondary-100: #d5d8eb;
+    --color-secondary-fill: #373f85;
+    --color-text: #1d2a38;
+    --color-text-rgb: 29, 42, 56;
+    --color-text-muted: #5f6b7e;
+    --color-text-subtle: #7d879c;
+    --color-heading: #1d2a38;
+    --color-background: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-muted: #f0f4f7;
+    --color-surface-hover: #f3f8f8;
+    --color-border: #e3e8ee;
+    --color-border-strong: #cfd7e1;
+    --color-success-text: #155c3d;
+    --color-warning-text: #7a5003;
+    --color-danger-text: #8c2730;
+    --color-info-text: #234a93;
+  }
 }

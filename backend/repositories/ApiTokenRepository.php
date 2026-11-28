@@ -4,110 +4,85 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
-use App\Database\Database;
-use PDO;
-
-/** Personal device sign-in keys. The plaintext key is never stored. */
-final class ApiTokenRepository
+final class ApiTokenRepository extends Repository
 {
-    private function pdo(): PDO
+    /** @return array<string, mixed>|null */
+    public function findByHash(string $hash): ?array
     {
-        return Database::connection();
-    }
-
-    /**
-     * @return array{id: int, plain: string, prefix: string}
-     */
-    public function create(int $userId, string $name, string $expiresAt, ?string $ip): array
-    {
-        $plain = 'ylt_' . bin2hex(random_bytes(32));
-        $prefix = substr($plain, 0, 12);
-        $this->pdo()->prepare(
-            'INSERT INTO api_tokens (user_id, name, token_hash, token_prefix, expires_at, created_at, created_ip)
-             VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?)'
-        )->execute([$userId, $name, hash('sha256', $plain), $prefix, $expiresAt, $ip]);
-
-        return ['id' => (int) $this->pdo()->lastInsertId(), 'plain' => $plain, 'prefix' => $prefix];
-    }
-
-    /** @return list<array<string, mixed>> */
-    public function listForUser(int $userId): array
-    {
-        $stmt = $this->pdo()->prepare(
-            'SELECT id, name, token_prefix, expires_at, last_used_at, revoked_at, created_at
-             FROM api_tokens
-             WHERE user_id = ?
-             ORDER BY id DESC'
+        return $this->one(
+            'SELECT id, user_id, name, token_prefix, expires_at, last_used_at, revoked_at, created_at
+             FROM api_tokens WHERE token_hash = ?',
+            [$hash]
         );
-        $stmt->execute([$userId]);
-
-        return $stmt->fetchAll();
     }
 
     /** @return array<string, mixed>|null */
     public function findForUser(int $userId, int $id): ?array
     {
-        $stmt = $this->pdo()->prepare(
+        return $this->one(
             'SELECT id, user_id, name, token_prefix, expires_at, last_used_at, revoked_at, created_at
-             FROM api_tokens WHERE id = ? AND user_id = ?'
+             FROM api_tokens WHERE id = ? AND user_id = ?',
+            [$id, $userId]
         );
-        $stmt->execute([$id, $userId]);
-        $row = $stmt->fetch();
-
-        return is_array($row) ? $row : null;
     }
 
-    /** @return array<string, mixed>|null */
-    public function findByHash(string $hash): ?array
+    /** @return list<array<string, mixed>> */
+    public function listForUser(int $userId): array
     {
-        $stmt = $this->pdo()->prepare(
-            'SELECT id, user_id, name, token_prefix, expires_at, last_used_at, revoked_at
-             FROM api_tokens WHERE token_hash = ?'
+        return $this->many(
+            'SELECT id, user_id, name, token_prefix, expires_at, last_used_at, revoked_at, created_at
+             FROM api_tokens WHERE user_id = ? ORDER BY id DESC LIMIT 50',
+            [$userId]
         );
-        $stmt->execute([$hash]);
-        $row = $stmt->fetch();
-
-        return is_array($row) ? $row : null;
     }
 
-    public function activeCount(int $userId): int
+    public function countActive(int $userId, string $now): int
     {
-        $stmt = $this->pdo()->prepare(
-            'SELECT COUNT(*) FROM api_tokens
-              WHERE user_id = ? AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP()'
+        $row = $this->one(
+            'SELECT COUNT(*) AS total FROM api_tokens
+             WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?',
+            [$userId, $now]
         );
-        $stmt->execute([$userId]);
 
-        return (int) $stmt->fetchColumn();
+        return (int) ($row['total'] ?? 0);
     }
 
-    public function revoke(int $userId, int $id): bool
+    public function insert(int $userId, string $name, string $hash, string $prefix, string $expiresAt, string $now): int
     {
-        $stmt = $this->pdo()->prepare(
-            'UPDATE api_tokens SET revoked_at = UTC_TIMESTAMP()
-              WHERE id = ? AND user_id = ? AND revoked_at IS NULL'
-        );
-        $stmt->execute([$id, $userId]);
-
-        return $stmt->rowCount() === 1;
+        return $this->insertRow('api_tokens', [
+            'user_id' => $userId,
+            'name' => $name,
+            'token_hash' => $hash,
+            'token_prefix' => $prefix,
+            'expires_at' => $expiresAt,
+            'last_used_at' => null,
+            'revoked_at' => null,
+            'created_at' => $now,
+        ]);
     }
 
-    public function revokeActive(int $userId): int
+    public function touchLastUsed(int $id, string $now): void
+    {
+        $this->pdo()->prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?')->execute([$now, $id]);
+    }
+
+    public function revoke(int $userId, int $id, string $now): bool
     {
         $stmt = $this->pdo()->prepare(
-            'UPDATE api_tokens SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL'
+            'UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL'
         );
-        $stmt->execute([$userId]);
+        $stmt->execute([$now, $id, $userId]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function revokeAllForUser(int $userId, string $now): int
+    {
+        $stmt = $this->pdo()->prepare(
+            'UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL'
+        );
+        $stmt->execute([$now, $userId]);
 
         return $stmt->rowCount();
-    }
-
-    public function touchLastUsed(int $id): void
-    {
-        $this->pdo()->prepare(
-            'UPDATE api_tokens
-                SET last_used_at = UTC_TIMESTAMP()
-              WHERE id = ? AND (last_used_at IS NULL OR last_used_at < UTC_TIMESTAMP() - INTERVAL 60 SECOND)'
-        )->execute([$id]);
     }
 }

@@ -7,9 +7,14 @@ declare(strict_types=1);
  *
  * Sprint 3: user management. Sprint 4 (owner-approved defaults): business
  * modules — Super Admin and Admin have full access; Sales Manager and Sales
- * User may only view the business screens. Only Admin / Super Admin restore.
- * There are no delete permissions for headquarters, managers, stockists or
- * sales entries (not part of Sprint 4).
+ * User may only view the business screens, except Bonus Calc, which a Sales
+ * Manager may edit. Only Admin / Super Admin restore.
+ * There are no delete permissions for headquarters, managers or stockists
+ * (not part of Sprint 4). The old Sales Management content (sales entries)
+ * was removed on 2026-11-14 with sales.create / sales.update. Bonus Calc
+ * uses sales.view to open the pages and sales.manage to edit them.
+ * sales.manage is held by Super Admin, Admin and Sales Manager — the roles
+ * that could create and update sales — and not by Sales User.
  *
  * `rank` prevents privilege escalation: a user may only manage accounts and
  * assign roles ranked BELOW their own (Super Admin may manage everyone).
@@ -21,7 +26,7 @@ $business = [
     'products.view', 'products.manage', 'products.delete', 'products.restore',
     'financial_years.manage',
     'master_sheet.view', 'master_sheet.update',
-    'sales.view', 'sales.create', 'sales.update',
+    'sales.view', 'sales.manage',
     'imports.manage',
     'announcements.view', 'announcements.manage', 'announcements.publish', 'announcements.reports',
 ];
@@ -34,21 +39,21 @@ return [
         'users.update' => 'Edit user name and email',
         'users.change_status' => 'Activate or disable users',
         'users.assign_role' => 'Change a user’s role',
-        'sales_office.view' => 'View headquarters, managers and stockists',
-        'sales_office.manage' => 'Add and edit headquarters, managers and stockists',
-        'catalogue.view' => 'View product group categories and product categories',
-        'catalogue.manage' => 'Create, edit and delete catalogue terms',
+        'sales_office.view' => 'View headquarters, employees, managers and stockists',
+        'sales_office.manage' => 'Add and edit headquarters, employees, managers and stockists',
+        'catalogue.view' => 'View product types and product groups (Products > Category)',
+        'catalogue.manage' => 'Create, edit and delete product types and product groups',
         'catalogue.restore' => 'Restore deleted catalogue terms',
         'products.view' => 'View products and product history',
         'products.manage' => 'Add and edit products',
         'products.delete' => 'Delete products (soft delete)',
         'products.restore' => 'Restore deleted products',
+        'products.rates.manage' => 'Add new product rates (Super Admin only)',
         'financial_years.manage' => 'Add financial years',
         'master_sheet.view' => 'View the Master Product Sheet and its history',
         'master_sheet.update' => 'Update Master Product Sheet entries',
-        'sales.view' => 'View sales entries',
-        'sales.create' => 'Add sales entries',
-        'sales.update' => 'Edit sales entries',
+        'sales.view' => 'Open Bonus Calc and its month sheets',
+        'sales.manage' => 'Add employees to Bonus Calc and enter month quantities',
         'imports.manage' => 'Import Sales Office CSV files, download import files and backups, and roll imports back',
         'announcements.view' => 'See announcements, templates and the employee list',
         'announcements.manage' => 'Create and edit announcement drafts, templates and the employee list',
@@ -56,8 +61,8 @@ return [
         'announcements.reports' => 'See announcement tracking and export recipient lists',
         'audit.view' => 'View Audit Logs and Change History',
         'settings.view' => 'View system settings',
-        'settings.edit' => 'Edit company and general settings',
-        'privacy.manage' => 'Record consent, export personal data, track corrections, and anonymise a person',
+        'settings.edit' => 'Edit company, general and retention settings',
+        'privacy.manage' => 'Record consent and handle personal-data requests',
     ],
 
     'roles' => [
@@ -66,7 +71,7 @@ return [
             'rank' => 80,
             'permissions' => ['users.view', 'users.create', 'users.update', 'users.change_status', 'users.assign_role', 'audit.view', 'settings.view', 'settings.edit', 'privacy.manage', ...$business],
         ],
-        'sales_manager' => ['rank' => 50, 'permissions' => $viewOnly],
+        'sales_manager' => ['rank' => 50, 'permissions' => [...$viewOnly, 'sales.manage']],
         'sales_user' => ['rank' => 10, 'permissions' => $viewOnly],
     ],
 ];

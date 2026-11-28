@@ -41,14 +41,31 @@ final class SearchRepository extends Repository
     }
 
     /** @return list<array<string, mixed>> */
+    public function salesEmployees(string $like): array
+    {
+        $escape = self::ESCAPE;
+
+        return $this->many(
+            "SELECT id, first_name, last_name, name, employee_code, designation FROM sales_employees
+             WHERE deleted_at IS NULL
+               AND (first_name LIKE ? {$escape} OR last_name LIKE ? {$escape} OR name LIKE ? {$escape}
+                    OR employee_code LIKE ? {$escape} OR email LIKE ? {$escape} OR phone LIKE ? {$escape})
+             ORDER BY (first_name IS NULL AND last_name IS NULL), first_name, last_name, id
+             LIMIT 6",
+            [$like, $like, $like, $like, $like, $like]
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
     public function stockists(string $like): array
     {
         $escape = self::ESCAPE;
 
         return $this->many(
-            "SELECT s.id, s.name, s.code, h.name AS headquarters_name
+            "SELECT s.id, s.name, s.code, COALESCE(lh.name, h.name) AS headquarters_name
              FROM stockists s
-             JOIN headquarters h ON h.id = s.headquarters_id
+             LEFT JOIN location_headquarters lh ON lh.id = s.location_headquarters_id
+             LEFT JOIN headquarters h ON h.id = s.headquarters_id
              WHERE s.name LIKE ? {$escape} OR s.code LIKE ? {$escape}
              ORDER BY s.name, s.id
              LIMIT 6",
@@ -88,6 +105,21 @@ final class SearchRepository extends Repository
         );
     }
 
+    /** Product types ('type') or product groups ('group') that are not deleted. @return list<array<string, mixed>> */
+    public function productCategories(string $like, string $kind): array
+    {
+        $table = $kind === 'type' ? 'product_types' : 'product_groups';
+        $escape = self::ESCAPE;
+
+        return $this->many(
+            "SELECT id, name FROM {$table}
+             WHERE deleted_at IS NULL AND name LIKE ? {$escape}
+             ORDER BY name, id
+             LIMIT 6",
+            [$like]
+        );
+    }
+
     /** @return list<array<string, mixed>> */
     public function products(string $like): array
     {
@@ -95,7 +127,7 @@ final class SearchRepository extends Repository
 
         return $this->many(
             "SELECT id, name, code, deleted_at FROM products
-             WHERE name LIKE ? {$escape} OR code LIKE ? {$escape}
+             WHERE deleted_at IS NULL AND (name LIKE ? {$escape} OR code LIKE ? {$escape})
              ORDER BY name, id
              LIMIT 6",
             [$like, $like]
@@ -116,22 +148,4 @@ final class SearchRepository extends Repository
         );
     }
 
-    /** @return list<array<string, mixed>> */
-    public function sales(string $like): array
-    {
-        $escape = self::ESCAPE;
-
-        return $this->many(
-            "SELECT s.id, DATE_FORMAT(s.sales_month, '%Y-%m') AS sales_month,
-                    st.name AS stockist_name, h.name AS headquarters_name
-             FROM sales_entries s
-             JOIN stockists st ON st.id = s.stockist_id
-             JOIN headquarters h ON h.id = s.headquarters_id
-             WHERE st.name LIKE ? {$escape} OR st.code LIKE ? {$escape}
-                OR h.name LIKE ? {$escape} OR DATE_FORMAT(s.sales_month, '%Y-%m') LIKE ? {$escape}
-             ORDER BY s.sales_month, st.name, s.id
-             LIMIT 6",
-            [$like, $like, $like, $like]
-        );
-    }
 }

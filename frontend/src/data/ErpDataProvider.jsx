@@ -60,45 +60,6 @@ export default function ErpDataProvider({ children }) {
       reload: load,
 
       saveRecord(collection, values) {
-        if (collection === 'headquarters') {
-          const body = values.locationHeadquartersId
-            ? {
-                locationHeadquartersId: values.locationHeadquartersId,
-                parentManagerId: values.parentManagerId,
-              }
-            : {
-                name: values.name,
-                address: values.address,
-                pincode: values.pincode,
-                phone: values.phone,
-                code: values.code ?? '',
-                email: values.email ?? '',
-                parentManagerId: values.parentManagerId,
-                locationId: values.locationId,
-              }
-          return values.id ? save(`/api/headquarters/${values.id}`, 'PATCH', body) : save('/api/headquarters', 'POST', body)
-        }
-        if (collection === 'managers') {
-          const body = {
-            name: values.name,
-            code: values.code ?? '',
-            level: values.level,
-          }
-          if (values.level !== 3) {
-            body.parentType = values.parentType
-            body.parentId = values.parentId
-          } else {
-            body.stateIds = values.stateIds ?? []
-          }
-          if (values.level === 1 || values.level === 2 || values.level === 3) {
-            body.email = values.email ?? ''
-            body.phone = values.phone ?? ''
-          }
-          if (values.level === 1 || values.level === 2) {
-            body.stateIds = values.stateIds ?? []
-          }
-          return values.id ? save(`/api/managers/${values.id}`, 'PATCH', body) : save('/api/managers', 'POST', body)
-        }
         if (collection === 'locations') {
           const body = { name: values.name, code: values.code }
           return values.id ? save(`/api/locations/${values.id}`, 'PATCH', body) : save('/api/locations', 'POST', body)
@@ -107,11 +68,20 @@ export default function ErpDataProvider({ children }) {
           const body = {
             name: values.name,
             code: values.code ?? '',
-            headquartersId: values.headquartersId,
+            locationHeadquartersId: values.locationHeadquartersId ?? null,
+            assignedEmployeeId: values.assignedEmployeeId ?? null,
             address: values.address ?? '',
             pincode: values.pincode ?? '',
             phone: values.phone ?? '',
             email: values.email ?? '',
+            drugLicence20bNo: values.drugLicence20bNo ?? '',
+            drugLicence20bValidUpto: values.drugLicence20bValidUpto ?? null,
+            drugLicence21bNo: values.drugLicence21bNo ?? '',
+            drugLicence21bValidUpto: values.drugLicence21bValidUpto ?? null,
+            foodLicenceNo: values.foodLicenceNo ?? '',
+            foodLicenceValidUpto: values.foodLicenceValidUpto ?? null,
+            fssaiLicenceNo: values.fssaiLicenceNo ?? '',
+            fssaiLicenceValidUpto: values.fssaiLicenceValidUpto ?? null,
           }
           return values.id ? save(`/api/stockists/${values.id}`, 'PATCH', body) : save('/api/stockists', 'POST', body)
         }
@@ -134,18 +104,6 @@ export default function ErpDataProvider({ children }) {
           if (values.kind === 'category') body.parentId = values.parentId || null
           return save('/api/catalogue-terms', 'POST', body)
         }
-        if (collection === 'sales') {
-          const body = {
-            month: values.month,
-            headquartersId: values.headquartersId,
-            stockistId: values.stockistId,
-            achievementValue: values.achievementValue ?? null,
-            bonus: values.bonus ?? null,
-            deduction: values.deduction ?? null,
-            finalValue: values.finalValue ?? null,
-          }
-          return values.id ? save(`/api/sales-entries/${values.id}`, 'PATCH', body) : save('/api/sales-entries', 'POST', body)
-        }
         return Promise.reject(new Error('This record cannot be saved here.'))
       },
 
@@ -154,15 +112,12 @@ export default function ErpDataProvider({ children }) {
       },
 
       createLocationHeadquarters(values) {
-        const body = {
-          locationId: values.locationId,
-          name: values.name,
-          code: values.code,
-          address: values.address,
-          pincode: values.pincode,
-          phone: values.phone,
-          email: values.email,
-        }
+        // The Headquarter List form sends only state + name. Optional fields are sent
+        // only when given, so stored code/address/contact values are kept on edit.
+        const body = { locationId: values.locationId, name: values.name }
+        ;['code', 'address', 'pincode', 'phone', 'email'].forEach((key) => {
+          if (values[key] !== undefined) body[key] = values[key]
+        })
         return values.id
           ? save(`/api/location-headquarters/${values.id}`, 'PATCH', body)
           : save('/api/location-headquarters', 'POST', body)
@@ -172,27 +127,19 @@ export default function ErpDataProvider({ children }) {
         return save(`/api/location-headquarters/${id}/delete`, 'POST', {})
       },
 
-      deleteManager(id) {
-        return save(`/api/managers/${id}/delete`, 'POST', {})
-      },
-
-      deleteHeadquarters(id) {
-        return save(`/api/headquarters/${id}/delete`, 'POST', {})
-      },
-
       deleteStockist(id) {
         return save(`/api/stockists/${id}/delete`, 'POST', {})
       },
 
       async deleteMany(resource, ids) {
         const paths = {
-          headquarters: (id) => `/api/headquarters/${id}/delete`,
           stockists: (id) => `/api/stockists/${id}/delete`,
-          managers: (id) => `/api/managers/${id}/delete`,
           locations: (id) => `/api/locations/${id}/delete`,
           locationHeadquarters: (id) => `/api/location-headquarters/${id}/delete`,
           terms: (id) => `/api/catalogue-terms/${id}/delete`,
           products: (id) => `/api/products/${id}/delete`,
+          productTypes: (id) => `/api/product-types/${id}/delete`,
+          productGroups: (id) => `/api/product-groups/${id}/delete`,
         }
         const pathFor = paths[resource]
         if (!pathFor) throw new Error('This record cannot be deleted here.')
@@ -242,6 +189,63 @@ export default function ErpDataProvider({ children }) {
         }
         if (values.groupCategoryId) body.groupCategoryId = values.groupCategoryId
         return values.id ? save(`/api/products/${values.id}`, 'PATCH', body) : save('/api/products', 'POST', body)
+      },
+
+      // Products > Product: the product list fields only. Old fields (strip,
+      // pack, category, tags) are not sent, so stored values stay as they are.
+      saveProductListItem(values) {
+        const blankToNull = (value) => (value === '' || value == null ? null : value)
+        const body = {
+          name: values.name,
+          sku: values.sku ?? '',
+          productTypeId: blankToNull(values.productTypeId),
+          packagingUnit: values.packagingUnit ?? '',
+          productGroupId: blankToNull(values.productGroupId),
+          mrp: blankToNull(values.mrp),
+          ptr: blankToNull(values.ptr),
+          pts: blankToNull(values.pts),
+          scheme: values.scheme ?? '',
+          netRate: blankToNull(values.netRate),
+          // "2026-11": the month the product is introduced in (the server keeps it once that month has started).
+          introducedFrom: blankToNull(values.introducedFrom),
+        }
+        // Extra category tables: { tableId: itemId or null }.
+        if (values.customCategories) body.customCategories = values.customCategories
+        return values.id ? save(`/api/products/${values.id}`, 'PATCH', body) : save('/api/products', 'POST', body)
+      },
+
+      // Products > Category: kind is 'type' or 'group'.
+      saveProductCategory(kind, values) {
+        const base = kind === 'type' ? '/api/product-types' : '/api/product-groups'
+        const body = { name: values.name }
+        return values.id ? save(`${base}/${values.id}`, 'PATCH', body) : save(base, 'POST', body)
+      },
+
+      // Extra category tables on the Category page: name and columns
+      // ([{ id?, name }], in order; columns left out are removed).
+      saveCategoryTable(values) {
+        const body = { name: values.name }
+        if (values.columns) body.columns = values.columns.map((column) => ({ id: column.id ?? null, name: column.name }))
+        return values.id ? save(`/api/product-category-tables/${values.id}`, 'PATCH', body) : save('/api/product-category-tables', 'POST', body)
+      },
+
+      // Item of an extra table: values is { columnId: text or null }.
+      // Soft delete; the server refuses while a product uses one of its items.
+      deleteCategoryTable(id) {
+        return save(`/api/product-category-tables/${id}/delete`, 'POST', {})
+      },
+
+      saveCategoryItem(tableId, values) {
+        const body = values.values ? { values: values.values } : { name: values.name }
+        return values.id ? save(`/api/product-category-items/${values.id}`, 'PATCH', body) : save(`/api/product-category-tables/${tableId}/items`, 'POST', body)
+      },
+
+      deleteCategoryItem(id) {
+        return save(`/api/product-category-items/${id}/delete`, 'POST', {})
+      },
+
+      deleteProductCategory(kind, id) {
+        return save(`${kind === 'type' ? '/api/product-types' : '/api/product-groups'}/${id}/delete`, 'POST', {})
       },
 
       deleteProduct(id) {

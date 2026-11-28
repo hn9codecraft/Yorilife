@@ -5,114 +5,131 @@ declare(strict_types=1);
 namespace App\Services;
 
 /**
- * RFC 6238 TOTP (SHA-1, 30 seconds, 6 digits) for authenticator apps.
- * The secret is Base32. This class does not store or log it.
+ * RFC 6238 TOTP (SHA-1, 30-second step, 6 digits) and one-time recovery codes.
+ * The authenticator secret is stored for verification and is never written to
+ * the audit log. Recovery codes are stored only as SHA-256 hashes.
  */
 final class Totp
 {
-    private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-    private const PERIOD = 30;
+    private const STEP = 30;
     private const DIGITS = 6;
+    private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     public static function generateSecret(): string
     {
         return self::base32Encode(random_bytes(20));
     }
 
-    public static function code(string $secret, ?int $timestamp = null): string
+    public static function uri(string $secret, string $email, string $issuer = 'Yorilife'): string
     {
-        $timestamp ??= time();
-
-        return self::codeAtStep($secret, intdiv($timestamp, self::PERIOD));
-    }
-
-    /** The counter step a code matches, within ±$window, or null. */
-    public static function matchStep(string $secret, string $code, ?int $timestamp = null, int $window = 1): ?int
-    {
-        if (preg_match('/^\d{6}$/', $code) !== 1) {
-            return null;
-        }
-        $timestamp ??= time();
-        $base = intdiv($timestamp, self::PERIOD);
-        for ($offset = -$window; $offset <= $window; $offset++) {
-            $step = $base + $offset;
-            if ($step < 0) {
-                continue;
-            }
-            if (hash_equals(self::codeAtStep($secret, $step), $code)) {
-                return $step;
-            }
-        }
-
-        return null;
-    }
-
-    public static function otpauthUri(string $secret, string $account, string $issuer = 'Yorilife'): string
-    {
-        $label = rawurlencode($issuer . ':' . $account);
+        $label = rawurlencode($issuer . ':' . $email);
 
         return 'otpauth://totp/' . $label
-            . '?secret=' . rawurlencode($secret)
+            . '?secret=' . $secret
             . '&issuer=' . rawurlencode($issuer)
             . '&algorithm=SHA1&digits=6&period=30';
     }
 
-    public static function codeAtStep(string $secret, int $step): string
+    public static function code(string $secret, ?int $timestamp = null): string
     {
-        $key = self::base32Decode($secret);
-        $counter = pack('J', $step);
-        $hash = hash_hmac('sha1', $counter, $key, true);
-        $offset = ord($hash[strlen($hash) - 1]) & 0x0f;
-        $value = (
-            ((ord($hash[$offset]) & 0x7f) << 24)
-            | ((ord($hash[$offset + 1]) & 0xff) << 16)
-            | ((ord($hash[$offset + 2]) & 0xff) << 8)
-            | (ord($hash[$offset + 3]) & 0xff)
-        ) % (10 ** self::DIGITS);
+        $counter = intdiv($timestamp ?? time(), self::STEP);
 
-        return str_pad((string) $value, self::DIGITS, '0', STR_PAD_LEFT);
+        return self::codeForCounter($secret, $counter);
     }
 
-    public static function base32Encode(string $bytes): string
+    public static function verify(string $secret, string $code, ?int $timestamp = null, int $window = 1): bool
     {
+        if (preg_match('/^\d{6}$/', $code) !== 1) {
+            return false;
+        }
+        $counter = intdiv($timestamp ?? time(), self::STEP);
+        for ($offset = -$window; $offset <= $window; $offset++) {
+            if (hash_equals(self::codeForCounter($secret, $counter + $offset), $code)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static function recoveryCode(): string
+    {
+        $raw = '';
+        $max = strlen(self::ALPHABET) - 1;
+        for ($i = 0; $i < 8; $i++) {
+            $raw .= self::ALPHABET[random_int(0, $max)];
+        }
+
+        return substr($raw, 0, 4) . '-' . substr($raw, 4, 4);
+    }
+
+    public static function hashRecovery(string $code): string
+    {
+        $normalized = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code) ?? '');
+
+        return hash('sha256', $normalized);
+    }
+
+    public static function codeForCounter(string $secret, int $counter): string
+    {
+        $key = self::base32Decode($secret);
+        if ($key === '') {
+            return '000000';
+        }
+        $high = ($counter >> 32) & 0xFFFFFFFF;
+        $low = $counter & 0xFFFFFFFF;
+        $bin = pack('N2', $high, $low);
+        $hash = hash_hmac('sha1', $bin, $key, true);
+        $offset = ord($hash[strlen($hash) - 1]) & 0x0F;
+        $binary = (
+            ((ord($hash[$offset]) & 0x7F) << 24)
+            | ((ord($hash[$offset + 1]) & 0xFF) << 16)
+            | ((ord($hash[$offset + 2]) & 0xFF) << 8)
+            | (ord($hash[$offset + 3]) & 0xFF)
+        ) % (10 ** self::DIGITS);
+
+        return str_pad((string) $binary, self::DIGITS, '0', STR_PAD_LEFT);
+    }
+
+    private static function base32Encode(string $bytes): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
         $bits = '';
         $length = strlen($bytes);
         for ($i = 0; $i < $length; $i++) {
             $bits .= str_pad(decbin(ord($bytes[$i])), 8, '0', STR_PAD_LEFT);
         }
-        $encoded = '';
+        $out = '';
         foreach (str_split($bits, 5) as $chunk) {
             if (strlen($chunk) < 5) {
                 $chunk = str_pad($chunk, 5, '0', STR_PAD_RIGHT);
             }
-            $encoded .= self::ALPHABET[bindec($chunk)];
+            $out .= $alphabet[bindec($chunk)];
         }
 
-        return $encoded;
+        return $out;
     }
 
-    public static function base32Decode(string $encoded): string
+    private static function base32Decode(string $secret): string
     {
-        $encoded = strtoupper((string) preg_replace('/[^A-Za-z2-7]/', '', $encoded));
-        if ($encoded === '') {
-            throw new \InvalidArgumentException('Authenticator secret is empty.');
-        }
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $secret = strtoupper(preg_replace('/[^A-Za-z2-7]/', '', $secret) ?? '');
         $bits = '';
-        $length = strlen($encoded);
+        $length = strlen($secret);
         for ($i = 0; $i < $length; $i++) {
-            $pos = strpos(self::ALPHABET, $encoded[$i]);
+            $pos = strpos($alphabet, $secret[$i]);
             if ($pos === false) {
-                throw new \InvalidArgumentException('Authenticator secret is not valid.');
+                return '';
             }
             $bits .= str_pad(decbin($pos), 5, '0', STR_PAD_LEFT);
         }
-        $decoded = '';
+        $out = '';
         foreach (str_split($bits, 8) as $chunk) {
             if (strlen($chunk) === 8) {
-                $decoded .= chr(bindec($chunk));
+                $out .= chr(bindec($chunk));
             }
         }
 
-        return $decoded;
+        return $out;
     }
 }

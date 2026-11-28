@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Repositories\ApiTokenRepository;
+use App\Database\Database;
 use App\Repositories\PrivacyRepository;
 use App\Repositories\TwoFactorRepository;
 use App\Repositories\UserRepository;
 use App\Utils\HttpException;
 
 /**
- * DPDP support: consent, access export, correction tracking, and anonymising
- * a person in place. Rows are masked or updated. They are not deleted.
- * The audit hash chain is not rewritten.
+ * India DPDP support: consent records, a person's data export, correction
+ * tracking, and anonymising a person in place. Rows are masked, never deleted.
+ * The audit hash chain is not rewritten. New audit events omit the original
+ * personal values.
  */
 final class PrivacyService
 {
     /** @var list<string> */
-    private const PURPOSES = ['account', 'announcements', 'hr', 'sales_operations'];
+    public const TYPES = ['user', 'employee', 'manager', 'headquarters', 'stockist'];
 
     /** @var list<string> */
-    private const CHANNELS = ['admin', 'paper', 'electronic'];
+    public const PURPOSES = ['account', 'communications', 'operations'];
+
+    /** @var list<string> */
+    public const KINDS = ['export', 'correction', 'anonymize'];
+
+    /** @var list<string> */
+    public const STATUSES = ['open', 'in_progress', 'completed', 'rejected'];
 
     public function __construct(
         private readonly PrivacyRepository $privacy = new PrivacyRepository(),
@@ -29,19 +36,29 @@ final class PrivacyService
     ) {
     }
 
+    /** @param array<string, mixed> $actor */
+    public function exportSelf(array $actor): array
+    {
+        $export = $this->collect('user', (int) $actor['id']);
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_export',
+            'targetType' => 'user',
+            'targetId' => (int) $actor['id'],
+            'targetLabel' => 'Own record',
+            'details' => ['self' => true],
+        ]);
+
+        return $export;
+    }
+
     /** @param array<string, mixed> $actor @param array<string, mixed> $query */
     public function listConsents(array $actor, array $query): array
     {
         Authorization::authorize($actor, 'privacy.manage');
-        $include = ($query['archived'] ?? '') === '1';
-        if (isset($query['subjectType'], $query['subjectId']) && is_string($query['subjectType']) && ctype_digit((string) $query['subjectId'])) {
-            $type = $this->subjectType($query['subjectType']);
-            $rows = $this->privacy->consentsFor($type, (int) $query['subjectId'], $include);
-        } else {
-            $rows = $this->privacy->listConsents($include, 200);
-        }
+        [$type, $id] = $this->optionalSubject($query);
 
-        return ['consents' => array_map([$this, 'presentConsent'], $rows)];
+        return ['items' => array_map($this->presentConsent(...), $this->privacy->consents($type, $id, 100))];
     }
 
     /** @param array<string, mixed> $actor @param array<string, mixed> $input */
@@ -49,60 +66,81 @@ final class PrivacyService
     {
         Authorization::authorize($actor, 'privacy.manage');
         $errors = [];
-        UserValidator::onlyFields($input, ['subjectType', 'subjectId', 'purpose', 'status', 'noticeVersion', 'channel', 'notes'], $errors);
-        $subject = $this->requireSubject($input, $errors);
-        $purpose = $this->oneOf($input['purpose'] ?? null, self::PURPOSES, 'purpose', 'Choose a purpose.', $errors);
-        $status = $this->oneOf($input['status'] ?? 'granted', ['granted', 'withdrawn'], 'status', 'Choose granted or withdrawn.', $errors);
-        $channel = $this->oneOf($input['channel'] ?? 'admin', self::CHANNELS, 'channel', 'Choose how consent was given.', $errors);
-        $notice = $this->shortText($input['noticeVersion'] ?? null, 'noticeVersion', 40, false, $errors);
-        $notes = $this->shortText($input['notes'] ?? null, 'notes', 500, false, $errors);
+        UserValidator::onlyFields($input, ['subjectType', 'subjectId', 'purpose', 'granted', 'note'], $errors);
+        $type = $this->subjectType($input['subjectType'] ?? null, $errors);
+        $id = $this->subjectId($input['subjectId'] ?? null, $errors);
+        $purpose = is_string($input['purpose'] ?? null) ? $input['purpose'] : '';
+        if (!in_array($purpose, self::PURPOSES, true)) {
+            $errors['purpose'] = 'Choose account, communications or operations.';
+        }
+        $granted = $this->bool($input['granted'] ?? null);
+        if ($granted === null) {
+            $errors['granted'] = 'Choose whether consent was given.';
+        }
+        $note = $this->note($input['note'] ?? null, $errors);
+        if ($errors === [] && $type !== '' && $id > 0) {
+            $this->assertSubject($type, $id);
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        $id = $this->privacy->insertConsent([
-            'subject_type' => $subject['type'],
-            'subject_id' => $subject['id'],
+
+        $now = UtcTime::now();
+        $rowId = $this->privacy->insertConsent([
+            'subject_type' => $type,
+            'subject_id' => $id,
             'purpose' => $purpose,
-            'status' => $status,
-            'notice_version' => $notice,
-            'channel' => $channel,
-            'notes' => $notes,
+            'granted' => $granted ? 1 : 0,
+            'note' => $note,
             'recorded_by' => (int) $actor['id'],
-            'withdrawn_at' => $status === 'withdrawn' ? gmdate('Y-m-d H:i:s') : null,
+            'recorded_at' => $now,
+            'archived_at' => null,
         ]);
-        $this->audit('privacy_consent_recorded', $subject, ['purpose' => $purpose, 'status' => $status, 'consentId' => $id]);
-
-        return ['consent' => $this->presentConsent($this->privacy->findConsent($id) ?? [])];
-    }
-
-    /** @param array<string, mixed> $actor */
-    public function withdrawConsent(array $actor, int $id): array
-    {
-        Authorization::authorize($actor, 'privacy.manage');
-        $row = $this->privacy->findConsent($id) ?? throw HttpException::notFound('Consent record not found.');
-        if ($row['status'] !== 'granted') {
-            throw new HttpException(409, 'consent_already_withdrawn', 'This consent is already withdrawn.');
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_consent',
+            'targetType' => $type,
+            'targetId' => $id,
+            'details' => ['purpose' => $purpose, 'granted' => $granted],
+        ]);
+        $row = $this->privacy->consents($type, $id, 1)[0] ?? null;
+        if ($row === null) {
+            $row = [
+                'id' => $rowId,
+                'subject_type' => $type,
+                'subject_id' => $id,
+                'purpose' => $purpose,
+                'granted' => $granted ? 1 : 0,
+                'note' => $note,
+                'recorded_by' => (int) $actor['id'],
+                'recorded_at' => $now,
+                'recorded_by_name' => $actor['name'] ?? null,
+                'archived_at' => null,
+            ];
         }
-        $this->privacy->withdrawConsent($id);
-        $subject = $this->loadSubject((string) $row['subject_type'], (int) $row['subject_id']);
-        $this->audit('privacy_consent_withdrawn', $subject, ['purpose' => $row['purpose'], 'consentId' => $id]);
 
-        return ['consent' => $this->presentConsent($this->privacy->findConsent($id) ?? [])];
+        return $this->presentConsent($row);
     }
 
     /** @param array<string, mixed> $actor @param array<string, mixed> $query */
     public function listRequests(array $actor, array $query): array
     {
         Authorization::authorize($actor, 'privacy.manage');
-        $include = ($query['archived'] ?? '') === '1';
-        if (isset($query['subjectType'], $query['subjectId']) && is_string($query['subjectType']) && ctype_digit((string) $query['subjectId'])) {
-            $type = $this->subjectType($query['subjectType']);
-            $rows = $this->privacy->requestsFor($type, (int) $query['subjectId'], $include);
-        } else {
-            $rows = $this->privacy->listRequests($include, 200);
+        [$type, $id] = $this->optionalSubject($query);
+        $status = null;
+        if (isset($query['status']) && $query['status'] !== '') {
+            if (!is_string($query['status']) || !in_array($query['status'], self::STATUSES, true)) {
+                throw HttpException::validation(['status' => 'Choose a valid request status.']);
+            }
+            $status = $query['status'];
         }
 
-        return ['requests' => array_map([$this, 'presentRequest'], $rows)];
+        return [
+            'items' => array_map(
+                $this->presentRequest(...),
+                $this->privacy->requests(['subjectType' => $type, 'subjectId' => $id, 'status' => $status], 100),
+            ),
+        ];
     }
 
     /** @param array<string, mixed> $actor @param array<string, mixed> $input */
@@ -110,364 +148,388 @@ final class PrivacyService
     {
         Authorization::authorize($actor, 'privacy.manage');
         $errors = [];
-        UserValidator::onlyFields($input, ['kind', 'subjectType', 'subjectId', 'detail'], $errors);
-        $subject = $this->requireSubject($input, $errors);
-        $kind = $this->oneOf($input['kind'] ?? null, ['export', 'correction', 'anonymize'], 'kind', 'Choose export, correction or anonymize.', $errors);
-        $detail = $this->shortText($input['detail'] ?? null, 'detail', 2000, $kind === 'correction', $errors);
-        if ($kind === 'correction' && $detail === null && !isset($errors['detail'])) {
-            $errors['detail'] = 'Describe the correction the person asked for.';
+        UserValidator::onlyFields($input, ['subjectType', 'subjectId', 'kind', 'details'], $errors);
+        $type = $this->subjectType($input['subjectType'] ?? null, $errors);
+        $id = $this->subjectId($input['subjectId'] ?? null, $errors);
+        $kind = is_string($input['kind'] ?? null) ? $input['kind'] : '';
+        if (!in_array($kind, self::KINDS, true)) {
+            $errors['kind'] = 'Choose export, correction or anonymize.';
+        }
+        $details = $this->longText($input['details'] ?? null, 'details', $kind === 'correction', $errors);
+        if ($errors === [] && $type !== '' && $id > 0) {
+            $this->assertSubject($type, $id);
+        }
+        if ((int) ($actor['id'] ?? 0) === $id && $type === 'user' && $kind === 'anonymize') {
+            throw HttpException::forbidden('You cannot anonymise your own account.', 'cannot_anonymize_self');
         }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        $id = $this->privacy->insertRequest([
+
+        $now = UtcTime::now();
+        $requestId = $this->privacy->insertRequest([
+            'subject_type' => $type,
+            'subject_id' => $id,
             'kind' => $kind,
-            'subject_type' => $subject['type'],
-            'subject_id' => $subject['id'],
-            'detail' => $detail,
+            'status' => 'open',
+            'details' => $details,
+            'resolution' => null,
             'requested_by' => (int) $actor['id'],
+            'resolved_by' => null,
+            'requested_at' => $now,
+            'resolved_at' => null,
+            'archived_at' => null,
         ]);
-        $this->audit('privacy_request_opened', $subject, ['kind' => $kind, 'requestId' => $id]);
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_request',
+            'targetType' => $type,
+            'targetId' => $id,
+            'details' => ['kind' => $kind, 'requestId' => $requestId],
+        ]);
 
-        return ['request' => $this->presentRequest($this->privacy->findRequest($id) ?? [])];
-    }
-
-    /**
-     * @param array<string, mixed> $actor
-     * @param array<string, mixed> $input
-     * @return array<string, mixed>
-     */
-    public function fulfill(array $actor, int $id, array $input): array
-    {
-        Authorization::authorize($actor, 'privacy.manage');
-        $errors = [];
-        UserValidator::onlyFields($input, ['outcome', 'confirm'], $errors);
-        $request = $this->openOrFail($id);
-        $subject = $this->loadSubject((string) $request['subject_type'], (int) $request['subject_id']);
-        $kind = (string) $request['kind'];
-        $export = null;
-        if ($kind === 'export') {
-            $export = $this->exportSubject($subject);
-        } elseif ($kind === 'correction') {
-            $outcome = $this->shortText($input['outcome'] ?? null, 'outcome', 500, true, $errors);
-            if ($outcome === null && !isset($errors['outcome'])) {
-                $errors['outcome'] = 'Record what was done with the correction.';
-            }
-        } elseif ($kind === 'anonymize') {
-            if (($input['confirm'] ?? null) !== true) {
-                $errors['confirm'] = 'Confirm that personal data should be masked. The record is kept.';
-            }
-        }
-        if ($errors !== []) {
-            throw HttpException::validation($errors);
-        }
-
-        if ($kind === 'anonymize') {
-            $this->anonymise($actor, $subject);
-            $outcome = 'Personal data was masked in place. The record was kept.';
-            $subject = $this->loadSubject($subject['type'], $subject['id']);
-        } elseif ($kind === 'export') {
-            $outcome = 'Personal data export was produced.';
-        } else {
-            $outcome = $this->shortText($input['outcome'] ?? null, 'outcome', 500, true, $errors);
-        }
-
-        $this->privacy->closeRequest($id, 'fulfilled', (int) $actor['id'], $outcome);
-        $action = $kind === 'export' ? 'privacy_exported' : ($kind === 'anonymize' ? 'privacy_anonymised' : 'privacy_request_fulfilled');
-        $this->audit($action, $subject, ['kind' => $kind, 'requestId' => $id]);
-
-        $payload = ['request' => $this->presentRequest($this->privacy->findRequest($id) ?? [])];
-        if ($export !== null) {
-            $payload['export'] = $export;
-        }
-        if ($kind === 'anonymize') {
-            $payload['subject'] = $this->publicSubject($subject);
-        }
-
-        return $payload;
+        return $this->presentRequest($this->privacy->findRequest($requestId) ?? throw HttpException::notFound('Privacy request not found.'));
     }
 
     /** @param array<string, mixed> $actor @param array<string, mixed> $input */
-    public function reject(array $actor, int $id, array $input): array
+    public function updateRequest(array $actor, int $id, array $input): array
     {
         Authorization::authorize($actor, 'privacy.manage');
+        $row = $this->privacy->findRequest($id) ?? throw HttpException::notFound('Privacy request not found.');
         $errors = [];
-        UserValidator::onlyFields($input, ['outcome'], $errors);
-        $outcome = $this->shortText($input['outcome'] ?? null, 'outcome', 500, true, $errors);
+        UserValidator::onlyFields($input, ['status', 'resolution'], $errors);
+        $status = is_string($input['status'] ?? null) ? $input['status'] : '';
+        if (!in_array($status, self::STATUSES, true)) {
+            $errors['status'] = 'Choose open, in progress, completed or rejected.';
+        }
+        $needsResolution = in_array($status, ['completed', 'rejected'], true);
+        $resolution = $this->longText($input['resolution'] ?? null, 'resolution', $needsResolution, $errors);
+        if ($row['kind'] === 'anonymize' && $status === 'completed') {
+            $errors['status'] = 'Complete an anonymise request with the anonymise action.';
+        }
+        if ($row['kind'] === 'export' && $status === 'completed') {
+            $errors['status'] = 'Complete an export request with the export action.';
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        $request = $this->openOrFail($id);
-        $subject = $this->loadSubject((string) $request['subject_type'], (int) $request['subject_id']);
-        $this->privacy->closeRequest($id, 'rejected', (int) $actor['id'], $outcome);
-        $this->audit('privacy_request_rejected', $subject, ['kind' => $request['kind'], 'requestId' => $id]);
 
-        return ['request' => $this->presentRequest($this->privacy->findRequest($id) ?? [])];
+        $fields = ['status' => $status, 'resolution' => $resolution];
+        if ($needsResolution) {
+            $fields['resolved_by'] = (int) $actor['id'];
+            $fields['resolved_at'] = UtcTime::now();
+        }
+        $this->privacy->updateRequest($id, $fields);
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_request_update',
+            'targetType' => $row['subject_type'],
+            'targetId' => (int) $row['subject_id'],
+            'details' => ['requestId' => $id, 'kind' => $row['kind'], 'status' => $status],
+        ]);
+
+        return $this->presentRequest($this->privacy->findRequest($id) ?? $row);
     }
 
-    /** @param array<string, mixed> $actor @param array<string, mixed> $subject */
-    private function anonymise(array $actor, array $subject): void
+    /** @param array<string, mixed> $actor */
+    public function fulfillExport(array $actor, int $id): array
     {
-        if ($subject['anonymised']) {
-            throw new HttpException(409, 'already_anonymised', 'This person has already been anonymised.');
+        Authorization::authorize($actor, 'privacy.manage');
+        $row = $this->requireKind($id, 'export');
+        $export = $this->collect((string) $row['subject_type'], (int) $row['subject_id']);
+        if ($row['status'] !== 'completed') {
+            $this->privacy->updateRequest($id, [
+                'status' => 'completed',
+                'resolved_by' => (int) $actor['id'],
+                'resolved_at' => UtcTime::now(),
+                'resolution' => $row['resolution'] ?? 'Personal data exported.',
+            ]);
         }
-        $originalEmail = is_string($subject['email']) ? $subject['email'] : '';
-        $label = 'Anonymised person ' . $subject['id'];
-        $email = $subject['type'] === 'user'
-            ? 'anonymised-user-' . $subject['id'] . '@anonymised.invalid'
-            : 'anonymised-employee-' . $subject['id'] . '@anonymised.invalid';
-        if ($subject['type'] === 'user') {
-            CredentialRevoker::revoke($subject['id']);
-            $this->users->anonymise($subject['id'], $label, $email, PasswordHasher::hash(bin2hex(random_bytes(16))));
-            (new TwoFactorRepository())->clear($subject['id']);
-            (new TwoFactorRepository())->retireRecoveryCodes($subject['id']);
-        } else {
-            $this->privacy->anonymiseEmployee($subject['id'], $label, $email);
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_export',
+            'targetType' => $row['subject_type'],
+            'targetId' => (int) $row['subject_id'],
+            'details' => ['requestId' => $id],
+        ]);
+
+        return [
+            'request' => $this->presentRequest($this->privacy->findRequest($id) ?? $row),
+            'export' => $export,
+        ];
+    }
+
+    /** @param array<string, mixed> $actor */
+    public function fulfillAnonymize(array $actor, int $id): array
+    {
+        Authorization::authorize($actor, 'privacy.manage');
+        $row = $this->requireKind($id, 'anonymize');
+        if ($row['status'] === 'completed') {
+            throw new HttpException(409, 'already_completed', 'This anonymise request is already complete.');
         }
-        $this->privacy->maskSnapshots($subject['type'], $subject['id'], $label);
-        EntityHistory::recordDiff($subject['type'], $subject['id'], $label, [
-            'Name' => '[anonymised]',
-            'Email' => '[anonymised]',
+        $type = (string) $row['subject_type'];
+        $subjectId = (int) $row['subject_id'];
+        if ($type === 'user' && $subjectId === (int) $actor['id']) {
+            throw HttpException::forbidden('You cannot anonymise your own account.', 'cannot_anonymize_self');
+        }
+        $this->mask($type, $subjectId);
+        $this->privacy->updateRequest($id, [
+            'status' => 'completed',
+            'resolved_by' => (int) $actor['id'],
+            'resolved_at' => UtcTime::now(),
+            'resolution' => 'Personal data masked in place. The record was kept.',
+        ]);
+        AuditLogger::record([
+            'module' => 'privacy',
+            'action' => 'privacy_anonymize',
+            'targetType' => $type,
+            'targetId' => $subjectId,
+            'targetLabel' => 'Anonymised',
+            'details' => ['requestId' => $id],
+        ]);
+        EntityHistory::recordDiff($type, $subjectId, 'Anonymised', [
+            'Identity' => '(personal data)',
         ], [
-            'Name' => $label,
-            'Email' => $email,
-        ], (int) $actor['id'], 'privacy');
+            'Identity' => '(anonymised)',
+        ], (int) $actor['id']);
 
-        // The same person may also be an employee or a user with this email.
-        if ($originalEmail === '') {
-            return;
-        }
-        if ($subject['type'] === 'user') {
-            $employee = $this->privacy->findEmployeeByEmail($originalEmail);
-            if ($employee !== null && empty($employee['anonymised_at'])) {
-                $this->anonymise($actor, $this->employeeSubject($employee));
-            }
-        } else {
-            $linkedUser = $this->users->findByEmail($originalEmail);
-            if ($linkedUser !== null && empty($linkedUser['anonymised_at'])) {
-                $this->anonymise($actor, $this->userSubject($linkedUser));
-            }
-        }
+        return $this->presentRequest($this->privacy->findRequest($id) ?? $row);
     }
 
-    /** @param array<string, mixed> $subject @return array<string, mixed> */
-    private function exportSubject(array $subject): array
+    /** @return array<string, mixed> */
+    private function collect(string $type, int $id): array
     {
-        $linked = null;
-        if ($subject['type'] === 'user' && is_string($subject['email']) && $subject['email'] !== '') {
-            $employee = $this->privacy->findEmployeeByEmail($subject['email']);
-            if ($employee !== null) {
-                $linked = $this->publicSubject($this->employeeSubject($employee));
-            }
-        }
-        if ($subject['type'] === 'employee' && is_string($subject['email']) && $subject['email'] !== '') {
-            $user = $this->users->findByEmail($subject['email']);
-            if ($user !== null) {
-                $linked = $this->publicSubject($this->userSubject($user));
-            }
-        }
-        $devices = [];
-        if ($subject['type'] === 'user') {
-            foreach ((new ApiTokenRepository())->listForUser($subject['id']) as $device) {
-                $devices[] = (new ApiTokenService())->present($device);
-            }
-        }
+        $this->assertSubject($type, $id);
+        $profile = $this->profile($type, $id);
 
         return [
             'exportedAt' => UtcTime::iso(UtcTime::now()),
-            'subject' => $this->publicSubject($subject),
-            'linked' => $linked,
-            'consents' => array_map([$this, 'presentConsent'], $this->privacy->consentsFor($subject['type'], $subject['id'], true)),
-            'requests' => array_map([$this, 'presentRequest'], $this->privacy->requestsFor($subject['type'], $subject['id'], true)),
-            'devices' => $devices,
-            'note' => 'Audit log rows are not included. They are kept for the hash chain and are not rewritten.',
+            'subjectType' => $type,
+            'subjectId' => $id,
+            'profile' => $profile,
+            'consents' => array_map($this->presentConsent(...), $this->privacy->consents($type, $id, 100)),
+            'requests' => array_map($this->presentRequest(...), $this->privacy->requests([
+                'subjectType' => $type,
+                'subjectId' => $id,
+                'status' => null,
+            ], 100)),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function openOrFail(int $id): array
+    private function profile(string $type, int $id): array
     {
-        $request = $this->privacy->findRequest($id) ?? throw HttpException::notFound('Privacy request not found.');
-        if ($request['status'] !== 'open') {
-            throw new HttpException(409, 'request_closed', 'This request is already closed.');
+        $pdo = Database::connection();
+        $sql = match ($type) {
+            'user' => 'SELECT id, name, email, status, last_login_at, created_at FROM users WHERE id = ?',
+            'employee' => 'SELECT id, name, email, phone, role, status, created_at FROM employees WHERE id = ?',
+            'manager' => 'SELECT id, level, name, code, email, phone, created_at FROM managers WHERE id = ?',
+            'headquarters' => 'SELECT id, name, code, state, address, pincode, phone, email FROM headquarters WHERE id = ?',
+            'stockist' => 'SELECT id, name, code, address, pincode, phone, email FROM stockists WHERE id = ?',
+            default => throw HttpException::validation(['subjectType' => 'Choose a valid person or contact.']),
+        };
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!is_array($row)) {
+            throw HttpException::notFound('That record was not found.');
+        }
+        $out = [];
+        foreach ($row as $key => $value) {
+            $out[$this->camel($key)] = $value;
         }
 
-        return $request;
+        return $out;
     }
 
-    /**
-     * @param array<string, mixed> $input
-     * @param array<string, string> $errors
-     * @return array<string, mixed>
-     */
-    private function requireSubject(array $input, array &$errors): array
+    private function mask(string $type, int $id): void
     {
-        $type = $input['subjectType'] ?? null;
-        if (!is_string($type) || !in_array($type, ['user', 'employee'], true)) {
-            $errors['subjectType'] = 'Choose a user or an employee.';
-            $type = 'user';
-        }
-        $id = $input['subjectId'] ?? null;
-        if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
-            $errors['subjectId'] = 'Enter the person’s id.';
+        $this->assertSubject($type, $id);
+        $pdo = Database::connection();
+        $email = 'anonymised-' . $type . '-' . $id . '@redacted.invalid';
+        match ($type) {
+            'user' => $this->maskUser($id, $email),
+            'employee' => $pdo->prepare(
+                "UPDATE employees SET name = 'Anonymised', email = NULL, phone = NULL WHERE id = ?"
+            )->execute([$id]),
+            'manager' => $pdo->prepare(
+                "UPDATE managers SET name = 'Anonymised', email = NULL, phone = NULL WHERE id = ?"
+            )->execute([$id]),
+            'headquarters' => $pdo->prepare(
+                'UPDATE headquarters SET address = NULL, pincode = NULL, phone = NULL, email = NULL WHERE id = ?'
+            )->execute([$id]),
+            'stockist' => $pdo->prepare(
+                'UPDATE stockists SET address = NULL, pincode = NULL, phone = NULL, email = NULL WHERE id = ?'
+            )->execute([$id]),
+            default => throw HttpException::validation(['subjectType' => 'Choose a valid person or contact.']),
+        };
+        $this->redactHistory($type, $id);
+    }
 
-            return ['type' => $type, 'id' => 0, 'name' => '', 'email' => null, 'phone' => null, 'anonymised' => false];
+    private function maskUser(int $id, string $email): void
+    {
+        $this->users->update($id, [
+            'name' => 'Anonymised',
+            'email' => $email,
+            'status' => 'disabled',
+        ]);
+        $this->users->updatePasswordHash($id, PasswordHasher::hash(bin2hex(random_bytes(24))));
+        (new TwoFactorRepository())->clear($id);
+        AccessRevoker::revoke($id);
+    }
+
+    private function redactHistory(string $type, int $id): void
+    {
+        Database::connection()->prepare(
+            "UPDATE entity_changes
+             SET entity_label = 'Anonymised',
+                 old_value = IF(LOWER(field) REGEXP 'email|phone|mobile|address|pincode|name', '[redacted]', old_value),
+                 new_value = IF(LOWER(field) REGEXP 'email|phone|mobile|address|pincode|name', '[redacted]', new_value)
+             WHERE entity_type = ? AND entity_id = ?"
+        )->execute([$type, $id]);
+    }
+
+    /** @return array<string, mixed> */
+    private function requireKind(int $id, string $kind): array
+    {
+        $row = $this->privacy->findRequest($id) ?? throw HttpException::notFound('Privacy request not found.');
+        if ($row['kind'] !== $kind) {
+            throw HttpException::validation(['kind' => 'This request is not a ' . $kind . ' request.']);
         }
+
+        return $row;
+    }
+
+    private function assertSubject(string $type, int $id): void
+    {
+        $table = match ($type) {
+            'user' => 'users',
+            'employee' => 'employees',
+            'manager' => 'managers',
+            'headquarters' => 'headquarters',
+            'stockist' => 'stockists',
+            default => throw HttpException::validation(['subjectType' => 'Choose a valid person or contact.']),
+        };
+        $stmt = Database::connection()->prepare("SELECT id FROM {$table} WHERE id = ?");
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn() === false) {
+            throw HttpException::notFound('That record was not found.');
+        }
+    }
+
+    /** @param array<string, mixed> $query @return array{0: ?string, 1: ?int} */
+    private function optionalSubject(array $query): array
+    {
+        $hasType = isset($query['subjectType']) && $query['subjectType'] !== '';
+        $hasId = isset($query['subjectId']) && $query['subjectId'] !== '';
+        if (!$hasType && !$hasId) {
+            return [null, null];
+        }
+        $errors = [];
+        $type = $this->subjectType($query['subjectType'] ?? null, $errors);
+        $id = $this->subjectId($query['subjectId'] ?? null, $errors);
         if ($errors !== []) {
-            return ['type' => (string) $type, 'id' => (int) $id, 'name' => '', 'email' => null, 'phone' => null, 'anonymised' => false];
+            throw HttpException::validation($errors);
         }
 
-        try {
-            return $this->loadSubject((string) $type, (int) $id);
-        } catch (HttpException $e) {
-            if ($e->status === 404) {
-                $errors['subjectId'] = 'That person was not found.';
-
-                return ['type' => (string) $type, 'id' => (int) $id, 'name' => '', 'email' => null, 'phone' => null, 'anonymised' => false];
-            }
-            throw $e;
-        }
-    }
-
-    /** @return array<string, mixed> */
-    private function loadSubject(string $type, int $id): array
-    {
-        $type = $this->subjectType($type);
-        if ($type === 'user') {
-            $user = $this->users->find($id) ?? throw HttpException::notFound('User not found.');
-
-            return $this->userSubject($user);
-        }
-        $employee = $this->privacy->findEmployee($id) ?? throw HttpException::notFound('Employee not found.');
-
-        return $this->employeeSubject($employee);
-    }
-
-    /** @param array<string, mixed> $user @return array<string, mixed> */
-    private function userSubject(array $user): array
-    {
-        return [
-            'type' => 'user',
-            'id' => (int) $user['id'],
-            'name' => (string) $user['name'],
-            'email' => $user['email'],
-            'phone' => null,
-            'status' => $user['status'] ?? null,
-            'role' => $user['role_name'] ?? ($user['role']['name'] ?? null),
-            'anonymised' => !empty($user['anonymised_at']),
-            'createdAt' => $user['created_at'] ?? null,
-            'updatedAt' => $user['updated_at'] ?? null,
-        ];
-    }
-
-    /** @param array<string, mixed> $employee @return array<string, mixed> */
-    private function employeeSubject(array $employee): array
-    {
-        return [
-            'type' => 'employee',
-            'id' => (int) $employee['id'],
-            'name' => (string) $employee['name'],
-            'email' => $employee['email'],
-            'phone' => $employee['phone'],
-            'status' => $employee['status'] ?? null,
-            'role' => $employee['role'] ?? null,
-            'anonymised' => !empty($employee['anonymised_at']),
-            'createdAt' => $employee['created_at'] ?? null,
-            'updatedAt' => $employee['updated_at'] ?? null,
-        ];
-    }
-
-    /** @param array<string, mixed> $subject @return array<string, mixed> */
-    private function publicSubject(array $subject): array
-    {
-        return [
-            'type' => $subject['type'],
-            'id' => $subject['id'],
-            'name' => $subject['name'],
-            'email' => $subject['email'],
-            'phone' => $subject['phone'],
-            'status' => $subject['status'],
-            'role' => $subject['role'],
-            'anonymised' => $subject['anonymised'],
-        ];
-    }
-
-    private function subjectType(string $type): string
-    {
-        if (!in_array($type, ['user', 'employee'], true)) {
-            throw HttpException::validation(['subjectType' => 'Choose a user or an employee.']);
-        }
-
-        return $type;
-    }
-
-    /**
-     * @param list<string> $allowed
-     * @param array<string, string> $errors
-     */
-    private function oneOf(mixed $value, array $allowed, string $field, string $message, array &$errors): string
-    {
-        if (!is_string($value) || !in_array($value, $allowed, true)) {
-            $errors[$field] = $message;
-
-            return $allowed[0];
-        }
-
-        return $value;
+        return [$type, $id];
     }
 
     /** @param array<string, string> $errors */
-    private function shortText(mixed $value, string $field, int $max, bool $required, array &$errors): ?string
+    private function subjectType(mixed $raw, array &$errors): string
     {
-        if ($value === null || $value === '') {
+        if (!is_string($raw) || !in_array($raw, self::TYPES, true)) {
+            $errors['subjectType'] = 'Choose a user, employee, manager, headquarters or stockist.';
+
+            return '';
+        }
+
+        return $raw;
+    }
+
+    /** @param array<string, string> $errors */
+    private function subjectId(mixed $raw, array &$errors): int
+    {
+        if (!is_int($raw) && !(is_string($raw) && ctype_digit($raw))) {
+            $errors['subjectId'] = 'Enter the record id.';
+
+            return 0;
+        }
+        $id = (int) $raw;
+        if ($id < 1) {
+            $errors['subjectId'] = 'Enter the record id.';
+
+            return 0;
+        }
+
+        return $id;
+    }
+
+    private function bool(mixed $raw): ?bool
+    {
+        if ($raw === true || $raw === 1 || $raw === '1' || $raw === 'true') {
+            return true;
+        }
+        if ($raw === false || $raw === 0 || $raw === '0' || $raw === 'false') {
+            return false;
+        }
+
+        return null;
+    }
+
+    /** @param array<string, string> $errors */
+    private function note(mixed $raw, array &$errors): ?string
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (!is_string($raw) || mb_strlen(trim($raw)) > 255) {
+            $errors['note'] = 'The note must be 255 characters or fewer.';
+
+            return null;
+        }
+
+        return trim($raw);
+    }
+
+    /** @param array<string, string> $errors */
+    private function longText(mixed $raw, string $field, bool $required, array &$errors): ?string
+    {
+        if ($raw === null || $raw === '') {
             if ($required) {
-                $errors[$field] = 'This field is required.';
+                $errors[$field] = 'Enter the details of this request.';
             }
 
             return null;
         }
-        if (!is_string($value)) {
+        if (!is_string($raw)) {
             $errors[$field] = 'Enter text.';
 
             return null;
         }
-        $text = trim($value);
-        if ($text === '') {
-            if ($required) {
-                $errors[$field] = 'This field is required.';
-            }
-
-            return null;
-        }
-        if (mb_strlen($text) > $max) {
-            $errors[$field] = "Use {$max} characters or fewer.";
+        $text = trim($raw);
+        if (mb_strlen($text) > 2000) {
+            $errors[$field] = 'Use 2000 characters or fewer.';
 
             return null;
         }
 
-        return $text;
+        return $text === '' ? null : $text;
     }
 
     /** @param array<string, mixed> $row */
     private function presentConsent(array $row): array
     {
-        if ($row === []) {
-            return [];
-        }
-        $subject = $this->safeSubject((string) $row['subject_type'], (int) $row['subject_id']);
-
         return [
             'id' => (int) $row['id'],
             'subjectType' => $row['subject_type'],
             'subjectId' => (int) $row['subject_id'],
-            'subjectName' => $subject['name'],
             'purpose' => $row['purpose'],
-            'status' => $row['status'],
-            'noticeVersion' => $row['notice_version'],
-            'channel' => $row['channel'],
-            'notes' => $row['notes'],
+            'granted' => (int) $row['granted'] === 1,
+            'note' => $row['note'] ?? null,
+            'recordedBy' => isset($row['recorded_by']) && $row['recorded_by'] !== null ? (int) $row['recorded_by'] : null,
+            'recordedByName' => $row['recorded_by_name'] ?? null,
             'recordedAt' => UtcTime::iso($row['recorded_at'] ?? null),
-            'withdrawnAt' => UtcTime::iso(isset($row['withdrawn_at']) ? (string) $row['withdrawn_at'] : null),
             'archived' => !empty($row['archived_at']),
         ];
     }
@@ -475,48 +537,24 @@ final class PrivacyService
     /** @param array<string, mixed> $row */
     private function presentRequest(array $row): array
     {
-        if ($row === []) {
-            return [];
-        }
-        $subject = $this->safeSubject((string) $row['subject_type'], (int) $row['subject_id']);
-
         return [
             'id' => (int) $row['id'],
-            'kind' => $row['kind'],
             'subjectType' => $row['subject_type'],
             'subjectId' => (int) $row['subject_id'],
-            'subjectName' => $subject['name'],
+            'kind' => $row['kind'],
             'status' => $row['status'],
-            'detail' => $row['detail'],
-            'outcome' => $row['outcome'],
+            'details' => $row['details'] ?? null,
+            'resolution' => $row['resolution'] ?? null,
+            'requestedByName' => $row['requested_by_name'] ?? null,
+            'resolvedByName' => $row['resolved_by_name'] ?? null,
             'requestedAt' => UtcTime::iso($row['requested_at'] ?? null),
-            'fulfilledAt' => UtcTime::iso(isset($row['fulfilled_at']) ? (string) $row['fulfilled_at'] : null),
+            'resolvedAt' => UtcTime::iso($row['resolved_at'] ?? null),
             'archived' => !empty($row['archived_at']),
         ];
     }
 
-    /** @return array{name: string} */
-    private function safeSubject(string $type, int $id): array
+    private function camel(string $key): string
     {
-        try {
-            $subject = $this->loadSubject($type, $id);
-
-            return ['name' => (string) $subject['name']];
-        } catch (HttpException) {
-            return ['name' => 'Unknown person'];
-        }
-    }
-
-    /** @param array<string, mixed> $subject @param array<string, mixed> $details */
-    private function audit(string $action, array $subject, array $details): void
-    {
-        AuditLogger::record([
-            'module' => 'privacy',
-            'action' => $action,
-            'targetType' => (string) $subject['type'],
-            'targetId' => (int) $subject['id'],
-            'targetLabel' => (string) $subject['name'],
-            'details' => $details,
-        ]);
+        return lcfirst(str_replace(' ', '', ucwords(str_replace('_', ' ', $key))));
     }
 }

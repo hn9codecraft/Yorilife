@@ -4,133 +4,99 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
-use App\Database\Database;
-use PDO;
-
-/** Authenticator secret, recovery codes and sign-in challenges. Secrets stay in this class. */
-final class TwoFactorRepository
+/**
+ * Authenticator secret and one-time recovery-code hashes.
+ * The plaintext secret leaves this repository only for setup and verification.
+ */
+final class TwoFactorRepository extends Repository
 {
-    private function pdo(): PDO
+    public function isEnabled(int $userId): bool
     {
-        return Database::connection();
+        $row = $this->one('SELECT enabled_at FROM user_totp WHERE user_id = ?', [$userId]);
+
+        return $row !== null && $row['enabled_at'] !== null;
     }
 
-    /** @return array<string, mixed>|null */
-    public function findUser(int $id): ?array
+    public function enabledSecret(int $userId): ?string
     {
-        $stmt = $this->pdo()->prepare(
-            'SELECT u.id, u.name, u.email, u.status, u.password_hash, u.session_epoch,
-                    u.totp_secret, u.totp_pending_secret, u.totp_enabled_at, u.totp_last_step,
-                    r.slug AS role_slug
-             FROM users u
-             JOIN roles r ON r.id = u.role_id
-             WHERE u.id = ?'
-        );
-        $stmt->execute([$id]);
-        $row = $stmt->fetch();
+        $row = $this->one('SELECT secret FROM user_totp WHERE user_id = ? AND enabled_at IS NOT NULL', [$userId]);
 
-        return is_array($row) ? $row : null;
+        return isset($row['secret']) ? (string) $row['secret'] : null;
     }
 
-    public function savePending(int $id, string $secret): void
+    public function pendingSecret(int $userId): ?string
     {
-        $this->pdo()->prepare('UPDATE users SET totp_pending_secret = ? WHERE id = ?')->execute([$secret, $id]);
+        $row = $this->one('SELECT secret FROM user_totp WHERE user_id = ? AND enabled_at IS NULL', [$userId]);
+
+        return isset($row['secret']) ? (string) $row['secret'] : null;
     }
 
-    public function enable(int $id, string $secret, int $step): void
+    public function savePending(int $userId, string $secret, string $now): void
     {
         $this->pdo()->prepare(
-            'UPDATE users
-                SET totp_secret = ?, totp_pending_secret = NULL, totp_enabled_at = UTC_TIMESTAMP(), totp_last_step = ?
-              WHERE id = ?'
-        )->execute([$secret, $step, $id]);
+            'INSERT INTO user_totp (user_id, secret, enabled_at, created_at) VALUES (?, ?, NULL, ?) AS new
+             ON DUPLICATE KEY UPDATE secret = new.secret, enabled_at = NULL, created_at = new.created_at'
+        )->execute([$userId, $secret, $now]);
     }
 
-    public function clear(int $id): void
+    public function enable(int $userId, string $now): bool
     {
-        $this->pdo()->prepare(
-            'UPDATE users
-                SET totp_secret = NULL, totp_pending_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL
-              WHERE id = ?'
-        )->execute([$id]);
+        $stmt = $this->pdo()->prepare('UPDATE user_totp SET enabled_at = ? WHERE user_id = ? AND enabled_at IS NULL');
+        $stmt->execute([$now, $userId]);
+
+        return $stmt->rowCount() > 0;
     }
 
-    public function setLastStep(int $id, int $step): void
+    public function clear(int $userId): void
     {
-        $this->pdo()->prepare('UPDATE users SET totp_last_step = ? WHERE id = ?')->execute([$step, $id]);
-    }
-
-    public function retireRecoveryCodes(int $userId): void
-    {
-        $this->pdo()->prepare(
-            'UPDATE user_recovery_codes SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL'
-        )->execute([$userId]);
+        $this->pdo()->prepare('DELETE FROM user_recovery_codes WHERE user_id = ?')->execute([$userId]);
+        $this->pdo()->prepare('DELETE FROM user_totp WHERE user_id = ?')->execute([$userId]);
     }
 
     /** @param list<string> $hashes */
-    public function insertRecoveryCodes(int $userId, array $hashes): void
+    public function replaceRecoveryHashes(int $userId, array $hashes, string $now): void
     {
-        $stmt = $this->pdo()->prepare(
-            'INSERT INTO user_recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, UTC_TIMESTAMP())'
-        );
-        foreach ($hashes as $hash) {
-            $stmt->execute([$userId, $hash]);
+        $pdo = $this->pdo();
+        $own = !$pdo->inTransaction();
+        if ($own) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $pdo->prepare('DELETE FROM user_recovery_codes WHERE user_id = ?')->execute([$userId]);
+            $insert = $pdo->prepare(
+                'INSERT INTO user_recovery_codes (user_id, code_hash, used_at, created_at) VALUES (?, ?, NULL, ?)'
+            );
+            foreach ($hashes as $hash) {
+                $insert->execute([$userId, $hash, $now]);
+            }
+            if ($own) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($own && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
         }
     }
 
-    public function consumeRecoveryCode(int $userId, string $hash): bool
+    public function consumeRecoveryHash(int $userId, string $hash, string $now): bool
     {
         $stmt = $this->pdo()->prepare(
-            'UPDATE user_recovery_codes
-                SET used_at = UTC_TIMESTAMP()
-              WHERE user_id = ? AND code_hash = ? AND used_at IS NULL'
+            'UPDATE user_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL'
         );
-        $stmt->execute([$userId, $hash]);
+        $stmt->execute([$now, $userId, $hash]);
 
-        return $stmt->rowCount() === 1;
+        return $stmt->rowCount() > 0;
     }
 
-    public function unusedRecoveryCount(int $userId): int
+    public function recoveryRemaining(int $userId): int
     {
-        $stmt = $this->pdo()->prepare(
-            'SELECT COUNT(*) FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL'
+        $row = $this->one(
+            'SELECT COUNT(*) AS total FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL',
+            [$userId]
         );
-        $stmt->execute([$userId]);
 
-        return (int) $stmt->fetchColumn();
-    }
-
-    public function issueChallenge(int $userId, string $purpose, int $ttlSeconds): string
-    {
-        $plain = bin2hex(random_bytes(32));
-        $this->pdo()->prepare(
-            'INSERT INTO auth_challenges (user_id, token_hash, purpose, expires_at, created_at)
-             VALUES (?, ?, ?, UTC_TIMESTAMP() + INTERVAL ? SECOND, UTC_TIMESTAMP())'
-        )->execute([$userId, hash('sha256', $plain), $purpose, $ttlSeconds]);
-
-        return $plain;
-    }
-
-    /** @return array<string, mixed>|null */
-    public function findChallenge(string $plain): ?array
-    {
-        if ($plain === '' || strlen($plain) > 128) {
-            return null;
-        }
-        $stmt = $this->pdo()->prepare(
-            'SELECT id, user_id, purpose, expires_at, used_at
-             FROM auth_challenges
-             WHERE token_hash = ?'
-        );
-        $stmt->execute([hash('sha256', $plain)]);
-        $row = $stmt->fetch();
-
-        return is_array($row) ? $row : null;
-    }
-
-    public function consumeChallenge(int $id): void
-    {
-        $this->pdo()->prepare('UPDATE auth_challenges SET used_at = UTC_TIMESTAMP() WHERE id = ? AND used_at IS NULL')
-            ->execute([$id]);
+        return (int) ($row['total'] ?? 0);
     }
 }

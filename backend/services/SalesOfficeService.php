@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Repositories\BonusCalcRepository;
+use App\Repositories\SalesEmployeeRepository;
 use App\Repositories\SalesOfficeRepository;
 use App\Utils\HttpException;
 
@@ -88,6 +90,10 @@ final class SalesOfficeService
             $message = 'This location headquarters is linked to a headquarters office and cannot be deleted.';
             throw HttpException::validation(['name' => $message], $message);
         }
+        if ((new SalesEmployeeRepository())->countUsingHeadquarters($id) > 0) {
+            $message = 'This location headquarters is assigned to an employee and cannot be deleted.';
+            throw HttpException::validation(['name' => $message], $message);
+        }
         $current = $this->records->findLocationHeadquarters($id);
         $this->records->deleteLocationHeadquarters($id);
         AuditLogger::record(['module' => 'sales_office', 'action' => 'delete', 'targetType' => 'location_headquarters', 'targetId' => $id, 'targetLabel' => $current['name'] ?? null]);
@@ -127,6 +133,10 @@ final class SalesOfficeService
             $message = 'This state is assigned to a headquarters and cannot be deleted.';
             throw HttpException::validation(['name' => $message], $message);
         }
+        if ((new SalesEmployeeRepository())->countUsingLocation($id) > 0) {
+            $message = 'This state is assigned to an employee and cannot be deleted.';
+            throw HttpException::validation(['name' => $message], $message);
+        }
         $current = $this->records->findLocation($id);
         $this->records->deleteLocation($id);
         AuditLogger::record(['module' => 'sales_office', 'action' => 'delete', 'targetType' => 'location', 'targetId' => $id, 'targetLabel' => $current['name'] ?? null]);
@@ -146,6 +156,12 @@ final class SalesOfficeService
             throw HttpException::notFound('Stockist not found.');
         }
         $current = $this->records->findStockist($id);
+        if ((new BonusCalcRepository())->stockistLineCount($id) > 0) {
+            throw HttpException::validation(
+                ['record' => 'This stockist has Bonus Calc entries. Those months still use it, so it cannot be deleted.'],
+                'This stockist is used in Bonus Calc.'
+            );
+        }
         $this->records->deleteStockist($id);
         AuditLogger::record(['module' => 'sales_office', 'action' => 'delete', 'targetType' => 'stockist', 'targetId' => $id, 'targetLabel' => $current['name'] ?? null]);
     }
@@ -155,19 +171,19 @@ final class SalesOfficeService
     {
         $errors = [];
         Input::onlyFields($input, ['name', 'code'], $errors);
+        // The state name stays required: the Headquarter List, employees and the Excel import find a state by it.
         $name = Input::text($input, 'name', 'state name', 100, $errors);
         $code = strtoupper(trim((string) ($input['code'] ?? '')));
-        if ($code === '') {
-            $errors['code'] = 'Enter the location code.';
-        } elseif (strlen($code) > 20 || preg_match('/^[A-Z0-9][A-Z0-9-]{0,19}$/', $code) !== 1) {
-            $errors['code'] = 'Use a short code of letters and numbers.';
+        if (strlen($code) > 20) {
+            $errors['code'] = 'Use at most 20 characters.';
         }
+        $code = $code === '' ? null : $code;
         $this->fail($errors);
         $byName = $this->records->findLocationByName($name);
         if ($byName !== null && ($currentId === null || (int) $byName['id'] !== $currentId)) {
             throw HttpException::validation(['name' => 'This state already exists.']);
         }
-        $byCode = $this->records->findLocationByCode($code);
+        $byCode = $code === null ? null : $this->records->findLocationByCode($code);
         if ($byCode !== null && ($currentId === null || (int) $byCode['id'] !== $currentId)) {
             throw HttpException::validation(['code' => 'This location code is already in use.']);
         }
@@ -243,9 +259,9 @@ final class SalesOfficeService
     /** @param array<string, mixed> $input */
     public function createStockist(array $input): array
     {
-        $id = $this->records->insertStockist($this->stockistFields($input));
+        $id = $this->records->insertStockist($this->stockistFields($input, null));
         $created = $this->records->findStockist($id);
-        EntityHistory::recordDiff('stockist', $id, $created['name'] ?? null, [], ['Name' => $created['name'] ?? null, 'Code' => $created['code'] ?? null, 'Headquarters' => $created['headquarters_id'] ?? null]);
+        EntityHistory::recordDiff('stockist', $id, $created['name'] ?? null, [], self::stockistHistory($created));
         AuditLogger::record(['module' => 'sales_office', 'action' => 'create', 'targetType' => 'stockist', 'targetId' => $id, 'targetLabel' => $created['name'] ?? null]);
 
         return ErpPresenter::stockist($created);
@@ -255,9 +271,9 @@ final class SalesOfficeService
     public function updateStockist(int $id, array $input): array
     {
         $before = $this->records->findStockist($id) ?? throw HttpException::notFound('Stockist not found.');
-        $this->records->updateStockist($id, $this->stockistFields($input));
+        $this->records->updateStockist($id, $this->stockistFields($input, $id));
         $updated = $this->records->findStockist($id);
-        EntityHistory::recordDiff('stockist', $id, $updated['name'] ?? null, ['Name' => $before['name'] ?? null, 'Code' => $before['code'] ?? null, 'Headquarters' => $before['headquarters_id'] ?? null], ['Name' => $updated['name'] ?? null, 'Code' => $updated['code'] ?? null, 'Headquarters' => $updated['headquarters_id'] ?? null]);
+        EntityHistory::recordDiff('stockist', $id, $updated['name'] ?? null, self::stockistHistory($before), self::stockistHistory($updated));
         AuditLogger::record(['module' => 'sales_office', 'action' => 'update', 'targetType' => 'stockist', 'targetId' => $id, 'targetLabel' => $updated['name'] ?? null]);
 
         return ErpPresenter::stockist($updated);
@@ -282,22 +298,19 @@ final class SalesOfficeService
             $errors['locationId'] = 'Choose a state from the list.';
         }
         $current = $currentId === null ? null : $this->records->findLocationHeadquarters($currentId);
-        $rawCode = trim((string) ($input['code'] ?? ''));
-        $code = null;
-        if ($rawCode === '' && $current !== null && ($current['code'] ?? '') !== '') {
-            $code = (string) $current['code'];
-        } elseif (preg_match('/^HQ-([0-9]+)$/i', $rawCode, $matches) === 1) {
-            $code = 'HQ-' . $matches[1];
-        } else {
-            $errors['code'] = 'Enter numbers only after HQ-.';
-        }
-        $address = Input::text($input, 'address', 'address', 255, $errors);
-        $pincode = self::digits($input['pincode'] ?? null);
-        $phone = self::requiredPhone($input['phone'] ?? null, $errors);
-        if ($pincode === null || !preg_match('/^[1-9][0-9]{5}$/', $pincode)) {
+        // The Headquarter List form only has state + name. Code, address, pincode, phone and
+        // email are still accepted (import / API) but optional: a field that is not sent keeps
+        // its stored value on edit (nothing is wiped) and is empty on create.
+        $kept = static fn (string $column): ?string => $current === null || $current[$column] === null ? null : (string) $current[$column];
+        // Any code may be typed (no fixed format); it must be unique among headquarters.
+        $code = array_key_exists('code', $input) ? Input::optionalText($input, 'code', 'headquarters code', 50, $errors) : $kept('code');
+        $address = array_key_exists('address', $input) ? Input::optionalText($input, 'address', 'address', 255, $errors) : $kept('address');
+        $pincode = array_key_exists('pincode', $input) ? self::digits($input['pincode']) : $kept('pincode');
+        $phone = array_key_exists('phone', $input) ? self::optionalPhone($input['phone'], $errors) : $kept('phone');
+        if (array_key_exists('pincode', $input) && $pincode !== null && !preg_match('/^[1-9][0-9]{5}$/', $pincode)) {
             $errors['pincode'] = 'Enter a 6-digit pincode.';
         }
-        $email = UserValidator::email($input['email'] ?? null, $errors);
+        $email = array_key_exists('email', $input) ? self::optionalEmail($input['email'], $errors) : $kept('email');
         if ($locationId !== null && $name !== null) {
             foreach ($this->records->locationHeadquartersGrouped()[$locationId] ?? [] as $office) {
                 if ($currentId !== null && (int) $office['id'] === $currentId) {
@@ -309,11 +322,12 @@ final class SalesOfficeService
             }
         }
         $this->fail($errors);
-        $sameCode = $this->records->findLocationHeadquartersByCode((string) $code);
+        $checkCode = array_key_exists('code', $input) ? $code : null;
+        $sameCode = $checkCode === null ? null : $this->records->findLocationHeadquartersByCode($checkCode);
         if ($sameCode !== null && ($currentId === null || (int) $sameCode['id'] !== $currentId)) {
             throw HttpException::validation(['code' => 'This code is already in use.']);
         }
-        $officeCode = $this->records->findHeadquartersByCode((string) $code);
+        $officeCode = $checkCode === null ? null : $this->records->findHeadquartersByCode($checkCode);
         $linked = $currentId === null ? null : $this->records->findHeadquartersByLocationOffice($currentId);
         if ($officeCode !== null && ($linked === null || (int) $officeCode['id'] !== (int) $linked['id'])) {
             throw HttpException::validation(['code' => 'This code is already in use.']);
@@ -347,7 +361,7 @@ final class SalesOfficeService
         if ($office === null) {
             $errors['locationHeadquartersId'] = 'Choose a headquarters from the location list.';
         } elseif ($office['code'] === null || $office['address'] === null || $office['pincode'] === null || $office['phone'] === null || $office['email'] === null) {
-            $errors['locationHeadquartersId'] = 'Complete this location headquarters on the Location page before linking it.';
+            $errors['locationHeadquartersId'] = 'Complete this headquarters on the Headquarter List before linking it.';
         }
         $parentId = Input::id($input['parentManagerId'] ?? null);
         if ($parentId === null) {
@@ -683,26 +697,94 @@ final class SalesOfficeService
         );
     }
 
-    /** @param array<string, mixed> $input @return array<string, mixed> */
-    private function stockistFields(array $input): array
+    /**
+     * Called when a Sales Office employee is removed: every stockist assigned to
+     * them becomes unassigned. Runs inside the caller's transaction when there is one.
+     */
+    public function releaseStockistsFrom(int $employeeId): void
+    {
+        foreach ($this->records->clearStockistAssignments($employeeId) as $stockist) {
+            $id = (int) $stockist['id'];
+            EntityHistory::recordDiff('stockist', $id, $stockist['name'] ?? null, ['Assigned to' => $employeeId], ['Assigned to' => null]);
+            AuditLogger::record(['module' => 'sales_office', 'action' => 'update', 'targetType' => 'stockist', 'targetId' => $id, 'targetLabel' => $stockist['name'] ?? null]);
+        }
+    }
+
+    /** Stockist fields shown in Change History. @param array<string, mixed>|null $row @return array<string, mixed> */
+    private static function stockistHistory(?array $row): array
+    {
+        return [
+            'Name' => $row['name'] ?? null,
+            'Code' => $row['code'] ?? null,
+            'Headquarter' => $row['location_headquarters_id'] ?? null,
+            'Headquarters (old)' => $row['headquarters_id'] ?? null,
+            'Assigned to' => $row['assigned_employee_id'] ?? null,
+            'Drug licence' => $row['drug_licence_no'] ?? null,
+            'Drug licence valid up to' => $row['drug_licence_valid_upto'] ?? null,
+            'Drug 20B licence' => $row['drug_licence_20b_no'] ?? null,
+            'Drug 20B licence valid up to' => $row['drug_licence_20b_valid_upto'] ?? null,
+            'Drug 21B licence' => $row['drug_licence_21b_no'] ?? null,
+            'Drug 21B licence valid up to' => $row['drug_licence_21b_valid_upto'] ?? null,
+            'Food licence' => $row['food_licence_no'] ?? null,
+            'Food licence valid up to' => $row['food_licence_valid_upto'] ?? null,
+            'FSSAI licence' => $row['fssai_licence_no'] ?? null,
+            'FSSAI licence valid up to' => $row['fssai_licence_valid_upto'] ?? null,
+        ];
+    }
+
+    /** Licence number field => [column, label], and its valid-up-to date field => column. */
+    private const STOCKIST_LICENCES = [
+        'drug' => ['drugLicenceNo', 'drug_licence_no', 'drugLicenceValidUpto', 'drug_licence_valid_upto', 'Drug licence'],
+        'drug20b' => ['drugLicence20bNo', 'drug_licence_20b_no', 'drugLicence20bValidUpto', 'drug_licence_20b_valid_upto', 'Drug 20B licence'],
+        'drug21b' => ['drugLicence21bNo', 'drug_licence_21b_no', 'drugLicence21bValidUpto', 'drug_licence_21b_valid_upto', 'Drug 21B licence'],
+        'food' => ['foodLicenceNo', 'food_licence_no', 'foodLicenceValidUpto', 'food_licence_valid_upto', 'Food licence'],
+        'fssai' => ['fssaiLicenceNo', 'fssai_licence_no', 'fssaiLicenceValidUpto', 'fssai_licence_valid_upto', 'FSSAI licence'],
+    ];
+
+    /**
+     * Only the stockist name is required. The code is typed by hand and must be
+     * unique (trimmed, any letter case). Headquarter comes from the Headquarter
+     * list (location_headquarters); the older Sales Office headquarters link is
+     * still accepted (Excel import) and is kept in step where one exists.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function stockistFields(array $input, ?int $id): array
     {
         $errors = [];
-        Input::onlyFields($input, ['name', 'code', 'headquartersId', 'address', 'pincode', 'phone', 'email'], $errors);
-        $name = Input::text($input, 'name', 'stockist name', 150, $errors);
-        $code = Input::optionalText($input, 'code', 'code', 50, $errors);
-        if ($code !== null && preg_match('/^ST-/i', $code) === 1) {
-            if (preg_match('/^ST-([0-9]+)$/i', $code, $matches) !== 1) {
-                $errors['code'] = 'Enter numbers only after ST-.';
-                $code = null;
-            } else {
-                $code = 'ST-' . $matches[1];
-            }
+        $allowed = ['name', 'code', 'headquartersId', 'locationHeadquartersId', 'assignedEmployeeId', 'address', 'pincode', 'phone', 'email'];
+        foreach (self::STOCKIST_LICENCES as [$numberField, , $dateField]) {
+            $allowed[] = $numberField;
+            $allowed[] = $dateField;
         }
-        $hqId = Input::id($input['headquartersId'] ?? null);
-        if ($hqId === null) {
+        Input::onlyFields($input, $allowed, $errors);
+        $name = Input::optionalText($input, 'name', 'stockist name', 150, $errors);
+        $code = Input::optionalText($input, 'code', 'stockist code', 50, $errors);
+        if ($code !== null && $this->records->stockistCodeTaken($code, $id)) {
+            $errors['code'] = 'This stockist code is already in use.';
+        }
+        $fields = ['name' => $name, 'code' => $code];
+
+        $hasOldHq = array_key_exists('headquartersId', $input);
+        $hasHq = array_key_exists('locationHeadquartersId', $input);
+        $oldHqId = $hasOldHq ? Input::id($input['headquartersId']) : null;
+        $hqId = $hasHq ? Input::id($input['locationHeadquartersId']) : null;
+        if ($hasOldHq && $input['headquartersId'] !== null && $input['headquartersId'] !== '' && $oldHqId === null) {
             $errors['headquartersId'] = 'Select a headquarters.';
         }
-        $fields = ['name' => $name, 'code' => $code, 'headquarters_id' => $hqId];
+        if ($hasHq && $input['locationHeadquartersId'] !== null && $input['locationHeadquartersId'] !== '' && $hqId === null) {
+            $errors['locationHeadquartersId'] = 'Select a headquarter.';
+        }
+        if (array_key_exists('assignedEmployeeId', $input)) {
+            $employeeId = Input::id($input['assignedEmployeeId']);
+            if ($employeeId === null && $input['assignedEmployeeId'] !== null && $input['assignedEmployeeId'] !== '') {
+                $errors['assignedEmployeeId'] = 'Select an employee.';
+            } elseif ($employeeId !== null && !$this->records->activeSalesEmployeeExists($employeeId)) {
+                $errors['assignedEmployeeId'] = 'That employee is not in the employee list.';
+            }
+            $fields['assigned_employee_id'] = $employeeId;
+        }
         if (array_key_exists('address', $input)) {
             $fields['address'] = Input::optionalText($input, 'address', 'address', 255, $errors);
         }
@@ -719,14 +801,54 @@ final class SalesOfficeService
         if (array_key_exists('email', $input)) {
             $fields['email'] = self::optionalEmail($input['email'] ?? null, $errors);
         }
+        foreach (self::STOCKIST_LICENCES as [$numberField, $numberColumn, $dateField, $dateColumn, $label]) {
+            if (array_key_exists($numberField, $input)) {
+                $fields[$numberColumn] = Input::optionalText($input, $numberField, $label . ' number', 100, $errors);
+            }
+            if (array_key_exists($dateField, $input)) {
+                $fields[$dateColumn] = self::optionalDate($input[$dateField], $dateField, $errors);
+            }
+        }
         $this->fail($errors);
-        if ($this->records->findHeadquarters($hqId) === null) {
+
+        $oldHq = $oldHqId === null ? null : $this->records->findHeadquarters($oldHqId);
+        if ($oldHqId !== null && $oldHq === null) {
             throw HttpException::validation(['headquartersId' => 'That headquarters does not exist.']);
+        }
+        if ($hqId !== null && $this->records->findLocationHeadquarters($hqId) === null) {
+            throw HttpException::validation(['locationHeadquartersId' => 'That headquarter does not exist.']);
+        }
+        if ($hasHq) {
+            $fields['location_headquarters_id'] = $hqId;
+        }
+        if ($hasOldHq) {
+            $fields['headquarters_id'] = $oldHqId;
+            if (!$hasHq) {
+                $fields['location_headquarters_id'] = $oldHq === null ? null : Presenter::id($oldHq['location_headquarters_id'] ?? null);
+            }
+        } elseif ($hasHq) {
+            // Keep the older link in step so sales entries and the hierarchy view still find the stockist.
+            $fields['headquarters_id'] = $hqId === null ? null : Presenter::id($this->records->findHeadquartersByLocationOffice($hqId)['id'] ?? null);
         }
 
         return $fields;
     }
 
+    /** A YYYY-MM-DD date, or null when empty. */
+    private static function optionalDate(mixed $value, string $field, array &$errors): ?string
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        if (!is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', trim($value), $m) !== 1
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1]) || (int) $m[1] < 1900 || (int) $m[1] > 2200) {
+            $errors[$field] = 'Enter a valid date.';
+
+            return null;
+        }
+
+        return trim($value);
+    }
     private function requireHeadquarters(int $id): void
     {
         if ($this->records->findHeadquarters($id) === null) {

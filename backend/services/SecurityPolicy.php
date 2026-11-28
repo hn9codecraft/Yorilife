@@ -49,14 +49,17 @@ final class SecurityPolicy
         return self::int('security.lockout_window_minutes', (int) (self::fileConfig()['throttle']['window_minutes'] ?? 15), 1, 1440);
     }
 
-    public static function totpRequired(string $roleSlug): bool
+    public static function totpRequiredFor(string $roleSlug): bool
     {
-        return self::stored('security.totp_required_' . $roleSlug) === '1';
-    }
+        $key = match ($roleSlug) {
+            'super_admin' => 'security.totp_required_super_admin',
+            'admin' => 'security.totp_required_admin',
+            'sales_manager' => 'security.totp_required_sales_manager',
+            'sales_user' => 'security.totp_required_sales_user',
+            default => null,
+        };
 
-    public static function apiTokenDefaultDays(): int
-    {
-        return self::int('security.api_token_default_days', 90, 1, 365);
+        return $key !== null && self::stored($key) === '1';
     }
 
     public static function recordsPerPage(): int

@@ -19,7 +19,7 @@ final class AuthorizationTest extends TestCase
         $all = array_keys((require dirname(__DIR__, 2) . '/config/permissions.php')['permissions']);
         self::assertSame($all, Authorization::permissionsFor('super_admin'));
         self::assertContains('users.assign_role', $all);
-        self::assertContains('sales.update', $all);
+        self::assertNotContains('sales.update', $all, 'Sales Management permissions were removed');
     }
 
     public function testSalesRolesHaveNoAdministrativePermissions(): void
@@ -30,19 +30,33 @@ final class AuthorizationTest extends TestCase
 
     public function testAdminHasEveryBusinessPermission(): void
     {
+        // Changing product rates is Super Admin only (Rate History).
+        $superAdminOnly = ['products.rates.manage'];
         foreach (Authorization::permissionsFor('super_admin') as $permission) {
-            self::assertTrue(Authorization::can(self::user('admin'), $permission), $permission);
+            self::assertSame(!in_array($permission, $superAdminOnly, true), Authorization::can(self::user('admin'), $permission), $permission);
+        }
+        self::assertFalse(Authorization::can(self::user('sales_manager'), 'products.rates.manage'));
+        self::assertFalse(Authorization::can(self::user('sales_user'), 'products.rates.manage'));
+    }
+
+    public function testSalesUserMayOnlyViewBusinessScreens(): void
+    {
+        $expected = ['sales_office.view', 'catalogue.view', 'products.view', 'master_sheet.view', 'sales.view'];
+        self::assertSame($expected, Authorization::permissionsFor('sales_user'));
+        self::assertFalse(Authorization::can(self::user('sales_user'), 'sales.manage'));
+        foreach (['sales_office.manage', 'catalogue.manage', 'catalogue.restore', 'products.manage', 'products.delete', 'products.restore', 'financial_years.manage', 'master_sheet.update', 'sales.create', 'sales.update'] as $permission) {
+            self::assertFalse(Authorization::can(self::user('sales_user'), $permission), $permission);
         }
     }
 
-    public function testSalesRolesMayOnlyViewBusinessScreens(): void
+    public function testSalesManagerCanEditBonusCalcAndOnlyViewTheOtherScreens(): void
     {
-        $expected = ['sales_office.view', 'catalogue.view', 'products.view', 'master_sheet.view', 'sales.view'];
-        foreach (['sales_manager', 'sales_user'] as $role) {
-            self::assertSame($expected, Authorization::permissionsFor($role), $role);
-            foreach (['sales_office.manage', 'catalogue.manage', 'catalogue.restore', 'products.manage', 'products.delete', 'products.restore', 'financial_years.manage', 'master_sheet.update', 'sales.create', 'sales.update'] as $permission) {
-                self::assertFalse(Authorization::can(self::user($role), $permission), "{$role} {$permission}");
-            }
+        $expected = ['sales_office.view', 'catalogue.view', 'products.view', 'master_sheet.view', 'sales.view', 'sales.manage'];
+        self::assertSame($expected, Authorization::permissionsFor('sales_manager'));
+        self::assertTrue(Authorization::can(self::user('sales_manager'), 'sales.manage'));
+        self::assertTrue(Authorization::can(self::user('sales_manager'), 'sales.view'));
+        foreach (['sales_office.manage', 'products.manage', 'master_sheet.update', 'sales.create', 'sales.update'] as $permission) {
+            self::assertFalse(Authorization::can(self::user('sales_manager'), $permission), $permission);
         }
     }
 

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Repositories\LoginAttemptRepository;
+use App\Repositories\TwoFactorRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\UserSessionRepository;
 use App\Utils\HttpException;
 use App\Utils\Session;
 
@@ -34,7 +36,7 @@ final class AuthService
 
     /**
      * @param array<string, mixed> $input { email, password }
-     * @return array{user?: array<string, mixed>, csrfToken?: string, challenge?: array{token: string, purpose: string, expiresIn: int}}
+     * @return array{user: array<string, mixed>, csrfToken: string, twoFactor: string}
      */
     public function login(array $input, string $ip): array
     {
@@ -116,65 +118,33 @@ final class AuthService
             $this->users->updatePasswordHash($userId, PasswordHasher::hash($password));
         }
 
-        $challenge = (new TwoFactorService())->challengeAfterPassword($account);
-        if ($challenge !== null) {
-            return ['challenge' => $challenge];
-        }
-
-        return $this->completeLogin($userId, $email, 'password', $ip);
-    }
-
-    /**
-     * Second step after a correct password, when an authenticator code is required.
-     *
-     * @param array<string, mixed> $input
-     * @return array{user: array<string, mixed>, csrfToken: string}
-     */
-    public function finishTwoFactor(array $input, string $ip): array
-    {
-        RequestContext::boot($ip);
-        $verified = (new TwoFactorService())->verifyChallenge($input, $ip);
-        $user = $this->users->find($verified['userId']) ?? throw HttpException::unauthenticated();
-
-        return $this->completeLogin((int) $user['id'], (string) $user['email'], $verified['method'], $ip);
-    }
-
-    /**
-     * First-time authenticator setup during sign-in, then a normal session.
-     *
-     * @param array<string, mixed> $input
-     * @return array{user: array<string, mixed>, csrfToken: string, recoveryCodes: list<string>}
-     */
-    public function finishEnrollment(array $input, string $ip): array
-    {
-        RequestContext::boot($ip);
-        $enrolled = (new TwoFactorService())->confirmEnrollment($input);
-        $user = $this->users->find($enrolled['userId']) ?? throw HttpException::unauthenticated();
-        $session = $this->completeLogin((int) $user['id'], (string) $user['email'], 'totp', $ip);
-        $session['recoveryCodes'] = $enrolled['recoveryCodes'];
-
-        return $session;
-    }
-
-    /** @return array{user: array<string, mixed>, csrfToken: string} */
-    private function completeLogin(int $userId, string $email, string $method, string $ip): array
-    {
-        $identifierHash = hash('sha256', $email);
         $this->attempts->record($identifierHash, $ip, true);
         $this->attempts->clearFailures($identifierHash);
+        if (random_int(1, 50) === 1) {
+            $this->attempts->pruneOlderThanDays(SecurityPolicy::int('retention.login_attempt_days', 365, 30, 3650));
+        }
         $this->users->touchLastLogin($userId);
 
-        $user = $this->users->find($userId) ?? throw HttpException::unauthenticated();
+        $user = $this->users->find($userId);
+        $twoFactor = $this->twoFactorState($userId, (string) ($user['role_slug'] ?? ''), 'pending');
+
+        // New session ID on sign-in (session fixation protection).
         Session::regenerate();
         $_SESSION = [
             'user_id' => $userId,
             'authenticated_at' => time(),
             'last_activity_at' => time(),
-            'session_epoch' => (int) ($user['session_epoch'] ?? 0),
             'csrf_token' => bin2hex(random_bytes(32)),
+            'auth_epoch' => (int) ($user['auth_epoch'] ?? 0),
+            'two_factor' => $twoFactor,
         ];
+        $sessionId = session_id();
+        if (is_string($sessionId) && $sessionId !== '') {
+            (new UserSessionRepository())->remember($sessionId, $userId, UtcTime::now());
+        }
         $csrf = $_SESSION['csrf_token'];
         Session::close();
+
         RequestContext::setActor($user);
         AuditLogger::record([
             'module' => 'auth',
@@ -183,21 +153,9 @@ final class AuthService
             'targetType' => 'user',
             'targetId' => $userId,
             'targetLabel' => $user['name'] ?? null,
-            'details' => ['method' => $method],
         ]);
-        if ($method === 'totp' || $method === 'recovery') {
-            AuditLogger::record([
-                'module' => 'auth',
-                'action' => 'totp_used',
-                'result' => 'ok',
-                'targetType' => 'user',
-                'targetId' => $userId,
-                'targetLabel' => $user['name'] ?? null,
-                'details' => ['method' => $method],
-            ]);
-        }
 
-        return ['user' => $user, 'csrfToken' => $csrf];
+        return ['user' => $user, 'csrfToken' => $csrf, 'twoFactor' => $twoFactor];
     }
 
     public function logout(): void
@@ -210,6 +168,13 @@ final class AuthService
             'targetId' => RequestContext::actorId(),
             'targetLabel' => RequestContext::actorLabel(),
         ]);
+        if (Session::hasCookie() || session_status() === PHP_SESSION_ACTIVE) {
+            Session::start();
+            $sessionId = session_id();
+            if (is_string($sessionId) && $sessionId !== '') {
+                (new UserSessionRepository())->forget($sessionId);
+            }
+        }
         Session::destroy();
     }
 
@@ -217,7 +182,7 @@ final class AuthService
      * Resolve the signed-in user from the session cookie, enforcing idle and
      * absolute expiry and the account's current status.
      *
-     * @return array{user: array<string, mixed>, csrfToken: string}
+     * @return array{user: array<string, mixed>, csrfToken: string, twoFactor: string}
      */
     public function currentSession(): array
     {
@@ -245,23 +210,30 @@ final class AuthService
             Session::destroy();
             throw HttpException::unauthenticated('Your session has ended. Please sign in again.', 'session_expired');
         }
-        if ((int) ($_SESSION['session_epoch'] ?? 0) !== (int) ($user['session_epoch'] ?? 0)) {
+        if ((int) ($_SESSION['auth_epoch'] ?? 0) !== (int) ($user['auth_epoch'] ?? 0)) {
             Session::destroy();
             throw HttpException::unauthenticated('Your session has ended. Please sign in again.', 'session_expired');
         }
-        if (SecurityPolicy::totpRequired((string) $user['role_slug']) && empty($user['totp_enabled_at'])) {
-            Session::destroy();
-            throw HttpException::unauthenticated(
-                'This account must set up an authenticator app. Sign in again to continue.',
-                'totp_enrollment_required',
-            );
-        }
 
+        $twoFactor = $this->twoFactorState($userId, (string) ($user['role_slug'] ?? ''), (string) ($_SESSION['two_factor'] ?? 'ok'));
         $_SESSION['last_activity_at'] = $now;
         $csrf = (string) $_SESSION['csrf_token'];
         Session::close();
 
-        return ['user' => $user, 'csrfToken' => $csrf];
+        return ['user' => $user, 'csrfToken' => $csrf, 'twoFactor' => $twoFactor];
+    }
+
+    private function twoFactorState(int $userId, string $roleSlug, string $stored): string
+    {
+        $enabled = (new TwoFactorRepository())->isEnabled($userId);
+        if ($enabled) {
+            return $stored === 'ok' ? 'ok' : 'pending';
+        }
+        if (SecurityPolicy::totpRequiredFor($roleSlug)) {
+            return 'enroll';
+        }
+
+        return 'ok';
     }
 
     private static function emailDomain(string $email): string

@@ -2,38 +2,41 @@ import { useEffect, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
-import FormField from '../../components/FormField.jsx'
 import PasswordInput from '../../components/PasswordInput.jsx'
 import { api } from '../../api/client.js'
 import { formatDateTime } from '../../data/selectors.js'
 
 export default function SecurityPage() {
-  const [state, setState] = useState({ status: 'loading', security: null, devices: [], error: null })
-  const [notice, setNotice] = useState(null)
+  const [status, setStatus] = useState({ loading: true, data: null, error: null })
   const [setup, setSetup] = useState(null)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
   const [recoveryCodes, setRecoveryCodes] = useState(null)
-  const [newKey, setNewKey] = useState(null)
+  const [tokens, setTokens] = useState([])
   const [deviceName, setDeviceName] = useState('')
-  const [deviceDays, setDeviceDays] = useState('90')
+  const [expiresInDays, setExpiresInDays] = useState('90')
+  const [newToken, setNewToken] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [busy, setBusy] = useState(false)
 
-  function load() {
-    return Promise.all([api('/api/account/security'), api('/api/account/tokens')]).then(([security, tokens]) => {
-      setState({ status: 'ready', security, devices: tokens.devices, error: null })
-    })
+  async function load() {
+    const [factor, list] = await Promise.all([api('/api/auth/2fa'), api('/api/auth/tokens')])
+    setStatus({ loading: false, data: factor, error: null })
+    setTokens(list.tokens)
   }
 
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([
-      api('/api/account/security', { signal: controller.signal }),
-      api('/api/account/tokens', { signal: controller.signal }),
+      api('/api/auth/2fa', { signal: controller.signal }),
+      api('/api/auth/tokens', { signal: controller.signal }),
     ])
-      .then(([security, tokens]) => setState({ status: 'ready', security, devices: tokens.devices, error: null }))
+      .then(([factor, list]) => {
+        setStatus({ loading: false, data: factor, error: null })
+        setTokens(list.tokens)
+      })
       .catch((error) => {
-        if (error.name !== 'AbortError') setState({ status: 'error', security: null, devices: [], error })
+        if (error.name !== 'AbortError') setStatus({ loading: false, data: null, error })
       })
     return () => controller.abort()
   }, [])
@@ -42,8 +45,7 @@ export default function SecurityPage() {
     setBusy(true)
     setNotice(null)
     try {
-      setSetup(await api('/api/account/totp/setup', { method: 'POST', body: {} }))
-      setCode('')
+      setSetup(await api('/api/auth/2fa/setup', { method: 'POST', body: {} }))
     } catch (error) {
       setNotice({ variant: 'danger', text: error.message })
     } finally {
@@ -56,14 +58,13 @@ export default function SecurityPage() {
     setBusy(true)
     setNotice(null)
     try {
-      const data = await api('/api/account/totp/confirm', { method: 'POST', body: { code } })
+      const data = await api('/api/auth/2fa/confirm', { method: 'POST', body: { code: code.trim() } })
       setRecoveryCodes(data.recoveryCodes)
       setSetup(null)
       setCode('')
-      setNotice({ variant: 'success', text: 'Authenticator app is on. Save the recovery codes below. They are shown once.' })
       await load()
     } catch (error) {
-      setNotice({ variant: 'danger', text: error.fields?.code || error.message })
+      setNotice({ variant: 'danger', text: error.message })
     } finally {
       setBusy(false)
     }
@@ -74,61 +75,10 @@ export default function SecurityPage() {
     setBusy(true)
     setNotice(null)
     try {
-      await api('/api/account/totp/disable', { method: 'POST', body: { password, code } })
+      await api('/api/auth/2fa/disable', { method: 'POST', body: { password, code: code.trim() } })
       setPassword('')
       setCode('')
-      setRecoveryCodes(null)
-      setNotice({ variant: 'success', text: 'Authenticator app is off. Existing device keys were revoked.' })
-      await load()
-    } catch (error) {
-      setNotice({ variant: 'danger', text: error.fields?.code || error.fields?.password || error.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function regenerate(event) {
-    event.preventDefault()
-    setBusy(true)
-    setNotice(null)
-    try {
-      const data = await api('/api/account/totp/recovery-codes', { method: 'POST', body: { password, code } })
-      setRecoveryCodes(data.recoveryCodes)
-      setPassword('')
-      setCode('')
-      setNotice({ variant: 'success', text: 'New recovery codes are below. The previous codes no longer work.' })
-      await load()
-    } catch (error) {
-      setNotice({ variant: 'danger', text: error.fields?.code || error.fields?.password || error.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function createDevice(event) {
-    event.preventDefault()
-    setBusy(true)
-    setNotice(null)
-    setNewKey(null)
-    try {
-      const data = await api('/api/account/tokens', { method: 'POST', body: { name: deviceName, expiresInDays: Number(deviceDays) } })
-      setNewKey(data.key)
-      setDeviceName('')
-      setNotice({ variant: 'success', text: 'Device key created. Copy it now. It is not shown again.' })
-      await load()
-    } catch (error) {
-      setNotice({ variant: 'danger', text: error.fields?.name || error.fields?.expiresInDays || error.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function revoke(device) {
-    setBusy(true)
-    setNotice(null)
-    try {
-      await api(`/api/account/tokens/${device.id}/revoke`, { method: 'POST', body: {} })
-      setNotice({ variant: 'success', text: `${device.name} can no longer sign in.` })
+      setNotice({ variant: 'success', text: 'The authenticator app is turned off. Other sessions and device tokens for this account were signed out.' })
       await load()
     } catch (error) {
       setNotice({ variant: 'danger', text: error.message })
@@ -137,126 +87,159 @@ export default function SecurityPage() {
     }
   }
 
-  const security = state.security
+  async function createToken(event) {
+    event.preventDefault()
+    setBusy(true)
+    setNotice(null)
+    setNewToken(null)
+    try {
+      const data = await api('/api/auth/tokens', {
+        method: 'POST',
+        body: { name: deviceName.trim(), expiresInDays: Number(expiresInDays) },
+      })
+      setNewToken(data.token)
+      setDeviceName('')
+      await load()
+    } catch (error) {
+      setNotice({ variant: 'danger', text: error.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revoke(id) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await api(`/api/auth/tokens/${id}/revoke`, { method: 'POST', body: {} })
+      await load()
+    } catch (error) {
+      setNotice({ variant: 'danger', text: error.message })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <PageShell>
-      {state.status === 'loading' && <LoadingIndicator label="Loading security…" />}
-      {state.status === 'error' && <div className="alert alert-danger" role="alert">{state.error.message}</div>}
+      {status.loading && <LoadingIndicator label="Loading security…" />}
+      {status.error && <div className="alert alert-danger" role="alert">{status.error.message}</div>}
       {notice && <div className={`alert alert-${notice.variant}`} role={notice.variant === 'danger' ? 'alert' : 'status'}>{notice.text}</div>}
       {recoveryCodes && (
         <div className="alert alert-warning" role="status">
           <div>
-            <strong>Recovery codes</strong>
-            <p className="mb-2">Each code works once if you lose the authenticator app. Store them somewhere safe.</p>
-            <ul className="mb-0">
-              {recoveryCodes.map((item) => <li key={item}><code>{item}</code></li>)}
+            <strong>Save these recovery codes.</strong> They are shown only this once. Each code works one time.
+            <ul className="font-monospace text-break mb-0 mt-2">
+              {recoveryCodes.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </div>
         </div>
       )}
-      {state.status === 'ready' && (
-        <>
-          <TableCard
-            title="Authenticator app"
-            toolbar={security.totpEnabled ? <span className="badge text-success-emphasis bg-success-subtle">On</span> : <span className="badge text-secondary-emphasis bg-secondary-subtle">Off</span>}
-          >
-            <p className="text-muted">
-              {security.totpRequired
-                ? 'Your role requires an authenticator app at sign-in.'
-                : 'Optional. When it is on, sign-in asks for a 6-digit code after your password.'}
-              {security.totpEnabled && ` ${security.recoveryCodesRemaining} recovery code${security.recoveryCodesRemaining === 1 ? '' : 's'} left.`}
-            </p>
-            {!security.totpEnabled && !setup && (
-              <button type="button" className="btn btn-primary" onClick={startSetup} disabled={busy}>Set up authenticator</button>
-            )}
-            {setup && (
-              <form className="row g-3" onSubmit={confirmSetup}>
-                <div className="col-12">
-                  <p className="mb-1">Add this account in your authenticator app with the key below, or paste the setup link.</p>
-                  <p className="mb-1"><code>{setup.secret}</code></p>
-                  <p className="small text-break mb-0">{setup.otpauthUri}</p>
-                </div>
-                <FormField id="totp-confirm" label="6-digit code" required>
-                  <input id="totp-confirm" className="form-control" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} />
-                </FormField>
-                <div className="col-12">
-                  <button type="submit" className="btn btn-primary" disabled={busy}>Confirm and turn on</button>
-                </div>
-              </form>
-            )}
-            {security.totpEnabled && (
-              <form className="row g-3" onSubmit={disable}>
-                <FormField id="totp-password" label="Password" required>
-                  <PasswordInput id="totp-password" value={password} onChange={setPassword} autoComplete="current-password" />
-                </FormField>
-                <FormField id="totp-code" label="Authenticator or recovery code" required>
-                  <input id="totp-code" className="form-control" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="one-time-code" />
-                </FormField>
-                <div className="col-12 d-flex gap-2 flex-wrap">
-                  <button type="submit" className="btn btn-outline-danger" disabled={busy}>Turn off</button>
-                  <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={regenerate}>New recovery codes</button>
-                </div>
-              </form>
-            )}
-          </TableCard>
+      {newToken && (
+        <div className="alert alert-warning" role="status">
+          <div>
+            <strong>Copy this device token now.</strong> It will not be shown again.
+            <div className="font-monospace text-break mt-2">{newToken}</div>
+          </div>
+        </div>
+      )}
 
-          <TableCard title="Device sign-in keys">
-            <p className="text-muted">A personal key for a phone or other app. It is shown once, can expire, and can be revoked. The web app keeps using the signed-in browser session.</p>
-            {newKey && (
-              <div className="alert alert-warning" role="status">
-                <div>
-                  <strong>Copy this key now.</strong>
-                  <div className="text-break"><code>{newKey}</code></div>
-                </div>
-              </div>
-            )}
-            <form className="row g-3 mb-3" onSubmit={createDevice}>
-              <FormField id="device-name" label="Device name" required>
-                <input id="device-name" className="form-control" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} maxLength={80} />
-              </FormField>
-              <FormField id="device-days" label="Expires in (days)" help="From 1 to 365.">
-                <input id="device-days" className="form-control" type="number" min={1} max={365} value={deviceDays} onChange={(event) => setDeviceDays(event.target.value)} />
-              </FormField>
+      {status.data && (
+        <TableCard title="Authenticator app">
+          <div className="card-body">
+          <p className="mb-3">
+            {status.data.enabled
+              ? `On. ${status.data.recoveryCodesRemaining} recovery code${status.data.recoveryCodesRemaining === 1 ? '' : 's'} left.`
+              : 'Off. You can turn it on with any authenticator app.'}
+            {status.data.required && ' Your role requires an authenticator app.'}
+          </p>
+          {!status.data.enabled && !setup && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={startSetup}>Set up authenticator</button>
+          )}
+          {setup && (
+            <form onSubmit={confirmSetup} className="row g-3">
               <div className="col-12">
-                <button type="submit" className="btn btn-primary" disabled={busy}>Create key</button>
+                <label className="form-label" htmlFor="setup-key">Setup key</label>
+                <input id="setup-key" className="form-control font-monospace" readOnly value={setup.secret} />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label" htmlFor="setup-code">6-digit code</label>
+                <input id="setup-code" className="form-control" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} />
+              </div>
+              <div className="col-12">
+                <button type="submit" className="btn btn-primary" disabled={busy}>Turn on</button>
               </div>
             </form>
-            <div className="table-responsive">
-              <table className="table table-sm mb-0">
-                <caption className="visually-hidden">Device sign-in keys</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Device</th>
-                    <th scope="col">Key</th>
-                    <th scope="col">Last used</th>
-                    <th scope="col">Expires</th>
-                    <th scope="col"><span className="visually-hidden">Revoke</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.devices.length === 0 && (
-                    <tr><td colSpan={5} className="text-muted">No device keys yet.</td></tr>
-                  )}
-                  {state.devices.map((device) => (
-                    <tr key={device.id}>
-                      <td>{device.name}</td>
-                      <td><code>{device.prefix}…</code></td>
-                      <td>{formatDateTime(device.lastUsedAt)}</td>
-                      <td>{device.revokedAt ? <span className="text-muted">Revoked {formatDateTime(device.revokedAt)}</span> : formatDateTime(device.expiresAt)}</td>
-                      <td className="text-end">
-                        {!device.revokedAt && (
-                          <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => revoke(device)}>Revoke</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </TableCard>
-        </>
+          )}
+          {status.data.enabled && (
+            <form onSubmit={disable} className="row g-3">
+              <div className="col-md-6">
+                <label className="form-label" htmlFor="disable-password">Password</label>
+                <PasswordInput id="disable-password" value={password} onChange={setPassword} autoComplete="current-password" />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label" htmlFor="disable-code">Authenticator or recovery code</label>
+                <input id="disable-code" className="form-control" value={code} onChange={(event) => setCode(event.target.value)} />
+              </div>
+              <div className="col-12">
+                <button type="submit" className="btn btn-outline-danger" disabled={busy}>Turn off authenticator</button>
+              </div>
+            </form>
+          )}
+          </div>
+        </TableCard>
       )}
+
+      <TableCard title="Device tokens">
+        <div className="card-body">
+        <p className="text-muted">For a future mobile app. The token is shown once. Send it as <code>Authorization: Bearer</code>. A password reset or a locked account revokes these tokens.</p>
+        <form onSubmit={createToken} className="row g-3 mb-0">
+          <div className="col-md-6">
+            <label className="form-label" htmlFor="device-name">Device name</label>
+            <input id="device-name" className="form-control" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
+          </div>
+          <div className="col-md-3">
+            <label className="form-label" htmlFor="device-days">Expires in (days)</label>
+            <input id="device-days" className="form-control" type="number" min="1" max="365" value={expiresInDays} onChange={(event) => setExpiresInDays(event.target.value)} />
+          </div>
+          <div className="col-12 col-md-3 d-flex align-items-md-end">
+            <button type="submit" className="btn btn-primary w-100" disabled={busy}>Create token</button>
+          </div>
+        </form>
+        </div>
+        <div className="table-container">
+          <table className="table table-sm mb-0">
+            <caption className="visually-hidden">Device tokens</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Prefix</th>
+                <th scope="col">Last used</th>
+                <th scope="col">Expires</th>
+                <th scope="col"><span className="visually-hidden">Revoke</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {tokens.length === 0 && (
+                <tr><td colSpan={5} className="table-empty" data-label="">No device tokens yet.</td></tr>
+              )}
+              {tokens.map((token) => (
+                <tr key={token.id}>
+                  <td data-label="Name">{token.name}</td>
+                  <td data-label="Prefix" className="font-monospace">{token.prefix}…</td>
+                  <td data-label="Last used">{token.lastUsedAt ? formatDateTime(token.lastUsedAt) : 'Not used'}</td>
+                  <td data-label="Expires">{token.revokedAt ? 'Revoked' : formatDateTime(token.expiresAt)}</td>
+                  <td data-label="Revoke" className="text-end">
+                    {!token.revokedAt && (
+                      <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => revoke(token.id)}>Revoke</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </TableCard>
     </PageShell>
   )
 }

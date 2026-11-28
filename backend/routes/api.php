@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Controllers\AccountSecurityController;
 use App\Controllers\AnnouncementController;
+use App\Controllers\BonusCalcController;
+use App\Controllers\ApiTokenController;
+use App\Controllers\PrivacyController;
+use App\Controllers\RetentionController;
+use App\Controllers\TwoFactorController;
 use App\Controllers\AuditLogController;
 use App\Controllers\ExportController;
 use App\Controllers\AuthController;
@@ -13,10 +17,12 @@ use App\Controllers\EmployeeController;
 use App\Controllers\ErpController;
 use App\Controllers\HealthController;
 use App\Controllers\ImportController;
-use App\Controllers\PrivacyController;
+use App\Controllers\ProductCategoryController;
+use App\Controllers\CustomCategoryController;
+use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
-use App\Controllers\RetentionController;
-use App\Controllers\SalesEntryController;
+use App\Controllers\ProductRateController;
+use App\Controllers\SalesEmployeeController;
 use App\Controllers\SalesOfficeController;
 use App\Controllers\SearchController;
 use App\Controllers\SettingsController;
@@ -33,20 +39,17 @@ $router->get('/api/health/database', [HealthController::class, 'database']);
 // Authentication
 $auth = AuthMiddleware::authenticated();
 $router->post('/api/auth/login', [AuthController::class, 'login']);
-$router->post('/api/auth/totp', [AuthController::class, 'totp']);
-$router->post('/api/auth/totp/enroll/confirm', [AuthController::class, 'enrollConfirm']);
-$router->post('/api/auth/totp/enroll', [AuthController::class, 'enroll']);
 $router->post('/api/auth/logout', [AuthController::class, 'logout'], [$auth]);
 $router->get('/api/auth/me', [AuthController::class, 'me'], [$auth]);
-
-$router->get('/api/account/security', [AccountSecurityController::class, 'show'], [$auth]);
-$router->post('/api/account/totp/setup', [AccountSecurityController::class, 'setupTotp'], [$auth]);
-$router->post('/api/account/totp/confirm', [AccountSecurityController::class, 'confirmTotp'], [$auth]);
-$router->post('/api/account/totp/disable', [AccountSecurityController::class, 'disableTotp'], [$auth]);
-$router->post('/api/account/totp/recovery-codes', [AccountSecurityController::class, 'recoveryCodes'], [$auth]);
-$router->get('/api/account/tokens', [AccountSecurityController::class, 'tokens'], [$auth]);
-$router->post('/api/account/tokens', [AccountSecurityController::class, 'createToken'], [$auth]);
-$router->post('/api/account/tokens/{id}/revoke', [AccountSecurityController::class, 'revokeToken'], [$auth]);
+$router->get('/api/auth/2fa', [TwoFactorController::class, 'status'], [$auth]);
+$router->post('/api/auth/2fa/setup', [TwoFactorController::class, 'setup'], [$auth]);
+$router->post('/api/auth/2fa/confirm', [TwoFactorController::class, 'confirm'], [$auth]);
+$router->post('/api/auth/2fa/verify', [TwoFactorController::class, 'verify'], [$auth]);
+$router->post('/api/auth/2fa/recover', [TwoFactorController::class, 'recover'], [$auth]);
+$router->post('/api/auth/2fa/disable', [TwoFactorController::class, 'disable'], [$auth]);
+$router->get('/api/auth/tokens', [ApiTokenController::class, 'index'], [$auth]);
+$router->post('/api/auth/tokens', [ApiTokenController::class, 'store'], [$auth]);
+$router->post('/api/auth/tokens/{id}/revoke', [ApiTokenController::class, 'revoke'], [$auth]);
 
 // User management (Sprint 3 foundation). Fine-grained rules are in UserService.
 $router->get('/api/roles', [UserController::class, 'roles'], [$auth, AuthMiddleware::can('users.view')]);
@@ -54,7 +57,6 @@ $router->get('/api/users', [UserController::class, 'index'], [$auth, AuthMiddlew
 $router->post('/api/users', [UserController::class, 'store'], [$auth, AuthMiddleware::can('users.create')]);
 $router->get('/api/users/{id}', [UserController::class, 'show'], [$auth, AuthMiddleware::can('users.view')]);
 $router->post('/api/users/{id}/password', [UserController::class, 'resetPassword'], [$auth, AuthMiddleware::can('users.update')]);
-$router->post('/api/users/{id}/totp/reset', [UserController::class, 'resetTwoFactor'], [$auth, AuthMiddleware::can('users.change_status')]);
 $router->patch('/api/users/{id}', [UserController::class, 'update'], [$auth, AuthMiddleware::can('users.view')]);
 
 // Business data (Sprint 4). Viewing is open to every sales role; changes follow
@@ -63,6 +65,12 @@ $router->patch('/api/users/{id}', [UserController::class, 'update'], [$auth, Aut
 // have no delete route.
 $router->get('/api/erp', [ErpController::class, 'state'], [$auth, AuthMiddleware::can('sales_office.view')]);
 $router->get('/api/search', [SearchController::class, 'index'], [$auth]);
+
+// Dashboard: one live summary read from the module tables on every request (no cache).
+// Any signed-in user may call it; DashboardService returns only the sections their
+// module permissions allow (sales.view, sales_office.view, products.view,
+// announcements.view, audit.view, users.view).
+$router->get('/api/dashboard', [DashboardController::class, 'index'], [$auth]);
 
 $router->get('/api/headquarters', [SalesOfficeController::class, 'headquarters'], [$auth, AuthMiddleware::can('sales_office.view')]);
 $router->post('/api/headquarters', [SalesOfficeController::class, 'storeHeadquarters'], [$auth, AuthMiddleware::can('sales_office.manage')]);
@@ -88,27 +96,61 @@ $router->post('/api/stockists', [SalesOfficeController::class, 'storeStockist'],
 $router->patch('/api/stockists/{id}', [SalesOfficeController::class, 'updateStockist'], [$auth, AuthMiddleware::can('sales_office.manage')]);
 $router->post('/api/stockists/{id}/delete', [SalesOfficeController::class, 'deleteStockist'], [$auth, AuthMiddleware::can('sales_office.manage')]);
 
+$router->get('/api/sales-employees', [SalesEmployeeController::class, 'index'], [$auth, AuthMiddleware::can('sales_office.view')]);
+$router->post('/api/sales-employees', [SalesEmployeeController::class, 'store'], [$auth, AuthMiddleware::can('sales_office.manage')]);
+$router->patch('/api/sales-employees/{id}', [SalesEmployeeController::class, 'update'], [$auth, AuthMiddleware::can('sales_office.manage')]);
+$router->post('/api/sales-employees/{id}/delete', [SalesEmployeeController::class, 'delete'], [$auth, AuthMiddleware::can('sales_office.manage')]);
+
 $router->get('/api/catalogue-terms', [CatalogueController::class, 'index'], [$auth, AuthMiddleware::can('catalogue.view')]);
 $router->post('/api/catalogue-terms', [CatalogueController::class, 'store'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 $router->patch('/api/catalogue-terms/{id}', [CatalogueController::class, 'update'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 $router->post('/api/catalogue-terms/{id}/delete', [CatalogueController::class, 'delete'], [$auth, AuthMiddleware::can('catalogue.manage')]);
 $router->post('/api/catalogue-terms/{id}/restore', [CatalogueController::class, 'restore'], [$auth, AuthMiddleware::can('catalogue.restore')]);
 
+// Products > Category: Product Type and Product Group masters.
+$router->get('/api/product-categories', [ProductCategoryController::class, 'index'], [$auth, AuthMiddleware::can('catalogue.view')]);
+$router->post('/api/product-types', [ProductCategoryController::class, 'storeType'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-types/{id}', [ProductCategoryController::class, 'updateType'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-types/{id}/delete', [ProductCategoryController::class, 'deleteType'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-groups', [ProductCategoryController::class, 'storeGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-groups/{id}', [ProductCategoryController::class, 'updateGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-groups/{id}/delete', [ProductCategoryController::class, 'deleteGroup'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+// Extra category tables (added from the Category page) and their items. Tables are renamed, never deleted.
+$router->post('/api/product-category-tables', [CustomCategoryController::class, 'storeTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-category-tables/{id}', [CustomCategoryController::class, 'updateTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-tables/{id}/delete', [CustomCategoryController::class, 'deleteTable'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-tables/{id}/items', [CustomCategoryController::class, 'storeItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->patch('/api/product-category-items/{id}', [CustomCategoryController::class, 'updateItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+$router->post('/api/product-category-items/{id}/delete', [CustomCategoryController::class, 'deleteItem'], [$auth, AuthMiddleware::can('catalogue.manage')]);
+
 $router->get('/api/products', [ProductController::class, 'index'], [$auth, AuthMiddleware::can('products.view')]);
 $router->post('/api/products', [ProductController::class, 'store'], [$auth, AuthMiddleware::can('products.manage')]);
 $router->patch('/api/products/{id}', [ProductController::class, 'update'], [$auth, AuthMiddleware::can('products.manage')]);
 $router->post('/api/products/{id}/delete', [ProductController::class, 'delete'], [$auth, AuthMiddleware::can('products.delete')]);
 $router->post('/api/products/{id}/restore', [ProductController::class, 'restore'], [$auth, AuthMiddleware::can('products.restore')]);
+// Product rate history. Adding a rate is Super Admin only (checked again in ProductRateService).
+$router->get('/api/product-rates', [ProductRateController::class, 'changes'], [$auth, AuthMiddleware::can('products.view')]);
+$router->get('/api/products/{id}/rates', [ProductRateController::class, 'index'], [$auth, AuthMiddleware::can('products.view')]);
+$router->get('/api/products/{id}/rates/preview', [ProductRateController::class, 'preview'], [$auth, AuthMiddleware::can('products.rates.manage')]);
+$router->post('/api/products/{id}/rates', [ProductRateController::class, 'store'], [$auth, AuthMiddleware::can('products.rates.manage')]);
 
 $router->post('/api/financial-years', [ErpController::class, 'storeYear'], [$auth, AuthMiddleware::can('financial_years.manage')]);
+
+// Bonus Calc. Every sales role can open it; Super Admin, Admin and Sales Manager edit it.
+$bonusView = AuthMiddleware::can('sales.view');
+$bonusManage = AuthMiddleware::can('sales.manage');
+$router->get('/api/bonus-calc', [BonusCalcController::class, 'index'], [$auth, $bonusView]);
+$router->post('/api/bonus-calc/rows', [BonusCalcController::class, 'store'], [$auth, $bonusManage]);
+$router->post('/api/bonus-calc/rows/delete', [BonusCalcController::class, 'deleteMany'], [$auth, $bonusManage]);
+$router->patch('/api/bonus-calc/rows/{id}', [BonusCalcController::class, 'update'], [$auth, $bonusManage]);
+$router->post('/api/bonus-calc/rows/{id}/delete', [BonusCalcController::class, 'delete'], [$auth, $bonusManage]);
+$router->get('/api/bonus-calc/{financialYear}/{employeeId}/{month}', [BonusCalcController::class, 'showMonth'], [$auth, $bonusView]);
+$router->put('/api/bonus-calc/{financialYear}/{employeeId}/{month}', [BonusCalcController::class, 'saveMonth'], [$auth, $bonusManage]);
 $router->get('/api/master-sheet/{year}/scan', [ErpController::class, 'scanSheet'], [$auth, AuthMiddleware::can('master_sheet.update')]);
 $router->post('/api/master-sheet/{year}/update-products', [ErpController::class, 'updateSheetProducts'], [$auth, AuthMiddleware::can('master_sheet.update')]);
 $router->post('/api/master-sheet/{year}/add-products', [ErpController::class, 'addSheetProducts'], [$auth, AuthMiddleware::can('master_sheet.update')]);
 $router->put('/api/master-sheet/{year}/{productId}', [ErpController::class, 'saveSheet'], [$auth, AuthMiddleware::can('master_sheet.update')]);
 
-$router->get('/api/sales-entries', [SalesEntryController::class, 'index'], [$auth, AuthMiddleware::can('sales.view')]);
-$router->post('/api/sales-entries', [SalesEntryController::class, 'store'], [$auth, AuthMiddleware::can('sales.create')]);
-$router->patch('/api/sales-entries/{id}', [SalesEntryController::class, 'update'], [$auth, AuthMiddleware::can('sales.update')]);
 
 // Excel data import (Super Admin and Admin). Upload validates and previews; confirm
 // takes a backup and applies the rows; rollback undoes a completed import once.
@@ -174,13 +216,14 @@ $router->get('/api/change-history', [ChangeHistoryController::class, 'index'], [
 $router->get('/api/settings/history', [SettingsController::class, 'history'], [$auth, $settingsView]);
 $router->patch('/api/settings', [SettingsController::class, 'update'], [$auth, $settingsView]);
 $router->get('/api/settings', [SettingsController::class, 'index'], [$auth, $settingsView]);
-$router->post('/api/retention/apply', [RetentionController::class, 'apply'], [$auth, $settingsView]);
+$router->post('/api/retention/apply', [RetentionController::class, 'apply'], [$auth, AuthMiddleware::can('settings.edit')]);
 
 $privacy = AuthMiddleware::can('privacy.manage');
+$router->get('/api/privacy/me', [PrivacyController::class, 'me'], [$auth]);
 $router->get('/api/privacy/consents', [PrivacyController::class, 'consents'], [$auth, $privacy]);
 $router->post('/api/privacy/consents', [PrivacyController::class, 'storeConsent'], [$auth, $privacy]);
-$router->post('/api/privacy/consents/{id}/withdraw', [PrivacyController::class, 'withdrawConsent'], [$auth, $privacy]);
 $router->get('/api/privacy/requests', [PrivacyController::class, 'requests'], [$auth, $privacy]);
 $router->post('/api/privacy/requests', [PrivacyController::class, 'storeRequest'], [$auth, $privacy]);
-$router->post('/api/privacy/requests/{id}/fulfill', [PrivacyController::class, 'fulfill'], [$auth, $privacy]);
-$router->post('/api/privacy/requests/{id}/reject', [PrivacyController::class, 'reject'], [$auth, $privacy]);
+$router->patch('/api/privacy/requests/{id}', [PrivacyController::class, 'updateRequest'], [$auth, $privacy]);
+$router->post('/api/privacy/requests/{id}/export', [PrivacyController::class, 'export'], [$auth, $privacy]);
+$router->post('/api/privacy/requests/{id}/anonymize', [PrivacyController::class, 'anonymize'], [$auth, $privacy]);

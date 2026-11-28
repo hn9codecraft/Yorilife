@@ -173,6 +173,8 @@ final class ErpPresenter
                     'pincode' => $office['pincode'] ?? null,
                     'phone' => $office['phone'] ?? null,
                     'email' => $office['email'] ?? null,
+                    'createdAt' => isset($office['created_at']) ? Presenter::iso($office['created_at']) : null,
+                    'updatedAt' => isset($office['updated_at']) ? Presenter::iso($office['updated_at']) : null,
                 ],
                 $headquarters,
             ),
@@ -185,11 +187,23 @@ final class ErpPresenter
     public static function stockist(array $row): array
     {
         return self::named($row) + [
-            'headquartersId' => Presenter::id($row['headquarters_id']),
+            'headquartersId' => Presenter::id($row['headquarters_id'] ?? null),
+            'locationHeadquartersId' => Presenter::id($row['location_headquarters_id'] ?? null),
+            'assignedEmployeeId' => Presenter::id($row['assigned_employee_id'] ?? null),
             'address' => $row['address'] ?? null,
             'pincode' => $row['pincode'] ?? null,
             'phone' => $row['phone'] ?? null,
             'email' => $row['email'] ?? null,
+            'drugLicenceNo' => $row['drug_licence_no'] ?? null,
+            'drugLicenceValidUpto' => $row['drug_licence_valid_upto'] ?? null,
+            'drugLicence20bNo' => $row['drug_licence_20b_no'] ?? null,
+            'drugLicence20bValidUpto' => $row['drug_licence_20b_valid_upto'] ?? null,
+            'drugLicence21bNo' => $row['drug_licence_21b_no'] ?? null,
+            'drugLicence21bValidUpto' => $row['drug_licence_21b_valid_upto'] ?? null,
+            'foodLicenceNo' => $row['food_licence_no'] ?? null,
+            'foodLicenceValidUpto' => $row['food_licence_valid_upto'] ?? null,
+            'fssaiLicenceNo' => $row['fssai_licence_no'] ?? null,
+            'fssaiLicenceValidUpto' => $row['fssai_licence_valid_upto'] ?? null,
         ];
     }
 
@@ -214,21 +228,91 @@ final class ErpPresenter
      * @param list<int> $tagIds
      * @param list<int> $badgeIds
      */
-    public static function product(array $row, array $tagIds = [], array $badgeIds = []): array
+    /** Product Type / Product Group row, with how many active products use it. */
+    public static function productCategory(array $row, int $productCount = 0): array
     {
         return [
             'id' => Presenter::id($row['id']),
             'name' => $row['name'],
+            'productCount' => $productCount,
+            'createdAt' => Presenter::iso($row['created_at']),
+            'updatedAt' => Presenter::iso($row['updated_at']),
+            'deletedAt' => Presenter::iso($row['deleted_at']),
+        ];
+    }
+
+    /**
+     * Item of an extra category table: the Product Type shape (name is the
+     * first column's value) plus every column's value.
+     *
+     * @param array<int, string> $values column id => value, active columns only
+     */
+    public static function productCategoryItem(array $row, int $productCount, array $values): array
+    {
+        $presented = [];
+        foreach ($values as $columnId => $value) {
+            $presented[(string) $columnId] = $value;
+        }
+
+        return self::productCategory($row, $productCount) + [
+            'tableId' => Presenter::id($row['table_id']),
+            'values' => (object) $presented,
+        ];
+    }
+
+    /**
+     * Extra category table (Products > Category) with its columns and items.
+     *
+     * @param list<array<string, mixed>> $columns active column rows, in order
+     * @param list<array<string, mixed>> $items presented items
+     */
+    public static function productCategoryTable(array $row, array $columns = [], array $items = []): array
+    {
+        return [
+            'id' => Presenter::id($row['id']),
+            'name' => $row['name'],
+            'columns' => array_map(
+                static fn (array $column): array => ['id' => Presenter::id($column['id']), 'name' => $column['name']],
+                $columns
+            ),
+            'items' => $items,
+            'createdAt' => Presenter::iso($row['created_at']),
+            'updatedAt' => Presenter::iso($row['updated_at']),
+        ];
+    }
+
+    /** @param array<int, int> $customCategories table id => item id */
+    public static function product(array $row, array $tagIds = [], array $badgeIds = [], array $customCategories = []): array
+    {
+        $introduced = isset($row['introduced_from']) && $row['introduced_from'] !== null ? substr((string) $row['introduced_from'], 0, 10) : null;
+
+        return [
+            'id' => Presenter::id($row['id']),
+            'name' => $row['name'],
             'code' => $row['code'],
+            'sku' => $row['code'],
             'categoryId' => Presenter::id($row['category_id']),
+            'productTypeId' => Presenter::id($row['product_type_id'] ?? null),
+            'productGroupId' => Presenter::id($row['product_group_id'] ?? null),
+            'packagingUnit' => $row['packaging_unit'] ?? null,
             'strip' => $row['strip'] ?? null,
             'pack' => $row['pack'] ?? null,
             'mrp' => self::money($row['mrp'] ?? null),
             'ptr' => self::money($row['ptr'] ?? null),
             'pts' => self::money($row['pts'] ?? null),
+            'netRate' => self::money($row['net_rate'] ?? null),
             'scheme' => $row['scheme'] ?? null,
+            // The month the product is introduced in, its financial year (April to March) and whether it has started.
+            'introducedFrom' => $introduced === null ? null : MonthClock::key($introduced),
+            'introducedLabel' => $introduced === null ? null : MonthClock::label($introduced),
+            'introducedFinancialYear' => $introduced === null ? null : MonthClock::financialYear($introduced),
+            'introducedStatus' => $introduced === null ? null : ($introduced > MonthClock::currentMonth() ? 'scheduled' : 'live'),
             'tagIds' => array_map(Presenter::id(...), $tagIds),
             'badgeIds' => array_map(Presenter::id(...), $badgeIds),
+            // Extra category tables: { tableId: itemId }.
+            'customCategories' => $customCategories === []
+                ? new \stdClass()
+                : array_combine(array_map('strval', array_keys($customCategories)), array_map('strval', array_values($customCategories))),
             'createdAt' => Presenter::iso($row['created_at']),
             'updatedAt' => Presenter::iso($row['updated_at']),
             'deletedAt' => Presenter::iso($row['deleted_at']),
@@ -319,22 +403,6 @@ final class ErpPresenter
         ];
     }
 
-    /** @param array<string, mixed> $row */
-    public static function sales(array $row): array
-    {
-        return [
-            'id' => Presenter::id($row['id']),
-            'month' => substr((string) $row['sales_month'], 0, 7),
-            'headquartersId' => Presenter::id($row['headquarters_id']),
-            'stockistId' => Presenter::id($row['stockist_id']),
-            'achievementValue' => self::money($row['achievement_value']),
-            'bonus' => self::money($row['bonus']),
-            'deduction' => self::money($row['deduction']),
-            'finalValue' => self::money($row['final_value']),
-            'createdAt' => Presenter::iso($row['created_at']),
-            'updatedAt' => Presenter::iso($row['updated_at']),
-        ];
-    }
 
     public static function termKindIn(string $kind): ?string
     {

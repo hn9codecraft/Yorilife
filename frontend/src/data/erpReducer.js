@@ -6,14 +6,13 @@
  *   headquarters  { id, name, code, createdAt, updatedAt }
  *   managers      { id, level: 1|2|3, name, code, parentType, parentId, createdAt, updatedAt }
  *                   parentType: 'headquarters' | 'manager1' | 'manager2'
- *   stockists     { id, name, code, headquartersId, createdAt, updatedAt }
+ *   stockists     { id, name, code, headquartersId, locationHeadquartersId, assignedEmployeeId,
+ *                   address, pincode, phone, email, drug/food/fssai LicenceNo + LicenceValidUpto, createdAt, updatedAt }
  *   terms         { id, kind: 'groupCategory'|'category'|'tag'|'badge', name, createdAt, updatedAt, deletedAt }
  *   products      { id, name, code, categoryId, tagIds[], badgeIds[], createdAt, updatedAt, deletedAt }
  *   productHistory      { id, productId, productName, action, changes: [{ field, from, to }], at, by }
  *   masterSheet         { [year]: { [productId]: { inclusion: 'included'|'excluded', scheme, updatedAt } } }
  *   masterSheetHistory  { id, year, productId, productName, field, from, to, at, by }
- *   sales         { id, month: 'YYYY-MM', headquartersId, stockistId,
- *                   achievementValue, bonus, deduction, finalValue, createdAt, updatedAt }
  *
  * Deletion is always soft (deletedAt timestamp); nothing is ever removed.
  * The reducer is pure: ids and timestamps arrive on the action.
@@ -25,11 +24,13 @@ export const initialErpState = {
   stockists: [],
   locations: [],
   terms: [],
+  productTypes: [],
+  productGroups: [],
+  productCategoryTables: [],
   products: [],
   productHistory: [],
   masterSheet: {},
   masterSheetHistory: [],
-  sales: [],
 }
 
 function upsert(list, record) {

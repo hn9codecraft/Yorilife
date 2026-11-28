@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Database\Database;
 use Tests\Support\FeatureTestCase;
 
 /** Sprint 4 persistence: office, catalogue, products, master sheet and sales. */
@@ -20,9 +21,6 @@ final class BusinessDataTest extends FeatureTestCase
         self::assertSame(200, $state['status'], $state['raw']);
         self::assertSame('North', $state['body']['data']['headquarters'][0]['name']);
         self::assertError($sales->request('POST', '/api/headquarters', ['name' => 'South']), 403, 'forbidden');
-        self::assertError($sales->request('POST', '/api/sales-entries', [
-            'month' => '2026-04', 'headquartersId' => '1', 'stockistId' => '1',
-        ]), 403, 'forbidden');
     }
 
     public function testManagerHierarchyAndOptionalUniqueCodes(): void
@@ -164,31 +162,6 @@ final class BusinessDataTest extends FeatureTestCase
         $quantities = $stored->fetch();
         self::assertSame(10, (int) $quantities['scheme_buy_qty']);
         self::assertSame(5, (int) $quantities['scheme_free_qty']);
-    }
-
-    public function testSalesFinalValueIsStoredAndNotCalculated(): void
-    {
-        $admin = $this->signedInAs('admin', 'admin-sales@example.test');
-        $hq = $admin->request('POST', '/api/headquarters', $this->hq('HQ', '', $this->managerChain($admin)))['body']['data']['headquarters'];
-        $stockist = $admin->request('POST', '/api/stockists', ['name' => 'Store', 'code' => '', 'headquartersId' => $hq['id']])['body']['data']['stockist'];
-        $body = [
-            'month' => '2026-01',
-            'headquartersId' => $hq['id'],
-            'stockistId' => $stockist['id'],
-            'achievementValue' => 100,
-            'bonus' => 10,
-            'deduction' => 5,
-            'finalValue' => 77.5,
-        ];
-        $created = $admin->request('POST', '/api/sales-entries', $body);
-        self::assertSame(201, $created['status'], $created['raw']);
-        self::assertSame('77.50', $created['body']['data']['sale']['finalValue']);
-        self::assertSame('100.00', $created['body']['data']['sale']['achievementValue']);
-        self::assertNotSame($created['body']['data']['sale']['finalValue'], '105.00');
-
-        self::assertError($admin->request('POST', '/api/sales-entries', $body), 422, 'validation_failed');
-        self::assertError($admin->request('POST', '/api/sales-entries', ['month' => '2026-02', 'headquartersId' => $hq['id'], 'stockistId' => $stockist['id'], 'finalValue' => -1]), 422, 'validation_failed');
-        self::assertSame(405, $admin->request('DELETE', '/api/sales-entries/' . $created['body']['data']['sale']['id'])['status']);
     }
 
     /** @return array<string, string> */
@@ -555,13 +528,6 @@ final class BusinessDataTest extends FeatureTestCase
         $stockist = $admin->request('POST', '/api/stockists', ['name' => 'Store', 'code' => '', 'headquartersId' => $blockedId]);
         self::assertSame(201, $stockist['status'], $stockist['raw']);
         $stockistId = $stockist['body']['data']['stockist']['id'];
-        $sale = $admin->request('POST', '/api/sales-entries', [
-            'month' => '2026-03',
-            'headquartersId' => $blockedId,
-            'stockistId' => $stockistId,
-            'finalValue' => 10,
-        ]);
-        self::assertSame(201, $sale['status'], $sale['raw']);
 
         $removed = $admin->request('POST', '/api/headquarters/' . $blockedId . '/delete');
         self::assertSame(200, $removed['status'], $removed['raw']);
@@ -573,10 +539,6 @@ final class BusinessDataTest extends FeatureTestCase
         self::assertSame([], array_values(array_filter(
             $afterOffice['stockists'],
             static fn (array $row): bool => $row['id'] === $stockistId,
-        )));
-        self::assertSame([], array_values(array_filter(
-            $afterOffice['sales'],
-            static fn (array $row): bool => (int) $row['headquartersId'] === (int) $blockedId,
         )));
         $sourceStillThere = false;
         foreach ($afterOffice['locations'] as $location) {
@@ -601,7 +563,7 @@ final class BusinessDataTest extends FeatureTestCase
         self::assertTrue($sourceGone);
     }
 
-    public function testStockistCodeUsesTheStPrefixAndKeepsOptionalContact(): void
+    public function testStockistCodeIsTypedByHandUniqueAndKeepsOptionalContact(): void
     {
         $admin = $this->signedInAs('admin', 'stockist-contact@example.test');
         $hq = $admin->request('POST', '/api/headquarters', $this->hq('HQ', 'HQ-001', $this->managerChain($admin)));
@@ -618,7 +580,7 @@ final class BusinessDataTest extends FeatureTestCase
         ]);
         self::assertSame(201, $created['status'], $created['raw']);
         $stockist = $created['body']['data']['stockist'];
-        self::assertSame('ST-001', $stockist['code']);
+        self::assertSame('st-001', $stockist['code']);
         self::assertSame('12 Market Road', $stockist['address']);
         self::assertSame('380001', $stockist['pincode']);
         self::assertSame('12452724', $stockist['phone']);
@@ -629,25 +591,184 @@ final class BusinessDataTest extends FeatureTestCase
         self::assertNull($blank['body']['data']['stockist']['code']);
         self::assertNull($blank['body']['data']['stockist']['address']);
 
-        self::assertError($admin->request('POST', '/api/stockists', [
-            'name' => 'Bad', 'code' => 'ST-12A', 'headquartersId' => $hqId,
-        ]), 422, 'validation_failed');
-        self::assertError($admin->request('POST', '/api/stockists', [
-            'name' => 'Again', 'code' => 'ST-001', 'headquartersId' => $hqId,
-        ]), 422, 'validation_failed');
+        $free = $admin->request('POST', '/api/stockists', ['name' => 'Free Code', 'code' => 'ABC/12A', 'headquartersId' => $hqId]);
+        self::assertSame(201, $free['status'], $free['raw']);
+        self::assertSame('ABC/12A', $free['body']['data']['stockist']['code']);
+        $again = $admin->request('POST', '/api/stockists', ['name' => 'Again', 'code' => ' ST-001 ', 'headquartersId' => $hqId]);
+        self::assertError($again, 422, 'validation_failed');
+        self::assertSame('This stockist code is already in use.', $again['body']['error']['details']['fields']['code'] ?? null, $again['raw']);
 
-        $sale = $admin->request('POST', '/api/sales-entries', [
-            'month' => '2026-04',
-            'headquartersId' => $hqId,
-            'stockistId' => $stockist['id'],
-            'finalValue' => 12,
-        ]);
-        self::assertSame(201, $sale['status'], $sale['raw']);
         $deleted = $admin->request('POST', '/api/stockists/' . $stockist['id'] . '/delete');
         self::assertSame(200, $deleted['status'], $deleted['raw']);
         $names = array_column($admin->request('GET', '/api/stockists')['body']['data']['stockists'], 'name');
         self::assertNotContains('City Store', $names);
         self::assertContains('Plain', $names);
+    }
+
+    public function testStockistKeepsHeadquarterLicencesAndAssignedEmployee(): void
+    {
+        $admin = $this->signedInAs('admin', 'stockist-licence@example.test');
+        $gujarat = $admin->request('GET', '/api/locations')['body']['data']['locations'][0]['id'];
+        $office = $admin->request('POST', '/api/location-headquarters', [
+            'locationId' => $gujarat, 'name' => 'Licence HQ', 'code' => 'HQ-901', 'address' => '1 Demo Road',
+            'pincode' => '380009', 'phone' => '12452724', 'email' => 'lic@example.test',
+        ]);
+        self::assertSame(201, $office['status'], $office['raw']);
+        $officeId = null;
+        foreach ($office['body']['data']['locations'] as $location) {
+            foreach ($location['headquarters'] as $row) {
+                if ($row['code'] === 'HQ-901') {
+                    $officeId = $row['id'];
+                }
+            }
+        }
+        self::assertNotNull($officeId);
+        $employee = $admin->request('POST', '/api/sales-employees', []);
+        self::assertSame(201, $employee['status'], $employee['raw']);
+        $employeeId = $employee['body']['data']['employee']['id'];
+
+        $onlyName = $admin->request('POST', '/api/stockists', ['name' => 'Only Name']);
+        self::assertSame(201, $onlyName['status'], $onlyName['raw']);
+        self::assertNull($onlyName['body']['data']['stockist']['locationHeadquartersId']);
+
+        $created = $admin->request('POST', '/api/stockists', [
+            'name' => 'Licensed Store',
+            'code' => 'LS-1',
+            'locationHeadquartersId' => $officeId,
+            'assignedEmployeeId' => $employeeId,
+            'drugLicenceNo' => 'DL-123',
+            'drugLicenceValidUpto' => '2027-03-31',
+            'foodLicenceNo' => 'FL-9',
+            'foodLicenceValidUpto' => '',
+            'fssaiLicenceNo' => 'FSSAI-77',
+            'fssaiLicenceValidUpto' => '2025-01-15',
+        ]);
+        self::assertSame(201, $created['status'], $created['raw']);
+        $stockist = $created['body']['data']['stockist'];
+        self::assertSame((string) $officeId, (string) $stockist['locationHeadquartersId']);
+        self::assertSame((string) $employeeId, (string) $stockist['assignedEmployeeId']);
+        self::assertSame('DL-123', $stockist['drugLicenceNo']);
+        self::assertSame('2027-03-31', $stockist['drugLicenceValidUpto']);
+        self::assertNull($stockist['foodLicenceValidUpto']);
+        self::assertSame('2025-01-15', $stockist['fssaiLicenceValidUpto']);
+
+        $dup = $admin->request('POST', '/api/stockists', ['name' => 'Dup', 'code' => 'ls-1']);
+        self::assertError($dup, 422, 'validation_failed');
+        $badDate = $admin->request('POST', '/api/stockists', ['name' => 'Bad', 'drugLicenceValidUpto' => '2027-02-30']);
+        self::assertError($badDate, 422, 'validation_failed');
+        $badEmployee = $admin->request('POST', '/api/stockists', ['name' => 'Bad', 'assignedEmployeeId' => 999999]);
+        self::assertError($badEmployee, 422, 'validation_failed');
+        $badOffice = $admin->request('POST', '/api/stockists', ['name' => 'Bad', 'locationHeadquartersId' => 999999]);
+        self::assertError($badOffice, 422, 'validation_failed');
+
+        $updated = $admin->request('PATCH', '/api/stockists/' . $stockist['id'], [
+            'name' => 'Licensed Store', 'code' => 'LS-1', 'locationHeadquartersId' => '', 'assignedEmployeeId' => '',
+        ]);
+        self::assertSame(200, $updated['status'], $updated['raw']);
+        self::assertNull($updated['body']['data']['stockist']['locationHeadquartersId']);
+        self::assertNull($updated['body']['data']['stockist']['assignedEmployeeId']);
+        self::assertSame('DL-123', $updated['body']['data']['stockist']['drugLicenceNo']);
+    }
+
+    public function testRemovingAnEmployeeClearsAssignedToOnTheirStockists(): void
+    {
+        $admin = $this->signedInAs('admin', 'stockist-release@example.test');
+        $removedId = $admin->request('POST', '/api/sales-employees', [])['body']['data']['employee']['id'];
+        $keptId = $admin->request('POST', '/api/sales-employees', [])['body']['data']['employee']['id'];
+        $first = $admin->request('POST', '/api/stockists', ['name' => 'Release One', 'assignedEmployeeId' => $removedId]);
+        $second = $admin->request('POST', '/api/stockists', ['name' => 'Release Two', 'assignedEmployeeId' => $removedId]);
+        $other = $admin->request('POST', '/api/stockists', ['name' => 'Keep Me', 'assignedEmployeeId' => $keptId]);
+        foreach ([$first, $second, $other] as $created) {
+            self::assertSame(201, $created['status'], $created['raw']);
+        }
+
+        $deleted = $admin->request('POST', '/api/sales-employees/' . $removedId . '/delete', []);
+        self::assertSame(200, $deleted['status'], $deleted['raw']);
+
+        $byName = [];
+        foreach ($admin->request('GET', '/api/stockists')['body']['data']['stockists'] as $row) {
+            $byName[$row['name']] = $row['assignedEmployeeId'];
+        }
+        self::assertNull($byName['Release One']);
+        self::assertNull($byName['Release Two']);
+        self::assertSame((string) $keptId, (string) $byName['Keep Me']);
+
+        $audited = Database::connection()->prepare(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_type = 'stockist' AND action = 'update' AND target_id IN (?, ?)"
+        );
+        $audited->execute([$first['body']['data']['stockist']['id'], $second['body']['data']['stockist']['id']]);
+        self::assertSame(2, (int) $audited->fetchColumn());
+    }
+
+    public function testHeadquarterListAcceptsAnyCodeAndOptionalContact(): void
+    {
+        $admin = $this->signedInAs('admin', 'hq-free-code@example.test');
+        $gujarat = $admin->request('GET', '/api/locations')['body']['data']['locations'][0]['id'];
+        $minimal = $admin->request('POST', '/api/location-headquarters', ['locationId' => $gujarat, 'name' => 'Only Name']);
+        self::assertSame(201, $minimal['status'], $minimal['raw']);
+        $free = $admin->request('POST', '/api/location-headquarters', [
+            'locationId' => $gujarat, 'name' => 'Surat North', 'code' => 'Surat/N 7', 'pincode' => '395001',
+        ]);
+        self::assertSame(201, $free['status'], $free['raw']);
+        $codes = [];
+        foreach ($free['body']['data']['locations'] as $location) {
+            foreach ($location['headquarters'] as $office) {
+                $codes[$office['name']] = [$office['code'], $office['pincode']];
+            }
+        }
+        self::assertSame(['Surat/N 7', '395001'], $codes['Surat North']);
+        self::assertNull($codes['Only Name'][0]);
+
+        $duplicate = $admin->request('POST', '/api/location-headquarters', ['locationId' => $gujarat, 'name' => 'Other', 'code' => ' surat/n 7 ']);
+        self::assertError($duplicate, 422, 'validation_failed');
+        self::assertArrayHasKey('code', $duplicate['body']['error']['details']['fields']);
+        $badPin = $admin->request('POST', '/api/location-headquarters', ['locationId' => $gujarat, 'name' => 'Bad Pin', 'pincode' => '12']);
+        self::assertError($badPin, 422, 'validation_failed');
+        self::assertArrayHasKey('pincode', $badPin['body']['error']['details']['fields']);
+
+        $state = $admin->request('POST', '/api/locations', ['name' => 'No Code State', 'code' => '']);
+        self::assertSame(201, $state['status'], $state['raw']);
+        $nameless = $admin->request('POST', '/api/stockists', ['code' => 'NO-NAME-1']);
+        self::assertSame(201, $nameless['status'], $nameless['raw']);
+        self::assertNull($nameless['body']['data']['stockist']['name']);
+    }
+
+    public function testHeadquarterSavedWithOnlyStateAndNameKeepsStoredDetails(): void
+    {
+        $admin = $this->signedInAs('admin', 'hq-name-only@example.test');
+        $locations = $admin->request('GET', '/api/locations')['body']['data']['locations'];
+        $gujarat = $locations[0]['id'];
+        $full = $admin->request('POST', '/api/location-headquarters', [
+            'locationId' => $gujarat, 'name' => 'Keep Details', 'code' => 'KD-1', 'address' => '1 Test Road',
+            'pincode' => '380001', 'phone' => '9000000777', 'email' => 'keep@example.test',
+        ]);
+        self::assertSame(201, $full['status'], $full['raw']);
+        $find = static function (array $response, string $name): ?array {
+            foreach ($response['body']['data']['locations'] as $location) {
+                foreach ($location['headquarters'] as $office) {
+                    if ($office['name'] === $name) {
+                        return $office;
+                    }
+                }
+            }
+
+            return null;
+        };
+        $office = $find($full, 'Keep Details');
+        self::assertNotNull($office);
+        self::assertNotNull($office['updatedAt']);
+
+        // The form now sends only state + name: stored code, address and contact stay.
+        $renamed = $admin->request('PATCH', '/api/location-headquarters/' . $office['id'], ['locationId' => $gujarat, 'name' => 'Kept Details']);
+        self::assertSame(200, $renamed['status'], $renamed['raw']);
+        $kept = $find($renamed, 'Kept Details');
+        self::assertSame(['KD-1', '1 Test Road', '380001', '9000000777', 'keep@example.test'], [$kept['code'], $kept['address'], $kept['pincode'], $kept['phone'], $kept['email']]);
+
+        $minimal = $admin->request('POST', '/api/location-headquarters', ['locationId' => $gujarat, 'name' => 'Name Only HQ']);
+        self::assertSame(201, $minimal['status'], $minimal['raw']);
+        $duplicate = $admin->request('POST', '/api/location-headquarters', ['locationId' => $gujarat, 'name' => ' name only hq ']);
+        self::assertError($duplicate, 422, 'validation_failed');
+        self::assertArrayHasKey('name', $duplicate['body']['error']['details']['fields']);
     }
 
     /** @return array<string, string> */

@@ -5,38 +5,36 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Repositories\ApiTokenRepository;
+use App\Repositories\TwoFactorRepository;
 use App\Repositories\UserRepository;
 use App\Utils\HttpException;
 
 /**
- * Personal device keys for a future mobile app. The plaintext key is returned
- * once, at creation. Later requests send it as Authorization: Bearer.
- * Web sessions keep using the cookie. A bearer request does not need a CSRF token.
+ * Personal device tokens for a future mobile app.
+ * The plaintext token is returned once, at creation. Later requests send it as
+ * Authorization: Bearer. Only its SHA-256 hash is stored. Create, revoke,
+ * first use and rejected use are audited. The token value is not.
  */
 final class ApiTokenService
 {
-    private const MAX_ACTIVE = 10;
-
     public function __construct(
         private readonly ApiTokenRepository $tokens = new ApiTokenRepository(),
         private readonly UserRepository $users = new UserRepository(),
     ) {
     }
 
-    /** @param array<string, mixed> $actor */
+    /** @param array<string, mixed> $actor @return list<array<string, mixed>> */
     public function list(array $actor): array
     {
-        $rows = $this->tokens->listForUser((int) $actor['id']);
-
-        return ['devices' => array_map([$this, 'present'], $rows)];
+        return array_map($this->present(...), $this->tokens->listForUser((int) $actor['id']));
     }
 
     /**
      * @param array<string, mixed> $actor
      * @param array<string, mixed> $input { name, expiresInDays? }
-     * @return array{device: array<string, mixed>, key: string}
+     * @return array{token: string, apiToken: array<string, mixed>}
      */
-    public function create(array $actor, array $input, ?string $ip): array
+    public function create(array $actor, array $input): array
     {
         $errors = [];
         UserValidator::onlyFields($input, ['name', 'expiresInDays'], $errors);
@@ -46,69 +44,90 @@ final class ApiTokenService
             throw HttpException::validation($errors);
         }
         $userId = (int) $actor['id'];
-        if ($this->tokens->activeCount($userId) >= self::MAX_ACTIVE) {
-            throw HttpException::validation(['name' => 'Revoke an old device before adding another. Ten active devices is the limit.']);
+        $now = UtcTime::now();
+        if ($this->tokens->countActive($userId, $now) >= 10) {
+            throw HttpException::validation(['name' => 'This account already has 10 active device tokens. Revoke one first.']);
         }
+
+        $plain = 'ylt_' . bin2hex(random_bytes(32));
         $expiresAt = gmdate('Y-m-d H:i:s', time() + ($days * 86400));
-        $created = $this->tokens->create($userId, $name, $expiresAt, $ip);
-        $row = $this->tokens->findForUser($userId, $created['id']) ?? throw new \RuntimeException('Device key missing after insert.');
+        $id = $this->tokens->insert($userId, $name, hash('sha256', $plain), substr($plain, 0, 12), $expiresAt, $now);
+        $row = $this->tokens->findForUser($userId, $id) ?? throw HttpException::notFound('Device token not found.');
         AuditLogger::record([
             'module' => 'auth',
-            'action' => 'api_token_created',
-            'targetType' => 'user',
-            'targetId' => $userId,
-            'targetLabel' => (string) ($actor['name'] ?? ''),
-            'details' => ['deviceId' => $created['id'], 'name' => $name, 'prefix' => $created['prefix'], 'expiresInDays' => $days],
+            'action' => 'token_create',
+            'targetType' => 'api_token',
+            'targetId' => $id,
+            'targetLabel' => $name,
+            'details' => ['prefix' => $row['token_prefix'], 'expiresAt' => UtcTime::iso($expiresAt)],
         ]);
 
-        return ['device' => $this->present($row), 'key' => $created['plain']];
+        return ['token' => $plain, 'apiToken' => $this->present($row)];
     }
 
     /** @param array<string, mixed> $actor */
     public function revoke(array $actor, int $id): array
     {
         $userId = (int) $actor['id'];
-        $row = $this->tokens->findForUser($userId, $id) ?? throw HttpException::notFound('Device not found.');
+        $row = $this->tokens->findForUser($userId, $id) ?? throw HttpException::notFound('Device token not found.');
+        $now = UtcTime::now();
         if ($row['revoked_at'] === null) {
-            $this->tokens->revoke($userId, $id);
+            $this->tokens->revoke($userId, $id, $now);
+            $row['revoked_at'] = $now;
             AuditLogger::record([
                 'module' => 'auth',
-                'action' => 'api_token_revoked',
-                'targetType' => 'user',
-                'targetId' => $userId,
-                'targetLabel' => (string) ($actor['name'] ?? ''),
-                'details' => ['deviceId' => $id, 'name' => $row['name'], 'prefix' => $row['token_prefix']],
+                'action' => 'token_revoke',
+                'targetType' => 'api_token',
+                'targetId' => $id,
+                'targetLabel' => $row['name'],
+                'details' => ['prefix' => $row['token_prefix']],
             ]);
         }
-        $fresh = $this->tokens->findForUser($userId, $id) ?? throw HttpException::notFound('Device not found.');
 
-        return ['device' => $this->present($fresh)];
+        return $this->present($row);
     }
 
-    /** @return array<string, mixed> signed-in user from UserRepository::find() */
+    /** @return array<string, mixed> signed-in user, without the token */
     public function authenticate(string $plain): array
     {
-        if (preg_match('/^ylt_[a-f0-9]{64}$/', $plain) !== 1) {
-            throw HttpException::unauthenticated('This sign-in key is not valid.', 'invalid_token');
+        RequestContext::setActor(null);
+        if ($plain === '' || strlen($plain) > 200 || !str_starts_with($plain, 'ylt_')) {
+            $this->reject('malformed');
         }
         $row = $this->tokens->findByHash(hash('sha256', $plain));
-        if ($row === null || $row['revoked_at'] !== null) {
-            throw HttpException::unauthenticated('This sign-in key is not valid.', 'invalid_token');
+        if ($row === null) {
+            $this->reject('unknown');
         }
-        if (strtotime((string) $row['expires_at'] . ' UTC') < time()) {
-            throw HttpException::unauthenticated('This sign-in key has expired.', 'token_expired');
+        if ($row['revoked_at'] !== null) {
+            $this->reject('revoked', (int) $row['id']);
+        }
+        if ((string) $row['expires_at'] <= UtcTime::now()) {
+            $this->reject('expired', (int) $row['id']);
         }
         $user = $this->users->find((int) $row['user_id']);
         if ($user === null || $user['status'] !== 'active') {
-            throw HttpException::unauthenticated('Your session has ended. Please sign in again.', 'session_expired');
+            $this->reject('inactive', (int) $row['id']);
         }
-        if (SecurityPolicy::totpRequired((string) $user['role_slug']) && empty($user['totp_enabled_at'])) {
-            throw HttpException::unauthenticated(
-                'This account must set up an authenticator app. Sign in on the web to continue.',
-                'totp_enrollment_required',
+        if (SecurityPolicy::totpRequiredFor((string) $user['role_slug']) && !(new TwoFactorRepository())->isEnabled((int) $user['id'])) {
+            throw HttpException::forbidden(
+                'Set up an authenticator app before using this device token.',
+                'two_factor_enrollment_required',
             );
         }
-        $this->tokens->touchLastUsed((int) $row['id']);
+
+        $firstUse = $row['last_used_at'] === null;
+        $this->tokens->touchLastUsed((int) $row['id'], UtcTime::now());
+        if ($firstUse) {
+            RequestContext::setActor($user);
+            AuditLogger::record([
+                'module' => 'auth',
+                'action' => 'token_use',
+                'targetType' => 'api_token',
+                'targetId' => (int) $row['id'],
+                'targetLabel' => $row['name'],
+                'details' => ['prefix' => $row['token_prefix']],
+            ]);
+        }
 
         return $user;
     }
@@ -118,23 +137,41 @@ final class ApiTokenService
     {
         return [
             'id' => (int) $row['id'],
-            'name' => (string) $row['name'],
-            'prefix' => (string) $row['token_prefix'],
-            'createdAt' => UtcTime::iso($row['created_at'] ?? null),
+            'name' => $row['name'],
+            'prefix' => $row['token_prefix'],
             'expiresAt' => UtcTime::iso($row['expires_at'] ?? null),
             'lastUsedAt' => UtcTime::iso(isset($row['last_used_at']) ? (string) $row['last_used_at'] : null),
             'revokedAt' => UtcTime::iso(isset($row['revoked_at']) && $row['revoked_at'] !== null ? (string) $row['revoked_at'] : null),
+            'createdAt' => UtcTime::iso($row['created_at'] ?? null),
         ];
     }
 
-    /** @param array<string, string> $errors */
-    private function name(mixed $value, array &$errors): string
+    private function reject(string $reason, ?int $id = null): never
     {
-        $name = is_string($value) ? trim(preg_replace('/\s+/u', ' ', $value) ?? '') : '';
-        if ($name === '') {
-            $errors['name'] = 'Name this device so you can tell it apart later.';
-        } elseif (mb_strlen($name) > 80 || preg_match('/[\p{Cc}\p{Cf}]/u', $name) === 1) {
-            $errors['name'] = 'Use a device name of 80 characters or fewer.';
+        AuditLogger::record([
+            'module' => 'auth',
+            'action' => 'token_use',
+            'result' => 'failed',
+            'targetType' => $id === null ? null : 'api_token',
+            'targetId' => $id,
+            'details' => ['reason' => $reason],
+        ]);
+        throw HttpException::unauthenticated('This device token is not valid.', 'invalid_token');
+    }
+
+    /** @param array<string, string> $errors */
+    private function name(mixed $raw, array &$errors): string
+    {
+        if (!is_string($raw)) {
+            $errors['name'] = 'Enter a name for this device.';
+
+            return '';
+        }
+        $name = trim(preg_replace('/\s+/u', ' ', $raw) ?? '');
+        if ($name === '' || mb_strlen($name) > 80 || preg_match('/[\p{Cc}\p{Cf}]/u', $name) === 1) {
+            $errors['name'] = 'Enter a device name of 80 characters or fewer.';
+
+            return '';
         }
 
         return $name;
@@ -144,17 +181,19 @@ final class ApiTokenService
     private function days(array $input, array &$errors): int
     {
         if (!array_key_exists('expiresInDays', $input) || $input['expiresInDays'] === null || $input['expiresInDays'] === '') {
-            return SecurityPolicy::apiTokenDefaultDays();
+            return 90;
         }
         $raw = $input['expiresInDays'];
-        if (!is_int($raw) && !(is_string($raw) && preg_match('/^\d+$/', $raw) === 1)) {
+        if (!is_int($raw) && !(is_string($raw) && ctype_digit($raw))) {
             $errors['expiresInDays'] = 'Enter a whole number of days.';
 
-            return SecurityPolicy::apiTokenDefaultDays();
+            return 90;
         }
         $days = (int) $raw;
         if ($days < 1 || $days > 365) {
-            $errors['expiresInDays'] = 'A device key can last from 1 to 365 days.';
+            $errors['expiresInDays'] = 'Device tokens can last from 1 to 365 days.';
+
+            return 90;
         }
 
         return $days;

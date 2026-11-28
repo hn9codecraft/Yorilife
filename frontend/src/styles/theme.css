@@ -20,12 +20,6 @@ html {
   text-size-adjust: 100%;
 }
 
-body {
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
 img,
 svg,
 video,
@@ -108,8 +102,11 @@ td {
    ========================================================================== */
 
 body {
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   font-family: var(--font-family-base);
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-body);
   font-weight: var(--font-weight-regular);
   line-height: var(--line-height-base);
   color: var(--color-text);
@@ -134,12 +131,12 @@ h6,
   margin-bottom: var(--space-3);
 }
 
-h1, .h1 { font-size: var(--font-size-3xl); }
-h2, .h2 { font-size: var(--font-size-2xl); }
-h3, .h3 { font-size: var(--font-size-xl); }
-h4, .h4 { font-size: var(--font-size-lg); }
-h5, .h5 { font-size: var(--font-size-md); }
-h6, .h6 { font-size: var(--font-size-base); }
+h1, .h1 { font-size: var(--font-size-h1); }
+h2, .h2 { font-size: var(--font-size-h2); }
+h3, .h3 { font-size: var(--font-size-h3); }
+h4, .h4 { font-size: var(--font-size-h4); }
+h5, .h5 { font-size: var(--font-size-h5); }
+h6, .h6 { font-size: var(--font-size-h6); }
 
 p {
   margin-bottom: var(--space-4);
@@ -147,7 +144,7 @@ p {
 
 small,
 .small {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-small);
 }
 
 .text-muted,
@@ -155,8 +152,8 @@ small,
   color: var(--color-text-muted) !important;
 }
 
-.text-xs { font-size: var(--font-size-xs); }
-.text-sm { font-size: var(--font-size-sm); }
+.text-xs { font-size: var(--font-size-caption); }
+.text-sm { font-size: var(--font-size-small); }
 
 .fw-medium { font-weight: var(--font-weight-medium) !important; }
 .fw-semibold { font-weight: var(--font-weight-semibold) !important; }
@@ -164,9 +161,9 @@ small,
 /* Small uppercase label used for section captions and table group headers */
 .eyebrow {
   display: block;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--letter-spacing-label);
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
@@ -175,6 +172,20 @@ code,
 kbd,
 pre {
   font-family: var(--font-family-mono);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+code {
+  color: var(--color-heading);
+  background-color: var(--color-surface-muted);
+  padding: 0.05em 0.35em;
+  border-radius: var(--radius-sm);
+}
+
+pre code {
+  padding: 0;
+  background: none;
 }
 
 /* ==========================================================================
@@ -251,7 +262,7 @@ pre {
   position: fixed;
   inset: 0;
   z-index: var(--z-sidebar-backdrop);
-  background-color: rgba(var(--color-text-rgb), 0.45);
+  background-color: var(--color-overlay);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -282,14 +293,14 @@ pre {
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  padding: 0.6rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
   text-align: left;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
@@ -343,7 +354,7 @@ pre {
 }
 
 .sidebar-toplink.active .sidebar-group__icon {
-  color: var(--color-primary-600);
+  color: var(--color-link);
 }
 
 /* Section containing the current page: navy label + teal icon */
@@ -353,7 +364,7 @@ pre {
 }
 
 .sidebar-group.is-active .sidebar-group__icon {
-  color: var(--color-primary-600);
+  color: var(--color-link);
 }
 
 /* Animated expand/collapse; visibility keeps closed links out of the tab order */
@@ -380,19 +391,21 @@ pre {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: 0.45rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text);
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: 1.35;
+  /* Same weight and colour as the sibling page links (.sidebar-link), not bold */
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-snug);
   text-align: left;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .sidebar-subgroup__toggle:hover {
+  color: var(--color-text);
   background-color: var(--color-surface-hover);
 }
 
@@ -401,9 +414,9 @@ pre {
   min-width: 0;
 }
 
+/* The open page inside is already highlighted, so the subgroup only gets the navy colour */
 .sidebar-subgroup.is-active > .sidebar-subgroup__toggle {
   color: var(--color-secondary);
-  font-weight: var(--font-weight-semibold);
 }
 
 .sidebar-subgroup .sidebar-group__list {
@@ -415,7 +428,7 @@ pre {
 .sidebar-group__list {
   min-height: 0;
   overflow: hidden;
-  margin-left: 1.35rem;
+  margin-left: var(--space-5);
   padding-left: var(--space-3);
   border-left: 1px solid var(--color-border);
 }
@@ -431,11 +444,11 @@ pre {
 .sidebar-link {
   position: relative;
   display: block;
-  padding: 0.45rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-  line-height: 1.35;
+  line-height: var(--line-height-snug);
   text-decoration: none;
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
@@ -447,7 +460,7 @@ pre {
 
 /* Current page: tinted background + bold text + teal bar (not colour alone) */
 .sidebar-link.active {
-  color: var(--color-primary-800);
+  color: var(--color-on-subtle);
   background-color: var(--color-primary-50);
   font-weight: var(--font-weight-semibold);
 }
@@ -488,38 +501,43 @@ pre {
   background: linear-gradient(90deg, var(--color-primary), var(--color-secondary));
 }
 
+/* Mobile: menu and actions on the first row, search full width underneath.
+   From the md breakpoint (section 6) the search sits between them. */
 .app-header__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--space-3);
+  column-gap: var(--space-2);
+  row-gap: var(--space-2);
   min-height: var(--header-height);
-  padding-inline: var(--container-padding);
+  padding: var(--space-2) var(--container-padding);
 }
 
 .app-header__start,
 .app-header__actions {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
 .app-header__start {
-  justify-self: start;
+  order: 1;
 }
 
 .app-header__actions {
-  justify-self: end;
+  order: 2;
+  margin-left: auto;
   gap: var(--space-2);
 }
 
-/* Global search sits in the center column. Height stays inside the bar. */
 .app-search {
   position: relative;
-  justify-self: center;
+  order: 3;
+  flex: 1 1 100%;
   width: 100%;
   min-width: 0;
-  max-width: 36rem;
+  max-width: none;
 }
 
 .app-search__panel {
@@ -653,8 +671,18 @@ pre {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   color: var(--color-secondary);
-  line-height: 1.1;
+  line-height: var(--line-height-tight);
   white-space: nowrap;
+}
+
+/* The logo artwork is drawn for a light ground. In dark mode it sits on a white plate. */
+[data-bs-theme="dark"] .app-brand__logo,
+[data-bs-theme="dark"] .auth-card__logo,
+[data-bs-theme="dark"] .print-sheet__logo {
+  background-color: var(--color-logo-plate);
+  border-radius: var(--radius-sm);
+  padding: var(--space-0-5) var(--space-1);
+  box-sizing: content-box;
 }
 
 /* ---- Main content ----------------------------------------------------- */
@@ -667,7 +695,8 @@ pre {
   width: 100%;
   max-width: var(--container-max-width);
   margin-inline: auto;
-  padding-inline: var(--container-padding);
+  padding-left: max(var(--container-padding), env(safe-area-inset-left));
+  padding-right: max(var(--container-padding), env(safe-area-inset-right));
 }
 
 /* ---- Footer ----------------------------------------------------------- */
@@ -689,19 +718,26 @@ pre {
 
 /* ---- Sign-in & auth status pages (outside the ERP shell) -------------- */
 .auth-page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
   align-items: center;
-  justify-content: center;
   gap: var(--space-4);
   min-height: 100vh;
-  padding: var(--space-6) var(--space-4);
+  min-height: 100dvh;
+  padding: var(--space-4);
   background:
     linear-gradient(180deg, rgba(var(--color-primary-rgb), 0.08), transparent 45%),
     var(--color-background);
 }
 
+.auth-page__toolbar {
+  justify-self: end;
+  align-self: start;
+}
+
 .auth-card {
+  grid-row: 2;
   width: 100%;
   max-width: 26rem;
   padding: var(--space-8) var(--space-6);
@@ -755,6 +791,8 @@ pre {
 }
 
 .auth-page__legal {
+  grid-row: 3;
+  align-self: end;
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
@@ -765,12 +803,17 @@ pre {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-bottom: var(--space-6);
 }
 
 .page-header__title {
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-page-title);
   margin-bottom: var(--space-1);
+}
+
+.page-header__title-meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
 }
 
 .page-header__subtitle {
@@ -808,10 +851,10 @@ pre {
 /* ==== Buttons ========================================================== */
 .btn {
   --bs-btn-font-family: var(--font-family-base);
-  --bs-btn-font-size: var(--font-size-base);
+  --bs-btn-font-size: var(--font-size-body);
   --bs-btn-font-weight: var(--font-weight-medium);
-  --bs-btn-padding-x: 1rem;
-  --bs-btn-padding-y: 0.5rem;
+  --bs-btn-padding-x: var(--space-4);
+  --bs-btn-padding-y: var(--space-2);
   --bs-btn-border-radius: var(--radius-sm);
   --bs-btn-focus-box-shadow: var(--focus-ring);
   --bs-btn-disabled-opacity: 0.55;
@@ -822,59 +865,59 @@ pre {
 }
 
 .btn-sm {
-  --bs-btn-font-size: var(--font-size-sm);
-  --bs-btn-padding-x: 0.75rem;
-  --bs-btn-padding-y: 0.3rem;
+  --bs-btn-font-size: var(--font-size-label);
+  --bs-btn-padding-x: var(--space-3);
+  --bs-btn-padding-y: calc(var(--space-1) + var(--space-0-5));
 }
 
 .btn-lg {
   --bs-btn-font-size: var(--font-size-md);
-  --bs-btn-padding-x: 1.25rem;
-  --bs-btn-padding-y: 0.65rem;
+  --bs-btn-padding-x: var(--space-5);
+  --bs-btn-padding-y: var(--space-3);
   --bs-btn-border-radius: var(--radius-md);
 }
 
 .btn-primary {
-  --bs-btn-color: var(--color-text-inverse);
+  --bs-btn-color: var(--color-on-primary);
   --bs-btn-bg: var(--color-primary-600);
   --bs-btn-border-color: var(--color-primary-600);
-  --bs-btn-hover-color: var(--color-text-inverse);
+  --bs-btn-hover-color: var(--color-on-primary);
   --bs-btn-hover-bg: var(--color-primary-700);
   --bs-btn-hover-border-color: var(--color-primary-700);
-  --bs-btn-active-color: var(--color-text-inverse);
+  --bs-btn-active-color: var(--color-on-primary);
   --bs-btn-active-bg: var(--color-primary-800);
   --bs-btn-active-border-color: var(--color-primary-800);
-  --bs-btn-disabled-color: var(--color-text-inverse);
+  --bs-btn-disabled-color: var(--color-on-primary);
   --bs-btn-disabled-bg: var(--color-primary-600);
   --bs-btn-disabled-border-color: var(--color-primary-600);
 }
 
 .btn-secondary {
-  --bs-btn-color: var(--color-text-inverse);
-  --bs-btn-bg: var(--color-secondary);
-  --bs-btn-border-color: var(--color-secondary);
-  --bs-btn-hover-color: var(--color-text-inverse);
+  --bs-btn-color: var(--color-on-secondary);
+  --bs-btn-bg: var(--color-secondary-fill);
+  --bs-btn-border-color: var(--color-secondary-fill);
+  --bs-btn-hover-color: var(--color-on-secondary);
   --bs-btn-hover-bg: var(--color-secondary-700);
   --bs-btn-hover-border-color: var(--color-secondary-700);
-  --bs-btn-active-color: var(--color-text-inverse);
+  --bs-btn-active-color: var(--color-on-secondary);
   --bs-btn-active-bg: var(--color-secondary-800);
   --bs-btn-active-border-color: var(--color-secondary-800);
-  --bs-btn-disabled-color: var(--color-text-inverse);
-  --bs-btn-disabled-bg: var(--color-secondary);
-  --bs-btn-disabled-border-color: var(--color-secondary);
+  --bs-btn-disabled-color: var(--color-on-secondary);
+  --bs-btn-disabled-bg: var(--color-secondary-fill);
+  --bs-btn-disabled-border-color: var(--color-secondary-fill);
 }
 
 .btn-outline-primary {
-  --bs-btn-color: var(--color-primary-600);
-  --bs-btn-border-color: var(--color-primary-600);
-  --bs-btn-hover-color: var(--color-text-inverse);
+  --bs-btn-color: var(--color-link);
+  --bs-btn-border-color: var(--color-link);
+  --bs-btn-hover-color: var(--color-on-primary);
   --bs-btn-hover-bg: var(--color-primary-600);
   --bs-btn-hover-border-color: var(--color-primary-600);
-  --bs-btn-active-color: var(--color-text-inverse);
+  --bs-btn-active-color: var(--color-on-primary);
   --bs-btn-active-bg: var(--color-primary-700);
   --bs-btn-active-border-color: var(--color-primary-700);
-  --bs-btn-disabled-color: var(--color-primary-600);
-  --bs-btn-disabled-border-color: var(--color-primary-600);
+  --bs-btn-disabled-color: var(--color-link);
+  --bs-btn-disabled-border-color: var(--color-link);
 }
 
 .btn-outline-secondary {
@@ -906,9 +949,9 @@ pre {
 }
 
 .btn-link {
-  --bs-btn-color: var(--color-primary-600);
-  --bs-btn-hover-color: var(--color-primary-700);
-  --bs-btn-active-color: var(--color-primary-800);
+  --bs-btn-color: var(--color-link);
+  --bs-btn-hover-color: var(--color-link-hover);
+  --bs-btn-active-color: var(--color-link-hover);
 }
 
 /* Square icon-only button — always pair with aria-label */
@@ -921,39 +964,268 @@ pre {
 /* ==== Forms ============================================================ */
 .form-label {
   font-weight: var(--font-weight-medium);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
   color: var(--color-text);
   margin-bottom: var(--space-1);
 }
 
 .form-label .required {
   color: var(--color-danger);
-  margin-left: 2px;
+  margin-left: var(--space-0-5);
 }
 
 .form-text {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--color-text-muted);
 }
 
 .form-control,
 .form-select {
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-input);
   color: var(--color-text);
   background-color: var(--color-surface);
   border-color: var(--color-border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--control-padding-x);
   min-height: 2.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.form-control:-webkit-autofill,
+.form-control:-webkit-autofill:hover,
+.form-control:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-text);
+  caret-color: var(--color-text);
+  box-shadow: 0 0 0 1000px var(--color-surface) inset;
+  transition: background-color 9999s ease-out;
 }
 
 .form-select {
-  padding-right: 2.25rem;
+  padding-right: var(--control-icon-space);
 }
 
-.form-control::placeholder {
-  color: var(--color-text-subtle);
+/* ==== Shared form text: placeholders, notes, empty date fields =========
+   One place for the whole ERP. Colours and sizes come from variable.css:
+   --color-placeholder, --font-size-placeholder, --font-size-note.
+   ======================================================================= */
+.form-control::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-placeholder, var(--color-text-subtle));
+  font-size: var(--font-size-placeholder);
+  opacity: 1;
 }
+
+/* A select still showing its empty "Select …" option looks like a placeholder. */
+.form-select:has(> option[value=""]:checked) {
+  color: var(--color-placeholder, var(--color-text-subtle));
+  font-size: var(--font-size-placeholder);
+}
+
+.form-select option {
+  color: var(--color-text);
+  font-size: var(--font-size-input);
+}
+
+/* Helper text under a field and the short note beside a label, e.g. "Pincode (6 digits)". */
+.form-text,
+.label-note {
+  font-size: var(--font-size-note);
+  color: var(--color-text-muted);
+}
+
+.label-note {
+  font-weight: var(--font-weight-normal, 400);
+  margin-left: var(--space-1);
+}
+
+/* Empty date / time / month fields (Chrome shows "dd-mm-yyyy"). TextField sets
+   data-empty="true"; [value=""] covers plain inputs that render the attribute. */
+input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):is([data-empty="true"], [value=""]):not(:focus) {
+  color: var(--color-placeholder, var(--color-text-subtle));
+  font-size: var(--font-size-placeholder);
+}
+
+input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):is([data-empty="true"], [value=""]):not(:focus)::-webkit-datetime-edit {
+  color: var(--color-placeholder, var(--color-text-subtle));
+}
+
+/* ==== Searchable select (components/SearchableSelect.jsx) =============== */
+.searchable-select {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.searchable-select__control {
+  position: relative;
+}
+
+/* Padding reserves only the caret until a clear button is shown
+   (.searchable-select--clearable). Long selected labels ellipsis rather than clip. */
+.searchable-select__input.form-control {
+  padding-right: var(--control-icon-space);
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchable-select--clearable .searchable-select__input.form-control {
+  padding-right: var(--control-actions-space);
+}
+
+.searchable-select__actions {
+  position: absolute;
+  inset-block: 0;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  pointer-events: none;
+}
+
+.searchable-select__clear,
+.searchable-select__caret {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.searchable-select__clear:hover,
+.searchable-select__caret:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.searchable-select__clear:focus-visible,
+.searchable-select__caret:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+
+/* Portalled with position: fixed (top/bottom/left/width/max-height are set
+   inline from the input's position), so a scrolling modal body never clips it. */
+.searchable-select__menu {
+  position: fixed;
+  z-index: var(--z-floating-menu);
+  max-height: min(18rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.searchable-select__option {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-base);
+  color: var(--color-text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.searchable-select__option.is-active {
+  background-color: var(--color-primary-50);
+}
+
+.searchable-select__option[aria-selected="true"] {
+  font-weight: var(--font-weight-semibold);
+}
+
+.searchable-select__option[aria-selected="true"]::after {
+  content: "\2713";
+  float: right;
+  margin-left: var(--space-2);
+  color: var(--color-primary);
+}
+
+.searchable-select__empty,
+.searchable-select__more {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-note);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.searchable-select__more {
+  border-top: 1px solid var(--color-border);
+}
+
+/* A searchable select used as a list filter inside a page toolbar. */
+.searchable-select--toolbar {
+  flex: 1 1 var(--toolbar-control-min);
+  min-width: min(100%, var(--toolbar-control-min));
+}
+
+@media (max-width: 575.98px) {
+  .searchable-select--toolbar {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+/* ==== Multi-select (components/MultiSelect.jsx) ========================
+   Same control and portalled menu as SearchableSelect. Options show a
+   checkbox instead of a trailing tick, and stay open after a click. */
+/* The menu is portalled to body, so these rules hang off the menu class,
+   not the field wrapper. */
+.searchable-select__menu--multiple .searchable-select__option[aria-selected="true"] {
+  font-weight: var(--font-weight-regular);
+}
+
+.searchable-select__menu--multiple .searchable-select__option[aria-selected="true"]::after {
+  content: none;
+}
+
+.multi-select__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.multi-select__check {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2em;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+}
+
+.multi-select__option[aria-selected="true"] .multi-select__check {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0.75rem 0.75rem;
+}
+
+.multi-select__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.multi-select__option--all {
+  font-weight: var(--font-weight-semibold);
+  border-bottom: 1px solid var(--color-border);
+}
+
 
 .form-control:focus,
 .form-select:focus {
@@ -962,7 +1234,8 @@ pre {
 }
 
 .form-control:disabled,
-.form-select:disabled {
+.form-select:disabled,
+.rate-field--locked .form-control[readonly] {
   background-color: var(--color-surface-muted);
   color: var(--color-text-subtle);
 }
@@ -1028,7 +1301,7 @@ pre {
 /* The show/hide button sits where Bootstrap's invalid icon would; the error text explains instead */
 .password-input > .form-control.is-invalid {
   background-image: none;
-  padding-right: 0.75rem;
+  padding-right: var(--space-3);
 }
 
 /* Read-only details (label / value rows) */
@@ -1054,6 +1327,30 @@ pre {
   overflow-wrap: anywhere;
 }
 
+/* Dashed upload target (Import Data). Drag state uses Bootstrap subtle utilities. */
+.file-dropzone {
+  border: 2px dashed var(--color-border-strong);
+  cursor: pointer;
+}
+
+.file-dropzone.is-dragging,
+.file-dropzone:hover {
+  border-color: var(--color-link);
+}
+
+/* Header and sign-in colour-mode menu */
+.theme-toggle__menu {
+  min-width: 11rem;
+}
+
+.theme-toggle .dropdown-toggle::after {
+  display: none;
+}
+
+.theme-toggle .dropdown-item.active {
+  font-weight: var(--font-weight-semibold);
+}
+
 /* ==== Search field ===================================================== */
 .search-field {
   position: relative;
@@ -1076,7 +1373,7 @@ pre {
 }
 
 .search-field .form-control {
-  padding-left: 2.25rem;
+  padding-left: var(--control-icon-space);
 }
 
 /* ==== Cards / panels =================================================== */
@@ -1107,6 +1404,144 @@ pre {
   margin-bottom: 0;
 }
 
+/* Panel: one bordered section of a page (page header, Grand total, tabs + table).
+   PageHeader, ContentSection and Tabs are panels; cards (.card, TableCard) look the same.
+   A page is a .page-stack of panels with one gap (--panel-gap). */
+.panel {
+  --panel-padding: var(--space-5);
+  min-width: 0;
+  padding: var(--panel-padding);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+/* PageShell: header panel + page content, spaced by one gap. Fixed-position children (modals) stay out of the flow. */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+
+.page-stack > * {
+  margin-bottom: 0;
+}
+
+/* ==== Stat cards (components/StatCard.jsx) =============================
+   A row of KPI cards. Each card is a label, a large figure and an optional
+   muted line. Colours follow the surface tokens, so dark mode follows. */
+.stat-card-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stat-card {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 calc(50% - var(--space-3));
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.stat-card__label,
+.stat-card__value,
+.stat-card__hint {
+  margin: 0;
+}
+
+.stat-card__label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stat-card__value {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card__number {
+  /* One size for every StatCard (--stat-card-value-size). It only steps down when a very long
+     amount would not fit the card width, so ₹ 12,34,56,789.00 never wraps or clips. */
+  font-size: min(var(--stat-card-value-size), calc(170cqi / var(--stat-chars, 10)));
+  overflow: hidden;
+  max-width: 100%;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--stat-card-value-line-height);
+  white-space: nowrap;
+}
+
+.stat-card__unit {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.stat-card__hint {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 1100px) {
+  .stat-card-group > .stat-card {
+    flex: 1 1 0;
+  }
+}
+
+@media (min-width: 1400px) {
+  .stat-card-group > .stat-card {
+    padding: var(--space-4);
+  }
+}
+
+/* Sign between two stat cards (StatCardOperator). Wide: a column between the
+   cards. Narrow: its own full-width row, and the cards of that group stack. */
+.stat-card-operator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-none);
+  user-select: none;
+}
+
+@media (max-width: 1099.98px) {
+  .stat-card-group:has(> .stat-card-operator) > .stat-card,
+  .stat-card-operator {
+    flex-basis: 100%;
+  }
+}
+
 /* ==== Tables =========================================================== */
 /* Wrap every data table in .table-container for card styling + scrolling */
 .table-container {
@@ -1115,6 +1550,9 @@ pre {
   position: relative;
   width: 100%;
   overflow-x: auto;
+  /* overflow-x: auto would otherwise turn overflow-y into auto as well,
+     which draws a vertical scrollbar and squeezes the last column. */
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -1129,18 +1567,18 @@ pre {
   --bs-table-hover-color: var(--color-text);
   --bs-table-striped-bg: var(--color-surface-muted);
   margin-bottom: 0;
-  font-size: var(--font-size-sm);
+  font-size: var(--table-font-size);
   vertical-align: middle;
 }
 
 .table > :not(caption) > * > * {
-  padding: 0.5rem 0.625rem;
+  padding: var(--table-cell-padding-y) var(--table-cell-padding-x);
 }
 
 .table > thead th {
   background-color: var(--color-surface-muted);
   color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--table-header-font-size);
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -1151,7 +1589,7 @@ pre {
 .table-sort {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   border: 0;
@@ -1175,11 +1613,10 @@ pre {
 }
 
 .table-sort.is-active .bi {
-  color: var(--color-primary-600);
+  color: var(--color-link);
 }
 
 .table-select-cell {
-  width: 2.75rem;
   text-align: center;
 }
 
@@ -1221,7 +1658,7 @@ pre {
   margin-right: auto;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-primary-800);
+  color: var(--color-on-subtle);
 }
 
 .table > tbody > tr:last-child > * {
@@ -1232,6 +1669,414 @@ pre {
 .table .numeric {
   font-variant-numeric: tabular-nums;
 }
+
+/* ==== Data tables: widths, sticky header/columns, cells ================
+   Options on DataTable columns (components/DataTable.jsx):
+     width: 'sm' | 'md' | 'lg' | 'xl'  -> min-width from --table-col-*
+     sticky: 'start' | 'end'           -> pinned while scrolling sideways
+     truncate: true                    -> one line, … and a tooltip
+   key 'actions' is always compact, right-aligned and on one line.
+   Table props: striped, scroll (sticky header inside a max-height box).
+   Cell helpers live in components/TableCells.jsx. */
+.table > tbody > tr:not(.table-subrow) > td {
+  height: var(--table-row-height);
+}
+
+/* Zebra rows (Bootstrap paints --bs-table-bg-type with an inset shadow) */
+.table--striped > tbody > tr:nth-of-type(even) > * {
+  --bs-table-bg-type: var(--table-stripe-bg);
+}
+
+/* Full card width. The name stays at its text, the other columns keep their
+   token widths, and one blank column just before Actions takes the leftover
+   so the header, stripes and borders still reach the right edge. */
+.table-container > .table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table--banded {
+  table-layout: auto;
+}
+
+.table--banded > :not(caption) > tr > .table-col--sticky-start {
+  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  max-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+}
+
+/* Shrink to the token or the heading, whichever is wider. Leftover stays in the filler. */
+.table--banded > :not(caption) > tr > .table-col--sm:not(.table-col--sticky-start),
+.table--banded > :not(caption) > tr > .table-col--md:not(.table-col--sticky-start),
+.table--banded > :not(caption) > tr > .table-col--lg:not(.table-col--sticky-start),
+.table--banded > :not(caption) > tr > .table-col--xl:not(.table-col--sticky-start),
+.table--banded > :not(caption) > tr > .table-col--money,
+.table--banded > :not(caption) > tr > .table-col--auto,
+.table--banded > :not(caption) > tr > .table-col--actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.table--banded > :not(caption) > tr > .table-col--fill {
+  width: 100%;
+}
+
+.bonus-sheet .table--banded,
+.bonus-year .table--banded,
+.table-container--scroll > .table--banded {
+  table-layout: auto;
+}
+
+.bonus-sheet .table-col--fill,
+.bonus-year .table-col--fill,
+.table-container--scroll .table-col--fill {
+  display: none;
+}
+
+.bonus-sheet .table--banded > :not(caption) > tr > *,
+.bonus-year .table--banded > :not(caption) > tr > *,
+.table-container--scroll > .table--banded > :not(caption) > tr > * {
+  width: auto;
+  max-width: none;
+}
+
+.table-col--sm { min-width: var(--table-col-sm); }
+.table-col--md { min-width: var(--table-col-md); }
+.table-col--lg { min-width: var(--table-col-lg); }
+.table-col--xl { min-width: var(--table-col-xl); }
+
+.table-col--actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.table-col--actions .table-actions {
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* Fit tables (DataTable fit): fill a narrow panel with no sideways scroll. Text wraps, amounts stay on one line. */
+.table--fit {
+  table-layout: auto;
+}
+
+.table--fit > :not(caption) > tr > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
+}
+
+.table--fit > :not(caption) > tr > .table-col--money,
+.table--fit > :not(caption) > tr > .table-col--compact {
+  width: 1%;
+  white-space: nowrap;
+}
+
+
+.table--fit .table-truncate {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* Separate borders so cell borders move with sticky cells (collapsed
+   borders belong to the table and stay behind while cells scroll). */
+/* Solid colour of each body row, per state. Pinned cells paint this as
+   their background so scrolled content never shows through them.
+   Order matters: stripe < hover < selected < selected + hover. */
+.table > tbody > tr > * {
+  --table-row-bg: var(--table-sticky-bg);
+}
+
+.table--striped > tbody > tr:nth-of-type(even) > * {
+  --table-row-bg: var(--table-stripe-bg);
+}
+
+.table-hover > tbody > tr:hover > * {
+  --table-row-bg: var(--color-surface-hover);
+}
+
+.table > tbody > tr.is-selected > * {
+  --table-row-bg: var(--color-primary-50);
+}
+
+.table-hover > tbody > tr.is-selected:hover > * {
+  --table-row-bg: var(--color-primary-100);
+}
+
+/* Opt-in vertical scroll with a sticky header (Bonus Calc year table).
+   Every other list grows to its rows and only scrolls sideways. */
+.table-container--scroll {
+  width: 100%;
+  max-height: var(--table-scroll-max-height);
+  overflow: auto;
+}
+
+/* Bonus Calc keeps its full-width sheets. List tables stay as wide as their columns. */
+.bonus-year .table-container,
+.bonus-sheet .table-container {
+  width: 100%;
+}
+
+/* Year list: later months stay reachable (sticky Employee / Total / Actions).
+   Always show a contrasting scrollbar so Apr–Dec are clearly off to the side. */
+.bonus-year .table-container {
+  overflow-x: scroll;
+  overflow-y: hidden;
+  padding-bottom: var(--space-1);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
+}
+
+.bonus-year .table-container::-webkit-scrollbar {
+  height: 0.75rem;
+}
+
+.bonus-year .table-container::-webkit-scrollbar-track {
+  background-color: var(--color-surface-muted);
+  border-top: 1px solid var(--color-border);
+}
+
+.bonus-year .table-container::-webkit-scrollbar-thumb {
+  border: 2px solid var(--color-surface-muted);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text-subtle);
+}
+
+
+.table-container--scroll > .table,
+.bonus-year .table-container > .table,
+.bonus-sheet .table-container > .table {
+  width: 100%;
+}
+
+.table-container--scroll > .table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+/* Pinned first / last columns (and the select column before a pinned first
+   column). Layers: header corners 4 > header 3 > pinned body cells 2 > body. */
+.table > :not(caption) > tr > .table-col--sticky-start,
+.table > :not(caption) > tr > .table-col--sticky-end,
+.table--sticky-start > :not(caption) > tr > .table-select-cell {
+  position: sticky;
+  z-index: 2;
+  /* Solid fill, including Bootstrap's inset wash, so a scrolled cell cannot
+     show through the pinned column (cut-off amounts at the edge). */
+  background-color: var(--table-row-bg, var(--color-surface));
+  background-clip: border-box;
+  overflow: visible;
+  box-shadow: inset 0 0 0 9999px var(--table-row-bg, var(--color-surface));
+}
+
+.table--sticky-start > :not(caption) > tr > .table-select-cell,
+.table > :not(caption) > tr > .table-col--sticky-start {
+  left: 0;
+}
+
+.table--has-select > :not(caption) > tr > .table-col--sticky-start {
+  left: var(--table-select-col-width);
+}
+
+.table > :not(caption) > tr > .table-col--sticky-end {
+  right: 0;
+}
+
+.table > thead > tr > th.table-col--sticky-start,
+.table > thead > tr > th.table-col--sticky-end,
+.table--sticky-start > thead > tr > th.table-select-cell {
+  z-index: 5;
+  --table-row-bg: var(--color-surface-muted);
+  background-color: var(--color-surface-muted);
+  box-shadow: inset 0 0 0 9999px var(--color-surface-muted);
+}
+
+/* The rightmost pinned column sits above the one beside it. */
+.table > :not(caption) > tr > .table-col--sticky-end-last {
+  z-index: 3;
+}
+
+.table > thead > tr > th.table-col--sticky-end-last {
+  z-index: 6;
+}
+
+/* Actions pinned at the end size to the buttons (1–3 icon buttons).
+   Width is locked to --table-col-actions (DataTable measures the buttons)
+   so a Total column pinned beside them can sit flush: right = this width.
+   min/max match width so the column cannot shrink and leave a gap. */
+.table-col--actions,
+.table--banded > :not(caption) > tr > .table-col--actions,
+.table > :not(caption) > tr > .table-col--actions.table-col--sticky-end {
+  box-sizing: border-box;
+  width: var(--table-col-actions);
+  min-width: var(--table-col-actions);
+  max-width: var(--table-col-actions);
+}
+
+/* Total (first sticky-end) sits immediately left of Actions. */
+.table > :not(caption) > tr > .table-col--sticky-end-edge:not(.table-col--sticky-end-last) {
+  right: var(--table-col-actions);
+}
+
+/* Sticky columns: opaque fill so scrolled cells cannot show through, plus
+   a thin soft fade on the exposed edge. Left pin: fade on the right
+   (is-scrolled-start). Right pin: fade on the left of the first sticky-end
+   column (has-more-end). The select cell keeps the solid fill only. */
+.table-container.is-scrolled-start > .table > :not(caption) > tr > .table-col--sticky-start::after,
+.table-container.has-more-end > .table > :not(caption) > tr > .table-col--sticky-end-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--table-sticky-shadow-width);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.table-container.is-scrolled-start > .table > :not(caption) > tr > .table-col--sticky-start::after {
+  left: 100%;
+  background: linear-gradient(to right, var(--table-sticky-shadow), transparent);
+}
+
+.table-container.has-more-end > .table > :not(caption) > tr > .table-col--sticky-end-edge::before {
+  right: 100%;
+  background: linear-gradient(to left, var(--table-sticky-shadow), transparent);
+}
+
+.table-select-cell {
+  width: var(--table-select-col-width);
+  min-width: var(--table-select-col-width);
+  max-width: var(--table-select-col-width);
+}
+/* One line with an ellipsis; the full text is in the title tooltip */
+.table-truncate {
+  display: block;
+  max-width: var(--table-truncate-max);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Count cells (e.g. Stockists per headquarter); a count can link to the filtered list */
+.table-count,
+.table-count-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: var(--space-px) var(--space-2);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-50);
+  color: var(--color-on-subtle);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  text-align: center;
+  text-decoration: none;
+}
+
+.table-count.is-zero {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.table-count-link:hover {
+  background-color: var(--color-primary-100);
+}
+
+.table-count-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Empty value placeholder */
+.table-empty-value {
+  color: var(--color-text-subtle);
+}
+
+/* Primary text with muted secondary text under it (e.g. name / code) */
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.cell-stack__primary {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.cell-stack--strong .cell-stack__primary {
+  font-weight: var(--font-weight-semibold);
+}
+
+.cell-stack__secondary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--table-secondary-font-size);
+}
+
+/* Compact chips with a +N overflow chip */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-block;
+  max-width: var(--table-chip-max-width);
+  padding: var(--space-px) var(--space-2);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--table-secondary-font-size);
+  line-height: var(--line-height-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip--more {
+  border-style: dashed;
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-semibold);
+  cursor: help;
+}
+
+/* Status tag (Expired / Expiring / Active): text + colour, never colour alone */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-px) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--table-secondary-font-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  white-space: nowrap;
+}
+
+.status-tag--danger { background-color: var(--color-danger-bg); color: var(--color-danger-text); }
+.status-tag--warning { background-color: var(--color-warning-bg); color: var(--color-warning-text); }
+.status-tag--success { background-color: var(--color-success-bg); color: var(--color-success-text); }
+.status-tag--neutral { background-color: var(--color-surface-muted); color: var(--color-text-muted); }
 
 /* ==== Badges & status labels ========================================== */
 .badge {
@@ -1247,7 +2092,7 @@ pre {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4em;
+  gap: var(--space-1);
 }
 
 .status-badge::before {
@@ -1272,13 +2117,19 @@ pre {
 .alert > .bi {
   flex-shrink: 0;
   font-size: var(--icon-size-md);
-  line-height: 1.3;
+  line-height: var(--line-height-snug);
 }
 
 .alert-primary {
-  --bs-alert-color: var(--color-primary-800);
+  --bs-alert-color: var(--color-on-subtle);
   --bs-alert-bg: var(--color-primary-50);
   --bs-alert-border-color: var(--color-primary-100);
+}
+
+.alert-light {
+  --bs-alert-color: var(--color-text);
+  --bs-alert-bg: var(--color-surface-muted);
+  --bs-alert-border-color: var(--color-border);
 }
 
 .alert-success {
@@ -1316,7 +2167,7 @@ pre {
   --bs-dropdown-link-hover-bg: var(--color-surface-hover);
   --bs-dropdown-link-hover-color: var(--color-text);
   --bs-dropdown-link-active-bg: var(--color-primary-50);
-  --bs-dropdown-link-active-color: var(--color-primary-800);
+  --bs-dropdown-link-active-color: var(--color-on-subtle);
   --bs-dropdown-item-padding-y: 0.45rem;
   box-shadow: var(--bs-dropdown-box-shadow);
 }
@@ -1329,6 +2180,8 @@ pre {
 
 /* ==== Modals =========================================================== */
 .modal {
+  --bs-modal-bg: var(--color-surface);
+  --bs-modal-color: var(--color-text);
   --bs-modal-border-color: var(--color-border);
   --bs-modal-border-radius: var(--radius-lg);
   --bs-modal-inner-border-radius: calc(var(--radius-lg) - 1px);
@@ -1349,7 +2202,7 @@ pre {
 
 /* Wide form modals (Sales Office): two fields per row from md up */
 .modal-form-wide {
-  --bs-modal-width: 860px;
+  --bs-modal-width: min(860px, calc(100vw - 2rem));
 }
 
 .modal-form-wide .modal-header {
@@ -1383,10 +2236,11 @@ pre {
   --bs-pagination-color: var(--color-text);
   --bs-pagination-border-color: var(--color-border);
   --bs-pagination-border-radius: var(--radius-sm);
-  --bs-pagination-hover-color: var(--color-primary-700);
+  --bs-pagination-hover-color: var(--color-link);
   --bs-pagination-hover-bg: var(--color-primary-50);
   --bs-pagination-hover-border-color: var(--color-border);
-  --bs-pagination-focus-color: var(--color-primary-700);
+  --bs-pagination-focus-color: var(--color-link);
+  --bs-pagination-active-color: var(--color-on-primary);
   --bs-pagination-focus-bg: var(--color-primary-50);
   --bs-pagination-focus-box-shadow: var(--focus-ring);
   --bs-pagination-active-bg: var(--color-primary-600);
@@ -1443,7 +2297,7 @@ pre {
   margin-bottom: var(--space-2);
   border-radius: 50%;
   background-color: var(--color-primary-50);
-  color: var(--color-primary-600);
+  color: var(--color-link);
   font-size: var(--icon-size-lg);
 }
 
@@ -1492,6 +2346,15 @@ pre {
   100% { background-position: 0 50%; }
 }
 
+/* ==== Stacked list cards (components/TableSection.jsx) =================
+   Several Sales-Office-style list cards on one page (e.g. Products >
+   Category), stacked full width with clear space between them. The cards
+   themselves are the standard .table-card; nothing else changes. */
+.table-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+}
 /* ==== List cards & toolbars ============================================ */
 /* Card holding a data table: the table sits flush inside the card */
 .table-card > .table-container {
@@ -1504,6 +2367,29 @@ pre {
   border-top: 0;
 }
 
+/* Equal height: cards and panels side by side (CardGrid, Bootstrap .row) stretch to the tallest one.
+   Inside a card, the table area takes the free height and an empty state is centred in it. */
+.row > [class*="col"] > .card,
+.row > [class*="col"] > .panel {
+  height: 100%;
+}
+
+.table-card > .table-container {
+  flex: 1 1 auto;
+}
+
+.table-card > .table-container:has(.table-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
+.table-card > .table-container:has(.table-empty) > .table {
+  flex: 1 1 auto;
+}
+
+.table-card > .table-container:has(.table-empty) > .table > thead > tr {
+  height: 1px;
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1521,6 +2407,352 @@ pre {
 .toolbar__field {
   min-width: 0;
 }
+
+/* ==== Filters (components/FilterBar.jsx) ===============================
+   Search + filters sit in .filter-bar__fields; actions are a separate
+   grid column, so they stay right-aligned on the same row as the last
+   filters and never wrap onto a row of their own. On desktop, one row
+   when everything fits; otherwise search fills the first row and filters
+   share even, full-width rows. Phones: the controls fold behind a
+   "Filters" button. Below: "Showing X of Y", chips and Clear all. */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--toolbar-padding-y) var(--toolbar-padding-x);
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.filter-bar__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: var(--toolbar-gap);
+  min-width: 0;
+}
+
+.filter-bar--has-actions .filter-bar__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.filter-bar__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--toolbar-gap);
+  min-width: 0;
+}
+
+.filter-bar__fields > .search-field {
+  flex: 1 1 var(--toolbar-search-min);
+  min-width: min(100%, var(--toolbar-search-min));
+  max-width: none;
+}
+
+/* Grow to fill leftover space, but do not shrink next to search: if the
+   filters' combined width no longer fits, the whole group wraps under
+   the search (which then fills its row) instead of splitting mid-row. */
+.filter-bar__controls {
+  display: flex;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--toolbar-gap);
+  max-width: 100%;
+}
+
+select.filter-bar__control {
+  width: auto;
+}
+
+.filter-bar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--toolbar-gap);
+}
+
+.filter-bar__toggle {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.filter-bar__badge {
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary, #fff);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-base);
+  text-align: center;
+}
+
+.filter-bar__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+}
+
+.filter-bar__count {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.filter-bar__count strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.filter-bar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  max-width: 18rem;
+  padding: var(--space-px) var(--space-0-5) var(--space-px) var(--space-2);
+  border: 1px solid var(--color-primary-100);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-50);
+  color: var(--color-on-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.filter-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-chip__remove {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+.filter-chip__remove:hover {
+  background-color: var(--color-primary-100);
+}
+
+.filter-chip__remove:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.filter-bar__clear {
+  padding: 0;
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 767.98px) {
+  .filter-bar__row {
+    align-items: start;
+  }
+
+  .filter-bar__fields > .search-field {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .filter-bar__toggle {
+    display: inline-flex;
+  }
+
+  .filter-bar__controls {
+    display: none;
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: none;
+  }
+
+  .filter-bar__controls.is-open {
+    display: flex;
+  }
+
+  .filter-bar__control,
+  select.filter-bar__control {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+}
+
+/* ==== Standard list toolbar ============================================
+   One look for every list: FilterBar (search + filters + actions), the
+   older .toolbar in card headers, SearchInput, SearchableSelect and the
+   Export CSV icon button. Sizes and colours: --control-*, --toolbar-*. */
+
+/* Same height, border, radius, font and padding for every toolbar control */
+.filter-bar .form-control,
+.filter-bar .form-select,
+.toolbar .form-control,
+.toolbar .form-select {
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: var(--control-padding-x);
+  border-color: var(--color-border-strong);
+  border-radius: var(--control-radius);
+  font-size: var(--font-size-input);
+  line-height: calc(var(--control-height) - 2px);
+}
+
+.filter-bar .form-select,
+.toolbar .form-select {
+  padding-right: var(--control-icon-space);
+  background-position: right var(--control-icon-offset) center;
+}
+
+.filter-bar .search-field .form-control,
+.toolbar .search-field .form-control {
+  padding-left: var(--control-icon-space);
+}
+
+.filter-bar .search-field__icon,
+.toolbar .search-field__icon {
+  left: var(--control-icon-offset);
+}
+
+.filter-bar .searchable-select__actions,
+.toolbar .searchable-select__actions {
+  right: calc(var(--control-icon-offset) - 0.375rem);
+}
+
+/* Widths: search flexes from --toolbar-search-min; dropdowns share leftover
+   space evenly from --toolbar-control-min, with no max so a wrapped row is
+   even and full width. */
+.filter-bar__fields > .search-field,
+.toolbar > .search-field--compact {
+  flex: 1 1 var(--toolbar-search-min);
+  min-width: min(100%, var(--toolbar-search-min));
+  max-width: none;
+}
+
+.filter-bar__fields,
+.filter-bar__controls,
+.toolbar {
+  gap: var(--toolbar-gap);
+}
+
+.filter-bar__control,
+.toolbar__select,
+.toolbar > .searchable-select--toolbar {
+  flex: 1 1 var(--toolbar-control-min);
+  width: auto;
+  min-width: min(100%, var(--toolbar-control-min));
+}
+
+/* Icon-only Export CSV button (components/ExportCsvButton.jsx) */
+.export-csv {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.btn.export-csv__button,
+.btn.toolbar-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--toolbar-icon-button-size);
+  height: var(--toolbar-icon-button-size);
+  min-height: var(--toolbar-icon-button-size);
+  padding: 0;
+  border: 1px solid var(--toolbar-icon-button-border);
+  border-radius: var(--control-radius);
+  background-color: var(--color-surface);
+  color: var(--toolbar-icon-button-color);
+  font-size: var(--toolbar-icon-size);
+  line-height: var(--line-height-none);
+}
+
+.btn.export-csv__button:hover,
+.btn.export-csv__button:focus-visible,
+.btn.toolbar-icon-button:hover,
+.btn.toolbar-icon-button:focus-visible {
+  border-color: var(--color-primary);
+  background-color: var(--toolbar-icon-button-hover-bg);
+  color: var(--toolbar-icon-button-hover-color);
+}
+
+.btn.export-csv__button:focus-visible,
+.btn.toolbar-icon-button:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* Disabled (nothing to export) still reads as the CSV icon, just muted */
+.btn.export-csv__button:disabled,
+.btn.toolbar-icon-button:disabled {
+  opacity: 1;
+  border-color: var(--color-border-strong);
+  background-color: var(--toolbar-icon-button-disabled-bg);
+  color: var(--toolbar-icon-button-disabled-color);
+}
+
+.export-csv__button .spinner-border-sm {
+  width: 1rem;
+  height: 1rem;
+}
+
+.export-csv__error {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 16rem;
+}
+
+/* List card header: the same height and padding on every list */
+.table-card > .card-header {
+  min-height: var(--table-card-header-min-height);
+  padding: var(--table-card-header-padding-y) var(--table-card-header-padding-x);
+}
+
+@media (max-width: 767.98px) {
+  .filter-bar__fields > .search-field,
+  .toolbar > .search-field--compact {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .filter-bar__control,
+  .toolbar__select,
+  .toolbar > .searchable-select--toolbar {
+    min-width: 0;
+  }
+}
+
+/* Desktop keeps the shared --toolbar-control-min so placeholders stay readable.
+   The fields group wraps under the search when the card is too narrow
+   (e.g. 1024px or 1280px with the sidebar); actions stay on the last row. */
 
 .list-filter {
   display: flex;
@@ -1545,8 +2777,8 @@ pre {
 }
 
 .list-filter .btn.is-active {
-  color: var(--color-primary-700);
-  border-color: var(--color-primary-600);
+  color: var(--color-link);
+  border-color: var(--color-link);
   background-color: var(--color-primary-50);
 }
 
@@ -1561,7 +2793,7 @@ pre {
   background: var(--color-primary-600);
   color: var(--color-text-inverse);
   font-size: var(--font-size-xs);
-  line-height: 1.1rem;
+  line-height: var(--line-height-snug);
 }
 
 .list-filter__field {
@@ -1697,13 +2929,153 @@ pre {
 .table-actions {
   display: inline-flex;
   flex-wrap: nowrap;
+  align-items: center;
   gap: var(--space-2);
 }
 
+/* Wrapper so a disabled icon button can still show its tooltip. */
+.table-action {
+  display: inline-flex;
+}
+
+.table-action:has(.btn-icon:disabled) {
+  cursor: not-allowed;
+}
+
+.table-actions .btn-icon:disabled {
+  --bs-btn-disabled-color: var(--color-text-subtle);
+  --bs-btn-disabled-bg: var(--color-surface-muted);
+  --bs-btn-disabled-border-color: var(--color-border);
+  opacity: 1;
+  pointer-events: none;
+  color: var(--color-text-subtle);
+  background-color: var(--color-surface-muted);
+  border-color: var(--color-border);
+}
+
 .table-empty {
-  padding-block: var(--space-6) !important;
+  padding: 0 !important;
   text-align: center;
   color: var(--color-text-muted);
+}
+
+/* Keeps the empty message in view when a wide table scrolls sideways */
+.table-empty__inner {
+  position: sticky;
+  left: 0;
+  width: 100%;
+  max-width: 100vw;
+}
+
+.table-container:has(.table-empty) {
+  container-type: inline-size;
+}
+
+.table-container:has(.table-empty) .table-empty__inner {
+  width: 100cqw;
+}
+
+.empty-state--table {
+  justify-content: center;
+  min-height: var(--table-empty-min-height);
+  padding: var(--table-empty-padding);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.empty-state--table .empty-state__icon {
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-1);
+  font-size: var(--icon-size-md);
+}
+
+.empty-state--table .empty-state__title {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.empty-state--table .empty-state__text {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+
+.table-col--compact {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* Pinned first column is the longest name or the header, plus cell padding,
+   and never the leftover width of the table. Past --table-col-pinned-max the
+   text ends with … and a tooltip. DataTable sets --table-name-col. */
+.table > :not(caption) > tr > .table-col--sticky-start {
+  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  max-width: min(var(--table-name-col, var(--table-col-pinned-max)), var(--table-col-pinned-max));
+  white-space: nowrap;
+}
+
+.bonus-year .table > :not(caption) > tr > .table-col--sticky-start,
+.bonus-sheet .table > :not(caption) > tr > .table-col--sticky-start,
+.table-container--scroll > .table > :not(caption) > tr > .table-col--sticky-start {
+  width: auto;
+  min-width: var(--table-col-pinned-min);
+  max-width: var(--table-col-pinned-max);
+}
+
+/* Off-screen probe used to measure a name column. Matches the table fonts. */
+.table-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.table-measure--header {
+  font-size: var(--table-header-font-size);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.table-measure--cell {
+  font-size: var(--table-font-size);
+  font-weight: var(--font-weight-semibold);
+}
+
+.table-pinned {
+  display: block;
+  max-width: calc(var(--table-col-pinned-max) - 2 * var(--table-cell-padding-x));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-pinned .cell-stack,
+.table-pinned .cell-stack > *,
+.table-pinned .table-truncate {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 575.98px) {
+  .table-container:has(td[data-label]) .table-pinned,
+  .table-container:has(td[data-label]) .table-pinned * {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.table-col--money {
+  min-width: var(--table-col-money);
+  font-variant-numeric: tabular-nums;
 }
 
 .segmented-control__count {
@@ -1726,7 +3098,7 @@ pre {
   --bs-nav-link-color: var(--color-text-muted);
   --bs-nav-link-hover-color: var(--color-text);
   --bs-nav-tabs-border-color: var(--color-border);
-  --bs-nav-tabs-link-active-color: var(--color-primary-800);
+  --bs-nav-tabs-link-active-color: var(--color-on-subtle);
   --bs-nav-tabs-link-active-bg: var(--color-surface);
   --bs-nav-tabs-link-active-border-color: var(--color-border) var(--color-border) var(--color-surface);
 }
@@ -1743,6 +3115,91 @@ pre {
   font-weight: var(--font-weight-semibold);
 }
 
+/* Shared Tabs (components/Tabs.jsx): a panel with its tab row attached to the top edge.
+   The row scrolls sideways when too long. Fade edges mark tabs under either end.
+   The active tab sits on the panel surface with a teal bar and stronger text, so it is not colour alone. */
+.tabs {
+  --panel-padding: 0;
+  overflow: hidden;
+}
+
+.tabs__scroller {
+  position: relative;
+  background-color: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabs__scroller::before,
+.tabs__scroller::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 1.75rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tabs__scroller::before {
+  left: 0;
+  background: linear-gradient(to right, var(--color-surface-muted) 20%, transparent);
+}
+
+.tabs__scroller::after {
+  right: 0;
+  background: linear-gradient(to left, var(--color-surface-muted) 20%, transparent);
+}
+
+.tabs__scroller.is-scrolled-start::before,
+.tabs__scroller.has-more-end::after {
+  opacity: 1;
+}
+
+.tabs__list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scroll-padding-inline: var(--space-4);
+}
+
+.tabs__tab {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tabs__tab:hover {
+  color: var(--color-text);
+}
+
+.tabs__tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--color-primary);
+  background-color: var(--color-surface);
+  color: var(--color-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tabs__panel {
+  padding: var(--space-5);
+}
 /* ==== Form choice groups =============================================== */
 .choice-group {
   display: grid;
@@ -1771,7 +3228,49 @@ legend.form-label {
 .pill-list {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.pill__label {
+  overflow-wrap: anywhere;
+}
+
+.pill__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: calc(var(--space-0-5) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.pill__remove:hover,
+.pill__remove:focus-visible {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
 }
 
 /* ==== Change history (old → new) ====================================== */
@@ -1796,6 +3295,130 @@ legend.form-label {
   color: var(--color-text-subtle);
 }
 
+.change-value--compact {
+  flex-wrap: nowrap;
+  gap: 0.125rem;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.change-value--stacked {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.0625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.change-value--stacked .change-value__old {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  text-decoration: line-through;
+}
+
+.change-value--stacked .change-value__new {
+  color: var(--color-success-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.rate-change-cell {
+  display: inline-block;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Keep the Changed column visible in a fit table; don't let a long reason
+   collapse it and stretch the row. */
+.table--fit > :not(caption) > tr > .table-col--lg {
+  min-width: 7rem;
+  width: auto;
+  max-width: 10.5rem;
+}
+
+.table--fit .table-col--lg .table-truncate {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table--fit > :not(caption) > tr > .table-col--rate-product {
+  max-width: 8.25rem;
+}
+
+.table--fit > :not(caption) > tr > .table-col--rate-from {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.table--fit > :not(caption) > tr > .table-col--rate-status {
+  min-width: 4.75rem;
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* Rate Changes: fixed layout so every column (incl. Changed) stays inside
+   the card at a 1280 desktop width with the sidebar open. */
+.rate-changes-table .table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--rate-product {
+  width: 8rem;
+  max-width: 8rem;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--rate-from {
+  width: 5rem;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--money {
+  width: 4.75rem;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--compact {
+  width: 3.5rem;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--rate-status {
+  width: 5.25rem;
+  min-width: 0;
+}
+
+.rate-changes-table .table > :not(caption) > tr > .table-col--lg {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.rate-changes-table .table > :not(caption) > tr > th,
+.rate-changes-table .table > :not(caption) > tr > td {
+  overflow: hidden;
+}
+
+.rate-changes-table .table-truncate,
+.rate-changes-table .cell-stack__primary,
+.rate-changes-table .cell-stack__secondary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rate-change-cell--muted {
+  color: var(--color-text-subtle);
+  white-space: nowrap;
+}
+
 .change-list {
   display: grid;
   gap: var(--space-1);
@@ -1809,28 +3432,35 @@ legend.form-label {
   font-weight: var(--font-weight-medium);
 }
 
-/* ==== Sales Office hierarchy ========================================== */
-/* "1st Line Manager <name> › Headquarters <name>" */
-.reporting-chain {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+/* ==== Sales Office employees ========================================== */
+.employee-managers {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.reporting-chain li + li::before {
-  content: "›";
-  margin-right: var(--space-2);
-  color: var(--color-text-subtle);
-}
-
-.reporting-chain__type {
+.employee-managers__role {
   color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
 }
 
+.multi-select__placeholder {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.multi-select__pills {
+  margin-bottom: var(--space-2);
+}
+
+.multi-select .form-control {
+  margin-bottom: var(--space-2);
+}
+
+/* ==== Sales Office hierarchy ========================================== */
 .hierarchy-tree,
 .hierarchy-tree ul {
   margin: 0;
@@ -1959,7 +3589,7 @@ legend.form-label {
 .file-summary__icon {
   flex-shrink: 0;
   font-size: var(--icon-size-lg);
-  color: var(--color-primary-600);
+  color: var(--color-link);
 }
 
 .file-summary > .badge {
@@ -2119,7 +3749,7 @@ legend.form-label {
 }
 
 .announcement-view__pin {
-  color: var(--color-primary-600);
+  color: var(--color-link);
   font-size: var(--font-size-sm);
 }
 
@@ -2176,7 +3806,7 @@ legend.form-label {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--color-primary-50);
-  color: var(--color-primary-800);
+  color: var(--color-on-subtle);
 }
 
 .tracking-stats {
@@ -2299,6 +3929,278 @@ legend.form-label {
   font-size: var(--font-size-xs);
 }
 
+/* ==== Bonus Calc (Sales Management) =====================================
+   Month cells on the financial-year table, and the quantity inputs and
+   total row on a month sheet. Money columns stay right-aligned through
+   DataTable (width: 'money'). Pinned columns keep the shared sticky rules. */
+.bonus-month {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  text-align: right;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bonus-year .table > :not(caption) > tr > .table-col--money {
+  /* Amount + month label stay on one line; the table scrolls rather than clipping. */
+  min-width: var(--table-col-money);
+}
+
+/* An empty month shows a plain dash: no link underline (like the Total column) */
+.bonus-month:has(.bonus-month__empty) {
+  text-decoration: none;
+}
+
+.bonus-month:hover {
+  color: var(--color-link-hover);
+}
+
+.bonus-month__empty {
+  color: var(--color-text-subtle);
+  font-weight: var(--font-weight-regular);
+  text-decoration: none;
+}
+
+.bonus-sheet .table > tbody > tr > td {
+  height: auto;
+}
+
+/* The shared table box scrolls on both axes once overflow-x is auto.
+   A stockist sheet grows to its rows and only scrolls sideways. */
+.bonus-sheet .table-container {
+  overflow-y: hidden;
+}
+
+.bonus-sheet .bonus-qty {
+  width: var(--bonus-qty-width);
+  min-width: var(--bonus-qty-width);
+  max-width: var(--bonus-qty-width);
+  margin-left: auto;
+  padding-right: var(--space-2);
+  padding-left: var(--space-1);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-sheet-note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Count line inside the Products card, only when a search is active. */
+.bonus-sheet-summary {
+  margin: 0;
+  padding: var(--space-2) var(--table-card-header-padding-x, var(--space-4));
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.bonus-sheet-summary strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+
+/* Numbered text list (components/TextListField.jsx): the row number keeps one width. */
+.text-list__index {
+  min-width: var(--space-6);
+}
+
+/* ==== Product rates (pages/products/ProductRatePage.jsx, Bonus Calc rate markers) ====
+   Rate History values, the Add new rate preview, the month lock and the
+   "rates used" legend on Bonus Calc and the Dashboard. Tokens only. */
+.rate-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Not set" stays visible: muted italic, never an empty cell */
+.rate-value--unset {
+  color: var(--color-text-subtle);
+  font-style: italic;
+}
+
+.rate-value--changed {
+  padding: var(--space-px) var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rate-form__hint {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: 0;
+}
+
+.rate-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+}
+
+.rate-preview__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rate-preview__line {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.rate-preview__line--warning {
+  color: var(--color-warning-text);
+}
+
+.rate-preview__changes {
+  font-size: var(--font-size-sm);
+}
+
+.rate-upcoming {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rate-upcoming__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.rate-history__note {
+  margin: 0;
+  padding: var(--space-2) var(--table-card-header-padding-x, var(--space-4));
+  border-bottom: 1px solid var(--color-border);
+}
+
+.rate-from {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Bonus Calc year table: month header with a lock (entries closed), an open lock (ended, entry still open) and a tag (new rates) */
+.bonus-month-head {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.bonus-month-head__lock,
+.bonus-month-head__open {
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+}
+
+.bonus-month-head__rate {
+  color: var(--color-info-text);
+  font-size: var(--font-size-xs);
+}
+
+.rate-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--table-card-header-padding-x, var(--space-4));
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+}
+
+.rate-legend__label {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.rate-legend .chip-list {
+  flex: 0 1 auto;
+}
+
+.rate-legend .chip {
+  max-width: none;
+}
+
+.rate-legend__changes .chip {
+  color: var(--color-text-muted);
+}
+
+.rate-legend__item {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.rate-legend__item--muted {
+  color: var(--color-text-muted);
+}
+
+.rate-legend--compact {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.table-row--clickable { cursor: pointer; }
+
+.rate-change-fields {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.rate-change-fields__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  font-size: var(--font-size-xs);
+}
+
+.rate-change-fields__row--muted {
+  color: var(--color-text-subtle);
+}
+
+.rate-change-fields__label {
+  flex: 0 0 5rem;
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.rate-period-note .bi {
+  color: var(--color-info-text);
+}
+
 /* ==========================================================================
    5. Utilities — only helpers Bootstrap does not already provide.
    Prefer Bootstrap utilities (.d-flex, .gap-*, .mb-*, .text-*) first.
@@ -2348,21 +4250,19 @@ legend.form-label {
     --header-height: 56px;
   }
 
-  /* Icon-only account button so the search field keeps the remaining width */
+  /* Icon-only account button; search already has its own row */
+  .app-user-menu {
+    --bs-btn-padding-x: 0.5rem;
+  }
+
   .app-user-menu__label {
     display: none;
   }
 
-  .app-search__panel {
-    position: fixed;
-    top: calc(var(--header-height) + 3px);
-    right: var(--container-padding);
-    left: var(--container-padding);
-    width: auto;
-  }
-
-  .page-header__actions > .btn {
+  .page-header__actions > .btn,
+  .card-body form.row > [class*="col"] > .btn {
     flex: 1 1 auto;
+    width: 100%;
   }
 
   /* Toolbar controls stack full-width on phones */
@@ -2396,8 +4296,175 @@ legend.form-label {
     max-width: none;
   }
 
-  .toolbar > .list-filter--panel {
+  .toolbar > .list-filter--panel,
+  .toolbar > .export-csv {
     width: auto;
+  }
+
+  .detail-list__row {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .form-control-sm,
+  .form-select-sm,
+  .btn-sm {
+    min-height: 2.5rem;
+  }
+
+  .hierarchy-tree ul {
+    margin-left: var(--space-2);
+    padding-left: var(--space-3);
+  }
+
+  .print-sheet {
+    min-height: 0;
+    padding: var(--space-4);
+  }
+
+  .print-sheet__meta {
+    grid-template-columns: 1fr;
+  }
+
+  .print-page__actions {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
+/* ---- Below md (< 768px): stack wide tables and toolbars --------------- */
+@media (max-width: 767.98px) {
+  .table-card > .card-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .toolbar form.row > [class*="col"] {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* Label/value rows instead of a sideways scroll, when cells name their column. */
+  .table-container:has(td[data-label]) {
+    width: 100%;
+    overflow: visible;
+  }
+
+  .table-container:has(td[data-label]) .table,
+  .table-container:has(td[data-label]) tbody,
+  .table-container:has(td[data-label]) tr {
+    display: block;
+    width: 100%;
+  }
+
+  /* Label/value rows fit the screen: the sideways-scroll min-width that
+     DataTable sets inline does not apply here. */
+  .table-container:has(td[data-label]) .table {
+    min-width: 0 !important;
+  }
+  /* Status tags keep their own width on the right instead of stretching. */
+  .table-container:has(td[data-label]) td[data-label] > .status-tag {
+    justify-self: end;
+  }
+
+  .table-container:has(td[data-label]) .table-col--fill {
+    display: none;
+  }
+
+  .table-container:has(td[data-label]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .table-container:has(td[data-label]) tr {
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table-container:has(td[data-label]) tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-container:has(td[data-label]) td {
+    display: block;
+    width: auto;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  .table-container:has(td[data-label]) td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 42%) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+
+  .table-container:has(td[data-label]) td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+    text-align: left;
+  }
+
+  .table-container:has(td[data-label]) .table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .table-container:has(td[data-label]) .pill-list {
+    justify-content: flex-end;
+  }
+
+  .table-container:has(td[data-label]) .table-empty {
+    display: block;
+    text-align: center;
+  }
+
+  .table-container:has(td[data-label]) .table-empty::before {
+    content: none;
+  }
+
+  .table-container:has(td[data-label]) tr.table-subrow td {
+    display: block;
+    text-align: left;
+  }
+
+  .table-container--scroll:has(td[data-label]) {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .table-container:has(td[data-label]) td {
+    position: static;
+    height: auto;
+    min-width: 0;
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .table-container:has(td[data-label]) .table-truncate {
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table-container:has(td[data-label]) .cell-stack {
+    align-items: flex-end;
+  }
+
+  .table-container:has(td[data-label]) .cell-stack__secondary,
+  .table-container:has(td[data-label]) .chip-list {
+    justify-content: flex-end;
   }
 }
 
@@ -2418,6 +4485,23 @@ legend.form-label {
 
 /* ---- md and up (>= 768px) --------------------------------------------- */
 @media (min-width: 768px) {
+  .app-header__inner {
+    flex-wrap: nowrap;
+    column-gap: var(--space-3);
+    padding-block: 0;
+  }
+
+  .app-search {
+    order: 2;
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 36rem;
+  }
+
+  .app-header__actions {
+    order: 3;
+  }
+
   .app-main {
     padding-block: var(--space-8);
   }
@@ -2430,6 +4514,13 @@ legend.form-label {
 
   .page-header__actions {
     flex-shrink: 0;
+  }
+}
+
+/* Phones and tablets use the full content width. The desktop inset stays from lg. */
+@media (max-width: 991.98px) {
+  :root {
+    --container-max-width: 100%;
   }
 }
 
@@ -2514,6 +4605,54 @@ legend.form-label {
 
 /* Printing an announcement: only the A4 sheet */
 @media print {
+  .table-container:has(td[data-label]) {
+    overflow-x: auto;
+  }
+
+  .table-container .table {
+    display: table;
+    width: 100%;
+  }
+
+  .table-container thead {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .table-container tbody {
+    display: table-row-group;
+  }
+
+  .table-container tr {
+    display: table-row;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .table-container td,
+  .table-container th {
+    display: table-cell;
+    width: auto;
+  }
+
+  .table-container:has(td[data-label]) td {
+    text-align: left;
+  }
+
+  .table-container:has(td[data-label]) td.text-end {
+    text-align: right;
+  }
+
+  .table-container td[data-label]::before {
+    content: none;
+  }
+
   @page {
     size: A4;
     margin: 0;
@@ -2532,4 +4671,350 @@ legend.form-label {
     box-shadow: none;
     min-height: auto;
   }
+}
+
+/* ==== Stat card extras (components/StatCard.jsx) ========================
+   Clickable cards (drill-down), the tone look and a change chip. */
+.stat-card--link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.stat-card--link:hover {
+  border-color: var(--color-primary-200);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.stat-card--link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Tones: one design-system colour per card. */
+.stat-card--tone-primary { --stat-card-tone: var(--color-primary); }
+.stat-card--tone-info { --stat-card-tone: var(--color-info); }
+.stat-card--tone-success { --stat-card-tone: var(--color-success); }
+.stat-card--tone-warning { --stat-card-tone: var(--color-warning); }
+.stat-card--tone-danger { --stat-card-tone: var(--color-danger); }
+.stat-card--tone-accent { --stat-card-tone: var(--color-accent); }
+.stat-card--tone-violet { --stat-card-tone: var(--color-violet); }
+.stat-card--tone-cyan { --stat-card-tone: var(--color-cyan); }
+
+/* A card with a tone: soft gradient wash, 4px bar and tinted border in the tone,
+   tone-coloured label, small hover lift. Light and dark follow the tokens. */
+.stat-card[class*="stat-card--tone-"] {
+  border-color: color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-border), var(--color-border));
+  border-left-width: 4px;
+  border-left-color: var(--stat-card-tone);
+  background-color: var(--color-surface);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-from), var(--color-surface)),
+    color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-to), var(--color-surface))
+  );
+}
+
+.stat-card[class*="stat-card--tone-"] .stat-card__label {
+  color: color-mix(in srgb, var(--stat-card-tone) 55%, var(--color-text));
+}
+
+/* Muted text a little stronger on the wash, to keep 4.5:1 contrast */
+.stat-card[class*="stat-card--tone-"] .stat-card__hint {
+  color: color-mix(in srgb, var(--color-text-muted) 65%, var(--color-text));
+}
+
+.stat-card[class*="stat-card--tone-"]:hover {
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+}
+/* ==== Content sections (components/ContentSection.jsx) ==================
+   A titled block of a page. Heading has no icon. */
+.content-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.content-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.content-section__title {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.content-section__note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.content-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Cards side by side; one column on phones and tablets. */
+.card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--panel-gap);
+  align-items: stretch;
+}
+
+.card-grid > .card,
+.card-grid > .panel {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (min-width: 1200px) {
+  .card-grid--2,
+  .card-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Three cards on two columns: the last one takes the full row. */
+  .card-grid--3 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1600px) {
+  .card-grid--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .card-grid--3 > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/* ==== Refresh control (components/RefreshControl.jsx) =================== */
+.refresh-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.refresh-control__time {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.refresh-control .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ==== Bar chart (components/BarChart.jsx) ===============================
+   CSS bars, no chart library. Height comes from --bar-height (0–100%). */
+.bar-chart {
+  margin: 0;
+  container-type: inline-size;
+}
+
+.bar-chart__plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  height: var(--bar-chart-height);
+}
+
+.bar-chart__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: var(--bar-chart-label-space);
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-note);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bar-chart__tick {
+  line-height: var(--line-height-none);
+  transform: translateY(50%);
+}
+
+.bar-chart__tick:first-child {
+  transform: none;
+}
+
+.bar-chart__area {
+  position: relative;
+  min-width: 0;
+}
+
+.bar-chart__grid {
+  position: absolute;
+  inset: 0 0 var(--bar-chart-label-space) 0;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.bar-chart__line {
+  display: block;
+  border-top: 1px dashed var(--color-border);
+}
+
+.bar-chart__line:first-child {
+  border-top-style: solid;
+  border-top-color: var(--color-border-strong);
+}
+
+.bar-chart__bars {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--bar-chart-gap);
+  height: 100%;
+}
+
+.bar-chart__column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--bar-chart-label-space);
+  min-width: 0;
+}
+
+.bar-chart__hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.bar-chart__column > .bar-chart__bar {
+  align-self: end;
+  justify-self: center;
+}
+
+.bar-chart__bar {
+  display: block;
+  width: min(100%, var(--bar-chart-bar-max));
+  height: var(--bar-height, 0%);
+  min-height: 2px;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background-color: var(--color-primary);
+  transition: height 0.25s ease, background-color 0.15s ease;
+}
+
+.bar-chart__bar.is-zero {
+  background-color: var(--color-border-strong);
+}
+
+.bar-chart__bar.is-active {
+  background-color: var(--color-secondary-fill);
+}
+
+.bar-chart__hit:hover .bar-chart__bar:not(.is-zero) {
+  background-color: var(--color-primary-600);
+}
+
+.bar-chart__label {
+  align-self: center;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-note);
+  text-align: center;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.bar-chart__label-tiny {
+  display: none;
+}
+
+/* Narrow cards: one letter per month so labels never overlap. */
+@container (max-width: 480px) {
+  .bar-chart__label-full {
+    display: none;
+  }
+
+  .bar-chart__label-tiny {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-chart__bar,
+  .stat-card {
+    transition: none;
+  }
+
+  .stat-card[class*="stat-card--tone-"]:hover {
+    transform: none;
+  }
+}
+
+/* ==== Dashboard (pages/dashboard/DashboardPage.jsx) ===================== */
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  transition: opacity 0.15s ease;
+}
+
+.dashboard.is-refreshing {
+  opacity: 0.7;
+}
+
+.dashboard-filters > .filter-bar {
+  border-bottom: 0;
+  border-radius: inherit;
+}
+
+.dashboard-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.dashboard-rank {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.table-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.table-link:hover .cell-stack__primary,
+.table-link:focus-visible .cell-stack__primary {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.skeleton--label { width: 45%; }
+.skeleton--figure { width: 70%; height: 1.75rem; }
+.skeleton--hint { width: 35%; }
+.skeleton--block { height: var(--bar-chart-height); }
+
+.dashboard-skeleton__panel {
+  padding: var(--space-4);
 }

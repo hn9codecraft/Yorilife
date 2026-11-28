@@ -42,6 +42,8 @@ $pdo = Database::connection();
 // Business rows reference users, so they go first (children before parents).
 $existing = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 foreach ([
+    'bonus_calc_lines' => 'DELETE FROM bonus_calc_lines',
+    'bonus_calc_rows' => 'DELETE FROM bonus_calc_rows',
     'audit_logs' => 'DELETE FROM audit_logs',
     'entity_changes' => 'DELETE FROM entity_changes',
     'notification_outbox' => 'DELETE FROM notification_outbox',
@@ -61,9 +63,21 @@ foreach ([
     'master_sheet_changes' => 'DELETE FROM master_sheet_changes',
     'master_sheet_entries' => 'DELETE FROM master_sheet_entries',
     'financial_years' => 'DELETE FROM financial_years WHERE created_by IS NOT NULL',
+    'product_category_values' => 'DELETE FROM product_category_values',
+    'product_category_item_values' => 'DELETE FROM product_category_item_values',
+    'product_category_items' => 'DELETE FROM product_category_items',
+    'product_category_columns' => 'DELETE FROM product_category_columns',
+    'product_category_tables' => 'DELETE FROM product_category_tables',
+    'product_rates' => 'DELETE FROM product_rates',
     'product_changes' => 'DELETE FROM product_changes',
     'product_terms' => 'DELETE FROM product_terms',
     'products' => 'DELETE FROM products',
+    'product_types' => 'DELETE FROM product_types',
+    'product_groups' => 'DELETE FROM product_groups',
+    'sales_employee_headquarters' => 'DELETE FROM sales_employee_headquarters',
+    'sales_employee_states' => 'DELETE FROM sales_employee_states',
+    'sales_employee_managers' => 'DELETE FROM sales_employee_managers',
+    'sales_employees' => 'DELETE FROM sales_employees',
     'manager_states' => 'DELETE FROM manager_states',
     'location_headquarters' => 'DELETE FROM location_headquarters',
     'stockists' => 'DELETE FROM stockists',
@@ -86,6 +100,21 @@ if (in_array('catalogue_terms', $existing, true)) {
         $pdo->exec('UPDATE catalogue_terms SET parent_id = NULL');
     }
     $pdo->exec('DELETE FROM catalogue_terms');
+}
+if (in_array('settings', $existing, true)) {
+    $pdo->exec('UPDATE settings SET updated_by = NULL');
+}
+foreach ([
+    'user_recovery_codes' => 'DELETE FROM user_recovery_codes',
+    'user_totp' => 'DELETE FROM user_totp',
+    'api_tokens' => 'DELETE FROM api_tokens',
+    'user_sessions' => 'DELETE FROM user_sessions',
+    'privacy_consents' => 'DELETE FROM privacy_consents',
+    'privacy_requests' => 'DELETE FROM privacy_requests',
+] as $table => $sql) {
+    if (in_array($table, $existing, true)) {
+        $pdo->exec($sql);
+    }
 }
 $pdo->exec('DELETE FROM login_attempts');
 $pdo->exec('DELETE FROM users');

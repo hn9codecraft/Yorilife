@@ -48,10 +48,9 @@ src/
     PreviewNotice.jsx      "Preview — not saved" banner on every data screen
     EmptyState.jsx, LoadingIndicator.jsx, BrandLogo.jsx
   pages/
-    sales-office/          HeadquartersPage, ManagersPage (levels 1–3), StockistsPage
+    sales-office/          EmployeesPage, LocationPage (State List), HeadquarterListPage, StockistsPage
     products/              CatalogueTermsPage (categories, tags, badges), ProductsPage (list + deleted),
                            ProductHistoryPage, MasterSheetPage
-    sales/SalesPage.jsx    Sales entry, Monthly, by Headquarters, by Stockist (one component, 4 variants)
     imports/               ImportDataPage (upload, preview, confirm), ImportHistoryPage (downloads, rollback)
     ModulePlaceholderPage.jsx  Shared placeholder for modules not built yet
     NotFoundPage.jsx           404 for unknown URLs
@@ -118,9 +117,9 @@ Sidebar order (approved):
 | - | ---- | ----- |
 | 1 | Dashboard (link) | `/dashboard` |
 | 2 | Products | `/products/group-categories`, `/products/categories`, `/products/tags-badges`, `/products/list`, `/products/master-sheet`, `/products/deleted`, `/products/change-history` |
-| 3 | Sales Management | `/sales/stockist-sales`, `/sales/monthly`, `/sales/by-headquarters`, `/sales/by-stockist`, `/sales/calculation-history` |
+| 3 | ~~Sales Management~~ | Removed on 2026-11-14 (owner request); the `sales_entries` table is kept, empty |
 |   | Sales Office > Data Import | `/imports/data`, `/imports/history` (Super Admin and Admin) |
-| 4 | Sales Office | `/sales-office/stockists`, `/sales-office/headquarters`, `/sales-office/first-line-managers`, `/sales-office/second-line-managers`, `/sales-office/third-line-managers`, `/sales-office/locations` (`/sales-office/hierarchy` stays reachable and is not in the menu) |
+| 4 | Sales Office | `/sales-office/stockists`, `/sales-office/employees`, `/sales-office/locations` (State List), `/sales-office/headquarter-list` (`/sales-office/hierarchy` stays reachable and is not in the menu) |
 | 5 | Application Details | `/sales-app/overview`, `/sales-app/submission-status`, `/sales-app/history` (the former "Sales Application" pages; contents to be confirmed) |
 | 6 | Announcements (link) | `/announcements` (placeholder) |
 | 7 | System & Audit | `/system/users` (permission `users.view`), `/system/audit-logs`, `/system/change-history`, `/system/settings` |

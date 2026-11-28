@@ -7,46 +7,37 @@ namespace App\Services;
 use App\Database\Database;
 
 /**
- * Marks old rows archived using the retention settings. It never deletes a row.
- * Super Admin runs it from Settings, or from `php bin/apply-retention.php`.
+ * Applies the retention settings by marking old rows archived.
+ * It never deletes a row. Each data type uses its own number of days.
  */
 final class RetentionEnforcer
 {
-    /**
-     * @param array<string, mixed>|null $actor null when the command-line job runs
-     * @return array{archived: array<string, int>, totalArchived: int, deleted: int}
-     */
-    public function apply(?array $actor): array
+    /** @param array<string, mixed>|null $actor null when run from the command line */
+    public static function apply(?array $actor): array
     {
         if ($actor !== null) {
-            if (($actor['role_slug'] ?? '') !== 'super_admin' || ($actor['status'] ?? '') !== 'active') {
-                throw new \App\Utils\HttpException(403, 'settings_not_editable', 'Only a Super Admin can apply the retention policy.');
-            }
+            Authorization::authorize($actor, 'settings.edit');
         }
-
         $now = UtcTime::now();
-        $pdo = Database::connection();
-        $archived = [];
-
-        $archived['audit_logs'] = $this->stamp($pdo, 'audit_logs', 'occurred_at', 'retention.audit_log_days', $now);
-        $change = 0;
-        $changeCutoff = Retention::cutoff(SecurityPolicy::int('retention.change_history_days', 365, 30, 3650));
-        foreach (['entity_changes', 'product_changes', 'master_sheet_changes', 'announcement_changes'] as $table) {
-            $change += $this->stampAt($pdo, $table, 'changed_at', $changeCutoff, $now);
-        }
-        $archived['change_history'] = $change;
-        $archived['import_audit'] = $this->stamp($pdo, 'import_audit_logs', 'created_at', 'retention.import_audit_days', $now);
-        $archived['login_attempts'] = $this->stamp($pdo, 'login_attempts', 'attempted_at', 'retention.login_attempt_days', $now);
-        $archived['privacy_consents'] = $this->stamp($pdo, 'privacy_consents', 'recorded_at', 'retention.consent_days', $now);
-        $archived['privacy_requests'] = $this->stamp($pdo, 'privacy_requests', 'requested_at', 'retention.privacy_request_days', $now);
-
-        $total = array_sum($archived);
+        $changeDays = SecurityPolicy::int('retention.change_history_days', 365, 30, 3650);
+        $privacyDays = SecurityPolicy::int('retention.privacy_record_days', 365, 30, 3650);
+        $archived = [
+            'auditLogs' => self::archive('audit_logs', 'occurred_at', SecurityPolicy::int('retention.audit_log_days', 365, 30, 3650), $now),
+            'changeHistory' => self::archive('entity_changes', 'changed_at', $changeDays, $now)
+                + self::archive('product_changes', 'changed_at', $changeDays, $now)
+                + self::archive('master_sheet_changes', 'changed_at', $changeDays, $now)
+                + self::archive('announcement_changes', 'changed_at', $changeDays, $now),
+            'importAudit' => self::archive('import_audit_logs', 'created_at', SecurityPolicy::int('retention.import_audit_days', 365, 30, 3650), $now),
+            'loginAttempts' => self::archive('login_attempts', 'attempted_at', SecurityPolicy::int('retention.login_attempt_days', 365, 30, 3650), $now),
+            'privacyRecords' => self::archive('privacy_consents', 'recorded_at', $privacyDays, $now)
+                + self::archive('privacy_requests', 'requested_at', $privacyDays, $now),
+        ];
         $event = [
             'module' => 'system',
-            'action' => 'retention_applied',
-            'targetType' => 'retention',
-            'targetLabel' => 'Retention policy',
-            'details' => ['archived' => $archived, 'deleted' => 0],
+            'action' => 'retention_apply',
+            'targetType' => 'settings',
+            'targetLabel' => 'Retention',
+            'details' => $archived,
         ];
         if ($actor === null) {
             $event['actorId'] = null;
@@ -54,22 +45,15 @@ final class RetentionEnforcer
         }
         AuditLogger::record($event);
 
-        return ['archived' => $archived, 'totalArchived' => $total, 'deleted' => 0];
+        return ['archived' => $archived, 'deleted' => 0];
     }
 
-    private function stamp(\PDO $pdo, string $table, string $column, string $setting, string $now): int
+    private static function archive(string $table, string $column, int $days, string $now): int
     {
-        $days = SecurityPolicy::int($setting, 365, 30, 3650);
-
-        return $this->stampAt($pdo, $table, $column, Retention::cutoff($days), $now);
-    }
-
-    private function stampAt(\PDO $pdo, string $table, string $column, string $cutoff, string $now): int
-    {
-        $stmt = $pdo->prepare(
+        $stmt = Database::connection()->prepare(
             "UPDATE {$table} SET archived_at = ? WHERE archived_at IS NULL AND {$column} < ?"
         );
-        $stmt->execute([$now, $cutoff]);
+        $stmt->execute([$now, Retention::cutoff($days)]);
 
         return $stmt->rowCount();
     }

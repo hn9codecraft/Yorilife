@@ -176,8 +176,8 @@ final class UserService
         ];
         EntityHistory::recordDiff('user', $id, $updated['name'], $before, $after, (int) $actor['id']);
         $revoked = null;
-        if (isset($fields['status']) && in_array($fields['status'], ['locked', 'disabled'], true) && $fields['status'] !== $before['Status']) {
-            $revoked = CredentialRevoker::revoke($id);
+        if (isset($fields['status']) && $fields['status'] !== $target['status'] && in_array($fields['status'], ['locked', 'disabled'], true)) {
+            $revoked = AccessRevoker::revoke($id);
         }
         AuditLogger::record([
             'module' => 'users',
@@ -185,7 +185,11 @@ final class UserService
             'targetType' => 'user',
             'targetId' => $id,
             'targetLabel' => $updated['name'],
-            'details' => ['fields' => array_keys($fields)] + ($revoked ?? []),
+            'details' => [
+                'fields' => array_keys($fields),
+                'sessionsRevoked' => $revoked['sessions'] ?? 0,
+                'devicesRevoked' => $revoked['tokens'] ?? 0,
+            ],
         ]);
 
         return $updated;
@@ -217,7 +221,7 @@ final class UserService
         }
 
         $this->users->updatePasswordHash($id, PasswordHasher::hash($password));
-        $revoked = CredentialRevoker::revoke($id);
+        $revoked = AccessRevoker::revoke($id);
         EntityHistory::recordDiff('user', $id, $target['name'], [
             'Password' => '(hidden)',
         ], [
@@ -229,29 +233,8 @@ final class UserService
             'targetType' => 'user',
             'targetId' => $id,
             'targetLabel' => $target['name'],
-            'details' => ['reset' => true] + $revoked,
+            'details' => ['reset' => true, 'sessionsRevoked' => $revoked['sessions'], 'devicesRevoked' => $revoked['tokens']],
         ]);
-
-        return $this->users->find($id) ?? throw HttpException::notFound('User not found.');
-    }
-
-    /**
-     * An administrator turns off another person's authenticator, for a lost device.
-     * Their sessions and device keys are revoked.
-     *
-     * @param array<string, mixed> $actor
-     */
-    public function resetTwoFactor(array $actor, int $id): array
-    {
-        Authorization::authorize($actor, 'users.change_status');
-        $target = $this->get($actor, $id);
-        if ((int) $actor['id'] === (int) $target['id']) {
-            throw HttpException::forbidden('Turn off your own authenticator from Security.', 'cannot_reset_own_totp');
-        }
-        if (!Authorization::canManageUser($actor, $target)) {
-            throw HttpException::forbidden('You cannot manage users at this level.', 'cannot_manage_user');
-        }
-        (new TwoFactorService())->resetForUser($actor, $id);
 
         return $this->users->find($id) ?? throw HttpException::notFound('User not found.');
     }
