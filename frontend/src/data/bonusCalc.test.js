@@ -1,7 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  BONUS_CSV,
+  FY_MONTHS,
+  FY_MONTH_ORDER,
+  MONTH_CSV,
   addMoney,
+  bonusCsvRecord,
+  entryOpenText,
+  financialYearMonthYear,
+  financialYearOfMonthKey,
+  fyMonthLabel,
+  lockedMonthText,
+  fyMonthOptions,
+  monthCsvRecord,
   columnTotal,
   filterBonusRows,
   isFinancialYear,
@@ -23,6 +35,18 @@ test('financial year labels', () => {
   assert.equal(isFinancialYear('2099-00'), true)
   assert.equal(isFinancialYear('2026-2027'), false)
   assert.equal(isFinancialYear('2026-28'), false)
+})
+
+test('financial-year months run April to March, with January after December', () => {
+  assert.deepEqual(FY_MONTH_ORDER, [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3])
+  assert.deepEqual(FY_MONTHS.map((month) => month.short), ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'])
+  assert.equal(financialYearMonthYear('2026-27', 12), 2026)
+  assert.equal(financialYearMonthYear('2026-27', 1), 2027)
+  assert.equal(fyMonthLabel('2026-27', 1, { short: true }), 'Jan 2027')
+  assert.equal(fyMonthLabel('2026-27', 4), 'April 2026')
+  assert.deepEqual(fyMonthOptions('2026-27')[0], { value: '4', label: 'April 2026' })
+  assert.deepEqual(fyMonthOptions('2026-27').at(-1), { value: '3', label: 'March 2027' })
+  assert.deepEqual(fyMonthOptions()[0], { value: '4', label: 'April' })
 })
 
 test('quantities reject negatives, extra decimals and huge amounts', () => {
@@ -121,6 +145,8 @@ test('combineProductLines keeps one row per product and sums quantities across s
   assert.equal(all[0].productSalesQty, '6.00')
   assert.equal(all[0].secQty, '5.00')
   assert.equal(all[0].sources.length, 2)
+  assert.equal(all[0].rateFromLabel, null)
+  assert.equal(all[0].rateDiffers, false)
   assert.equal(all[1].productName, 'Yori Syrup')
   assert.equal(all[1].secQty, null)
   const onlyFirst = combineProductLines(selectedStockists([first, second], [1]))
@@ -129,4 +155,46 @@ test('combineProductLines keeps one row per product and sums quantities across s
   assert.equal(onlyFirst[0].secQty, '2.00')
   assert.equal(selectedStockists([first, second], null).length, 2)
   assert.equal(selectedStockists([first, second], ['2'])[0].name, 'Shree Pharma')
+})
+
+test('CSV rows carry the rate used: Rate from per month line, Rate periods per year row', () => {
+  const line = { productName: 'Yori Cap', netRate: '80.00', rateFromLabel: 'Apr 2026', openingQty: '1', newPurchaseQty: '', productSalesQty: '1' }
+  assert.equal(MONTH_CSV.headers.indexOf('Rate from'), MONTH_CSV.headers.indexOf('Net rate') + 1)
+  assert.equal(monthCsvRecord({ name: 'Ambica', code: 'STK-1' }, line)['Rate from'], 'Apr 2026')
+  assert.equal(BONUS_CSV.headers.at(-1), 'Rate periods')
+  assert.deepEqual(
+    BONUS_CSV.headers,
+    ['Employee', 'Employee code', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Total', 'Rate periods'],
+  )
+  assert.ok(BONUS_CSV.headers.indexOf('Dec') < BONUS_CSV.headers.indexOf('Jan'))
+  const row = { employeeName: 'Asha', employeeCode: 'EMP-1', months: { 4: '10.00', 1: '3.00' }, total: '13.00' }
+  const record = bonusCsvRecord(row, 'Apr–Oct 2026 rate; From Nov 2026 rate')
+  assert.equal(record['Rate periods'], 'Apr–Oct 2026 rate; From Nov 2026 rate')
+  assert.equal(record.Apr, '10.00')
+  assert.equal(record.Jan, '3.00')
+  assert.equal(bonusCsvRecord(row, 3)['Rate periods'], '')
+  const combined = combineProductLines([{ id: 1, name: 'A', lines: [{ ...line, productId: 1, rateDiffers: true }] }])
+  assert.equal(combined[0].rateDiffers, true)
+  assert.equal(combined[0].rateFromLabel, 'Apr 2026')
+})
+
+
+test('a month key belongs to the financial year April to March', () => {
+  assert.equal(financialYearOfMonthKey('2026-04'), '2026-27')
+  assert.equal(financialYearOfMonthKey('2026-12'), '2026-27')
+  assert.equal(financialYearOfMonthKey('2027-01'), '2026-27')
+  assert.equal(financialYearOfMonthKey('2027-03'), '2026-27')
+  assert.equal(financialYearOfMonthKey('2027-04'), '2027-28')
+  assert.equal(financialYearOfMonthKey('1999-12'), '1999-00')
+  assert.equal(financialYearOfMonthKey('2000-01'), '1999-00')
+  assert.equal(financialYearOfMonthKey('2026-13'), '')
+  assert.equal(financialYearOfMonthKey(''), '')
+})
+
+test('entry hints say when a month stops accepting entries', () => {
+  assert.equal(entryOpenText('15 Dec 2026'), 'Entry open till 15 Dec 2026')
+  assert.equal(entryOpenText(''), '')
+  assert.equal(entryOpenText(undefined), '')
+  assert.equal(lockedMonthText('Nov 2026', '15 Dec 2026'), 'Nov 2026 is locked: entries closed after 15 Dec 2026.')
+  assert.equal(lockedMonthText('', null), 'This month is locked.')
 })

@@ -145,7 +145,7 @@ export default function SecurityPage() {
       )}
 
       {status.data && (
-        <TableCard className="mb-4" title="Authenticator app">
+        <TableCard title="Authenticator app">
           <div className="card-body">
           <p className="mb-3">
             {status.data.enabled
@@ -190,7 +190,7 @@ export default function SecurityPage() {
         </TableCard>
       )}
 
-      <TableCard className="mb-4" title="Device tokens">
+      <TableCard title="Device tokens">
         <div className="card-body">
         <p className="text-muted">For a future mobile app. The token is shown once. Send it as <code>Authorization: Bearer</code>. A password reset or a locked account revokes these tokens.</p>
         <form onSubmit={createToken} className="row g-3 mb-0">

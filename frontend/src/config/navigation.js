@@ -42,6 +42,13 @@ export const NAV_MENU = [
         permission: 'products.view',
         description: 'Products with SKU, product type, packaging unit, product group, MRP, PTR, PTS, scheme and net rate.',
       },
+      {
+        path: '/products/rate-changes',
+        label: 'Rate Changes',
+        icon: 'bi-arrow-left-right',
+        permission: 'products.view',
+        description: 'Every product rate change in one list: what changed, from when, who changed it and why.',
+      },
     ],
   },
   {
@@ -248,6 +255,12 @@ export const STANDALONE_PAGES = [
 // Routes with an id in the path (not in the sidebar). `parent` is the menu
 // item highlighted while the page is open.
 export const DYNAMIC_PAGES = [
+  {
+    pattern: /^\/products\/list\/\d+$/,
+    label: 'Product rates',
+    description: 'The rate in force, upcoming rates and every rate change with who changed it and why.',
+    parent: '/products/list',
+  },
   {
     pattern: /^\/sales\/bonus-calc\/\d{4}-\d{2}\/\d+\/(?:[1-9]|1[0-2])$/,
     label: 'Bonus month',

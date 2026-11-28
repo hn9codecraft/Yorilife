@@ -16,6 +16,15 @@ final class ApiClient
     public ?string $csrfToken = null;
 
     /**
+     * "Today" for month locks and product rates (X-Test-Today, honoured only
+     * when APP_ENV=testing). 1 April 2025 keeps FY 2025-26 and later open, so
+     * tests can save any month they use. Set null to use the real date.
+     */
+    public const TODAY = '2025-04-01';
+
+    public ?string $today = self::TODAY;
+
+    /**
      * @param array<string, mixed>|string|null $body array = JSON, string = raw body
      * @param array<string, string> $headers
      * @return array{status: int, headers: array<string, string>, body: array<string, mixed>|null, raw: string}
@@ -33,6 +42,9 @@ final class ApiClient
         }
         if ($withCsrf && $this->csrfToken !== null && $method !== 'GET') {
             $sendHeaders[] = 'X-CSRF-Token: ' . $this->csrfToken;
+        }
+        if ($this->today !== null && !array_key_exists('X-Test-Today', $headers)) {
+            $sendHeaders[] = 'X-Test-Today: ' . $this->today;
         }
         foreach ($headers as $name => $value) {
             $sendHeaders[] = "{$name}: {$value}";

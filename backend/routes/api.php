@@ -21,6 +21,7 @@ use App\Controllers\ProductCategoryController;
 use App\Controllers\CustomCategoryController;
 use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
+use App\Controllers\ProductRateController;
 use App\Controllers\SalesEmployeeController;
 use App\Controllers\SalesOfficeController;
 use App\Controllers\SearchController;
@@ -127,6 +128,11 @@ $router->post('/api/products', [ProductController::class, 'store'], [$auth, Auth
 $router->patch('/api/products/{id}', [ProductController::class, 'update'], [$auth, AuthMiddleware::can('products.manage')]);
 $router->post('/api/products/{id}/delete', [ProductController::class, 'delete'], [$auth, AuthMiddleware::can('products.delete')]);
 $router->post('/api/products/{id}/restore', [ProductController::class, 'restore'], [$auth, AuthMiddleware::can('products.restore')]);
+// Product rate history. Adding a rate is Super Admin only (checked again in ProductRateService).
+$router->get('/api/product-rates', [ProductRateController::class, 'changes'], [$auth, AuthMiddleware::can('products.view')]);
+$router->get('/api/products/{id}/rates', [ProductRateController::class, 'index'], [$auth, AuthMiddleware::can('products.view')]);
+$router->get('/api/products/{id}/rates/preview', [ProductRateController::class, 'preview'], [$auth, AuthMiddleware::can('products.rates.manage')]);
+$router->post('/api/products/{id}/rates', [ProductRateController::class, 'store'], [$auth, AuthMiddleware::can('products.rates.manage')]);
 
 $router->post('/api/financial-years', [ErpController::class, 'storeYear'], [$auth, AuthMiddleware::can('financial_years.manage')]);
 

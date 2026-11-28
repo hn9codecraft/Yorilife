@@ -1,18 +1,15 @@
-// Dashboard helpers: query string, change vs the previous period, chart scale,
-// drill-down links and labels. The figures themselves always come from
+// Dashboard helpers: query string, chart scale, drill-down links and labels. The figures themselves always come from
 // GET /api/dashboard, which reads the live module tables on every request.
 
-import { MONTHS } from './bonusCalc.js'
+import { FY_MONTH_ORDER, fyMonthOptions } from './bonusCalc.js'
+
+export { FY_MONTH_ORDER }
 
 /** Filter values kept in the URL (?fy=&month=&state=&hq=&employee=). */
 export const DASHBOARD_FILTER_DEFAULTS = Object.freeze({ fy: '', month: '', state: '', hq: '', employee: '' })
 
-/** Financial-year month order (April to March) for the Month filter. */
-export const FY_MONTH_ORDER = Object.freeze([4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3])
-
-export const MONTH_OPTIONS = Object.freeze(
-  FY_MONTH_ORDER.map((value) => ({ value: String(value), label: MONTHS.find((month) => month.value === value).label })),
-)
+/** Month filter options in April–March order (plain names; the page adds the year when a FY is selected). */
+export const MONTH_OPTIONS = Object.freeze(fyMonthOptions())
 
 /** tone: the status tag in the Licence Expiry table; cardTone: the StatCard tint (one colour per bucket). */
 export const LICENCE_BUCKETS = Object.freeze([
@@ -47,22 +44,31 @@ export function formatAmount(value) {
 }
 
 /**
- * Change from the previous period.
- *   { direction: 'up' | 'down' | 'flat' | 'new' | 'none', percent: number | null, text }
- * 'new' when the previous period was zero and this one is not; 'none' when both are zero.
+ * The five cards of "Sales performance", in order. Every value is a live figure from GET /api/dashboard
+ * (sections.sales.kpis); a figure the user may not see arrives as null and its card is left out.
  */
-export function percentChange(current, previous) {
-  const now = toNumber(current)
-  const before = toNumber(previous)
-  if (before === 0) {
-    if (now === 0) return { direction: 'none', percent: null, text: 'No change' }
-    return { direction: 'new', percent: null, text: 'New' }
-  }
-  const percent = ((now - before) / Math.abs(before)) * 100
-  const rounded = Math.round(percent * 10) / 10
-  if (rounded === 0) return { direction: 'flat', percent: 0, text: '0%' }
-  const sign = rounded > 0 ? '+' : '−'
-  return { direction: rounded > 0 ? 'up' : 'down', percent: rounded, text: `${sign}${Math.abs(rounded).toLocaleString('en-IN')}%` }
+export const SALES_CARDS = Object.freeze([
+  { key: 'activeStockists', label: 'Active Stockists', tone: 'cyan', format: 'count', to: '/sales-office/stockists' },
+  { key: 'totalProducts', label: 'Total Product', tone: 'info', format: 'count', to: '/products/list' },
+  { key: 'activeEmployees', label: 'Active Sales Employee', tone: 'violet', format: 'count', to: '/sales-office/employees' },
+  { key: 'salesValue', label: 'Total Sales Value', tone: 'success', format: 'amount', to: null },
+  { key: 'totalStates', label: 'Total State', tone: 'accent', format: 'count', to: '/sales-office/headquarter-list' },
+])
+
+/**
+ * Cards to show for these kpis: formatted value and link, skipping figures that are null or missing.
+ * Total Product counts products introduced up to the end of the chosen period.
+ */
+export function salesCards(kpis = {}, year = '') {
+  return SALES_CARDS
+    .filter((card) => kpis?.[card.key] != null)
+    .map((card) => ({
+      key: card.key,
+      label: card.label,
+      tone: card.tone,
+      value: card.format === 'amount' ? formatAmount(kpis[card.key]) : formatCount(kpis[card.key]),
+      to: card.to ?? dashboardLinks.bonusCalc(year),
+    }))
 }
 
 /** Query string for GET /api/dashboard from the URL filters (blank values are left out). */
@@ -97,5 +103,6 @@ export const dashboardLinks = Object.freeze({
   bonusMonth: (year, employeeId, month) => `/sales/bonus-calc/${encodeURIComponent(year)}/${encodeURIComponent(employeeId)}/${encodeURIComponent(month)}`,
   stockist: (stockist) => `/sales-office/stockists?q=${encodeURIComponent(stockist?.code || stockist?.name || '')}`,
   stockistsByLicence: (status) => `/sales-office/stockists?licence=${encodeURIComponent(status)}`,
+  headquarters: () => '/sales-office/headquarter-list',
   product: (product) => `/products/list?q=${encodeURIComponent(product?.code || product?.name || '')}`,
 })

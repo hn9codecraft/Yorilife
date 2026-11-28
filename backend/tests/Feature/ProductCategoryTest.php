@@ -100,10 +100,23 @@ final class ProductCategoryTest extends FeatureTestCase
         self::assertError($blocked, 422, 'validation_failed');
         self::assertStringContainsString('1 product uses', $blocked['body']['error']['details']['fields']['record']);
 
-        $cleared = $admin->request('PATCH', '/api/products/' . $product['id'], ['name' => 'Yori Cap Plus', 'sku' => '', 'productTypeId' => null, 'productGroupId' => '', 'netRate' => '', 'scheme' => '']);
+        // Rates are not cleared from the product edit: they change only from Rate History.
+        $rateEdit = $admin->request('PATCH', '/api/products/' . $product['id'], ['name' => 'Yori Cap Plus', 'netRate' => '', 'scheme' => '']);
+        self::assertError($rateEdit, 422, 'validation_failed');
+        self::assertSame(['netRate', 'scheme'], array_keys($rateEdit['body']['error']['details']['fields']));
+        $cleared = $admin->request('PATCH', '/api/products/' . $product['id'], ['name' => 'Yori Cap Plus', 'sku' => '', 'productTypeId' => null, 'productGroupId' => '']);
         self::assertSame(200, $cleared['status'], $cleared['raw']);
         self::assertNull($cleared['body']['data']['product']['productGroupId']);
-        self::assertNull($cleared['body']['data']['product']['netRate']);
+        self::assertSame('80.00', $cleared['body']['data']['product']['netRate']);
+        $owner = $this->signedInAs('super_admin', 'owner-product-list@example.test');
+        $withdrawn = $owner->request('POST', '/api/products/' . $product['id'] . '/rates', [
+            'effectiveFrom' => substr(ApiClient::TODAY, 0, 7),
+            'mrp' => '120.50', 'ptr' => '96.40', 'pts' => '86.75', 'scheme' => '', 'netRate' => null,
+            'reason' => 'Net rate and scheme withdrawn',
+        ]);
+        self::assertSame(201, $withdrawn['status'], $withdrawn['raw']);
+        self::assertNull($withdrawn['body']['data']['current']['netRate']);
+        self::assertNull($withdrawn['body']['data']['current']['scheme']);
         self::assertSame(200, $admin->request('POST', '/api/product-groups/' . $groupId . '/delete', [])['status']);
 
         // History records the new fields.

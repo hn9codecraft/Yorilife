@@ -9,17 +9,18 @@ import SegmentedControl from '../../components/SegmentedControl.jsx'
 import BarChart from '../../components/BarChart.jsx'
 import RefreshControl from '../../components/RefreshControl.jsx'
 import ContentSection, { CardGrid } from '../../components/ContentSection.jsx'
+import RateLegend from '../../components/RateLegend.jsx'
 import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
 import { CellStack, StatusTag } from '../../components/TableCells.jsx'
 import useUrlFilters from '../../hooks/useUrlFilters.js'
 import useLiveData from '../../hooks/useLiveData.js'
-import { MONTHS, financialYearOptions } from '../../data/bonusCalc.js'
+import { fyMonthLabel, fyMonthOptions, financialYearOptions } from '../../data/bonusCalc.js'
+import { ratePeriodForMonth } from '../../data/productRates.js'
 import { formatDate } from '../../data/stockists.js'
 import { formatCompact } from '../../utils/chart.js'
 import {
   DASHBOARD_FILTER_DEFAULTS,
   LICENCE_BUCKETS,
-  MONTH_OPTIONS,
   dashboardLinks,
   dashboardQuery,
   formatAmount,
@@ -27,18 +28,13 @@ import {
   formatQty,
   headquartersForState,
   licenceDueText,
-  percentChange,
+  salesCards,
 } from '../../data/dashboard.js'
 
 const EMPTY = []
 
-function monthLabel(value) {
-  return MONTHS.find((month) => String(month.value) === String(value))?.label ?? ''
-}
-
-function trendFor(pair, comparison) {
-  const change = percentChange(pair?.current, pair?.previous)
-  return { trend: { direction: change.direction, text: change.text }, hint: comparison ? `vs ${comparison.label}` : null }
+function monthLabel(value, fy) {
+  return fyMonthLabel(fy, value) || ''
 }
 
 function DashboardSkeleton() {
@@ -67,8 +63,8 @@ function rankColumn() {
 
 function figureColumns() {
   return [
-    { key: 'salesQty', header: 'Sales Qty', width: 'money', sticky: 'end', render: (row) => formatQty(row.salesQty) },
-    { key: 'bonus', header: 'Bonus', width: 'money', sticky: 'end', render: (row) => formatAmount(row.bonus) },
+    { key: 'salesQty', header: 'Sales Qty', width: 'money', render: (row) => formatQty(row.salesQty) },
+    { key: 'bonus', header: 'Bonus', width: 'money', render: (row) => formatAmount(row.bonus) },
   ]
 }
 
@@ -82,6 +78,7 @@ function TopTable({ title, caption, rows, nameColumn, emptyText, viewAll }) {
       <DataTable
         caption={caption}
         striped
+        fit
         columns={[rankColumn(), nameColumn, ...figureColumns()]}
         rows={withRank(rows)}
         emptyIcon="bi-bar-chart"
@@ -94,24 +91,25 @@ function TopTable({ title, caption, rows, nameColumn, emptyText, viewAll }) {
 
 function SalesSection({ sales, year, month, onPickMonth }) {
   const [metric, setMetric] = useState('salesQty')
-  const { kpis, comparison } = sales
-  const qty = trendFor(kpis.salesQty, comparison)
-  const bonus = trendFor(kpis.bonus, comparison)
-  const stock = trendFor(kpis.openingPurchase, comparison)
-  const value = trendFor(kpis.salesValue, comparison)
-  const active = trendFor(kpis.activeStockists, comparison)
+  const { kpis } = sales
   const chartItems = sales.trend.map((point) => ({ key: String(point.month), label: point.label, short: point.short, value: point[metric] }))
-  const period = month ? `${monthLabel(month)} · FY ${year}` : `FY ${year}`
+  const period = month ? `${monthLabel(month, year)} · FY ${year}` : `FY ${year}`
+  // Which product rates the figures use (Rate History): the month's period, or every period of the year.
+  const ratePeriods = sales.ratePeriods ?? []
+  const monthPeriod = month ? ratePeriodForMonth(ratePeriods, month) : null
+  const shownPeriods = monthPeriod ? [monthPeriod] : ratePeriods
+  const shownChanges = month ? [] : (sales.rateChanges ?? [])
 
   return (
-    <ContentSection title="Sales performance" note={`From Bonus Calc · ${period}`} id="dashboard-sales">
-      <StatCardGroup label="Sales figures">
-        <StatCard label="Total Sales Qty" value={formatQty(kpis.salesQty.current)} {...qty} tone="info" to={dashboardLinks.bonusCalc(year)} />
-        <StatCard label="Total Bonus" value={formatAmount(kpis.bonus.current)} {...bonus} tone="primary" to={dashboardLinks.bonusCalc(year)} />
-        <StatCard label="Opening + New Purchase" value={formatQty(kpis.openingPurchase.current)} {...stock} tone="warning" to={dashboardLinks.bonusCalc(year)} />
-        <StatCard label="Total Sales Value" value={formatAmount(kpis.salesValue.current)} {...value} tone="success" to={dashboardLinks.bonusCalc(year)} />
-        <StatCard label="Active Stockists" value={formatCount(kpis.activeStockists.current)} {...active} tone="accent" to="/sales-office/stockists" />
-      </StatCardGroup>
+    <>
+      <ContentSection title="Sales performance" note={`From Bonus Calc · ${period}`} id="dashboard-sales">
+        <StatCardGroup label="Sales figures">
+          {salesCards(kpis, year).map((card) => (
+            <StatCard key={card.key} label={card.label} value={card.value} tone={card.tone} to={card.to} />
+          ))}
+        </StatCardGroup>
+        <RateLegend compact periods={shownPeriods} changes={shownChanges} />
+      </ContentSection>
 
       <TableCard
         title={`Monthly trend · FY ${year}`}
@@ -138,7 +136,7 @@ function SalesSection({ sales, year, month, onPickMonth }) {
         </div>
       </TableCard>
 
-      <CardGrid columns={3}>
+      <CardGrid columns={2}>
         <TopTable
           title="Top 10 Employees"
           caption="Top 10 employees by sales quantity"
@@ -184,8 +182,23 @@ function SalesSection({ sales, year, month, onPickMonth }) {
             ),
           }}
         />
+        <TopTable
+          title="Top 10 Headquarters"
+          caption="Top 10 headquarters by sales quantity"
+          rows={sales.topHeadquarters ?? EMPTY}
+          emptyText="No headquarters sales in this period"
+          nameColumn={{
+            key: 'name',
+            header: 'Headquarters',
+            render: (row) => (
+              <Link className="table-link" to={dashboardLinks.headquarters(row)}>
+                <CellStack primary={row.name} secondary={row.stateName} strong />
+              </Link>
+            ),
+          }}
+        />
       </CardGrid>
-    </ContentSection>
+    </>
   )
 }
 
@@ -193,14 +206,15 @@ function CountsSection({ counts }) {
   return (
     <ContentSection title="Records" note="Live counts. Deleted records are not counted." id="dashboard-records">
       <StatCardGroup label="Record counts">
-        {counts.stockists !== undefined && <StatCard label="Stockists" value={formatCount(counts.stockists)} hint="Stockist Entry" to="/sales-office/stockists" />}
-        {counts.employees !== undefined && <StatCard label="Employees" value={formatCount(counts.employees)} hint="Employee List" to="/sales-office/employees" />}
-        {counts.products !== undefined && <StatCard label="Products" value={formatCount(counts.products)} hint="Product List" to="/products/list" />}
+        {counts.stockists !== undefined && <StatCard label="Stockists" value={formatCount(counts.stockists)} hint="Stockist Entry" tone="cyan" to="/sales-office/stockists" />}
+        {counts.employees !== undefined && <StatCard label="Employees" value={formatCount(counts.employees)} hint="Employee List" tone="violet" to="/sales-office/employees" />}
+        {counts.products !== undefined && <StatCard label="Products" value={formatCount(counts.products)} hint="Product List" tone="info" to="/products/list" />}
         {counts.headquarters !== undefined && (
           <StatCard
             label="Headquarters"
             value={formatCount(counts.headquarters)}
             hint={`in ${formatCount(counts.statesWithHeadquarters)} ${counts.statesWithHeadquarters === 1 ? 'state' : 'states'}`}
+            tone="success"
             to="/sales-office/headquarter-list"
           />
         )}
@@ -216,19 +230,21 @@ function AlertsSection({ alerts }) {
   const bucket = Object.fromEntries(LICENCE_BUCKETS.map((item) => [item.key, item]))
 
   return (
-    <ContentSection title="Alerts" note="Drug 20B, Drug 21B, Food and FSSAI licences expired or due within 90 days" id="dashboard-alerts">
-      <StatCardGroup label="Licence expiry">
-        {LICENCE_BUCKETS.map((item) => (
-          <StatCard
-            key={item.key}
-            label={`Licences ${item.label.toLowerCase()}`}
-            value={formatCount(licences[item.key])}
-            hint={item.key === 'expired' ? 'Renew now' : 'Valid-up-to date'}
-            tone={item.cardTone}
-            to={BUCKET_LINK[item.key] ? dashboardLinks.stockistsByLicence(BUCKET_LINK[item.key]) : '/sales-office/stockists'}
-          />
-        ))}
-      </StatCardGroup>
+    <>
+      <ContentSection title="Alerts" note="Drug 20B, Drug 21B, Food and FSSAI licences expired or due within 90 days" id="dashboard-alerts">
+        <StatCardGroup label="Licence expiry">
+          {LICENCE_BUCKETS.map((item) => (
+            <StatCard
+              key={item.key}
+              label={`Licences ${item.label.toLowerCase()}`}
+              value={formatCount(licences[item.key])}
+              hint={item.key === 'expired' ? 'Renew now' : 'Valid-up-to date'}
+              tone={item.cardTone}
+              to={BUCKET_LINK[item.key] ? dashboardLinks.stockistsByLicence(BUCKET_LINK[item.key]) : '/sales-office/stockists'}
+            />
+          ))}
+        </StatCardGroup>
+      </ContentSection>
 
       <TableCard title="Licence Expiry" count={licences.total}>
         <DataTable
@@ -259,7 +275,7 @@ function AlertsSection({ alerts }) {
           emptyText="No licences due in the next 90 days"
         />
       </TableCard>
-    </ContentSection>
+    </>
   )
 }
 
@@ -277,7 +293,7 @@ export default function DashboardPage() {
 
   const nameOf = (list, id) => list.find((item) => String(item.id) === String(id))?.name ?? ''
   const chips = [
-    month && { key: 'month', label: `Month: ${monthLabel(month)}`, onRemove: () => setFilter('month', '') },
+    month && { key: 'month', label: `Month: ${monthLabel(month, year)}`, onRemove: () => setFilter('month', '') },
     filters.state && { key: 'state', label: `State: ${nameOf(options.states, filters.state)}`, onRemove: () => setFilter({ state: '', hq: '' }) },
     filters.hq && { key: 'hq', label: `Headquarter: ${nameOf(options.headquarters, filters.hq)}`, onRemove: () => setFilter('hq', '') },
     filters.employee && { key: 'employee', label: `Employee: ${nameOf(options.employees, filters.employee)}`, onRemove: () => setFilter('employee', '') },
@@ -309,7 +325,7 @@ export default function DashboardPage() {
               ariaLabel="Month"
               value={month}
               onChange={(value) => setFilter('month', value)}
-              options={MONTH_OPTIONS}
+              options={fyMonthOptions(year)}
               placeholder="All months"
               className="filter-bar__control"
             />

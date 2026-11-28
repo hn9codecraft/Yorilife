@@ -286,7 +286,7 @@ export default function MasterSheetPage() {
     >
       <DataStatusNotice />
 
-      <div className="card mb-4">
+      <div className="card">
         <div className="card-body d-flex flex-wrap align-items-end gap-3">
           <div className="toolbar__field">
             <label htmlFor={yearSelectId} className="form-label">Financial year</label>

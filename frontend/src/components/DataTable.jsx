@@ -14,7 +14,12 @@ import { measureNameColumnWidth, stickyEndRight, tableMinWidth } from '../utils/
  *   truncate  one line with … ; the tooltip is title(row) or the rendered text
  *   compact   as narrow as its content (one line); wide columns take the rest
  *   key 'actions' is always compact, right-aligned and on one line.
+ *   headerNode  optional JSX shown in the header cell instead of `header` (e.g. a month with a lock icon);
+ *             `header` stays plain text for sort labels and the stacked phone layout.
  * striped (optional): zebra rows.
+ * fit (optional): for narrow panels (the Dashboard top-10 tables). The table fills its panel with no sideways scroll:
+ *   text columns wrap, 'money' columns stay on one line, nothing is pinned and there is no blank filler column.
+ *   Use it instead of a min-width table when the panel is only about a third to half of the page.
  * nameColumn (optional): shared width for the pinned first column, from
  *   measureNameColumnWidth. Sibling tables pass the same value so they line up.
  *   Without it, the column is measured from this table's own header and cells.
@@ -77,6 +82,32 @@ function SelectCheckbox({ checked, indeterminate = false, onChange, label, disab
   )
 }
 
+
+/** Pixel width of the Actions column: the widest button row plus cell padding. */
+function measureActionsColumnWidth(table) {
+  const cells = [...table.querySelectorAll('.table-col--actions')]
+  if (cells.length === 0) return undefined
+  let content = 0
+  let padded = false
+  for (const cell of cells) {
+    const inner = cell.querySelector('.table-actions')
+    if (inner) {
+      content = Math.max(content, inner.getBoundingClientRect().width)
+      padded = true
+    } else {
+      content = Math.max(content, cell.scrollWidth)
+    }
+  }
+  if (content <= 0) return undefined
+  let extra = 0
+  if (padded) {
+    const style = getComputedStyle(cells[0])
+    extra = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+      + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
+  }
+  return `${Math.ceil(content + extra)}px`
+}
+
 /**
  * Mark the scroll wrapper with is-scrolled-start / has-more-end so pinned
  * columns show an edge shadow only while content is hidden behind them.
@@ -104,20 +135,24 @@ function useScrollEdges(ref, deps) {
 }
 
 
-export default function DataTable({ columns, rows, caption, empty, emptyText = 'No records yet.', emptyHint = null, emptyIcon = 'bi-inbox', emptyAction = null, rowKey = (row) => row.id, rowClassName = null, sort = null, onSort = null, selection = null, renderAfterRow = null, striped = false, nameColumn, scroll = false, scrollAfter = 10 }) {
+export default function DataTable({ columns, rows, caption, empty, emptyText = 'No records yet.', emptyHint = null, emptyIcon = 'bi-inbox', emptyAction = null, rowKey = (row) => row.id, rowClassName = null, sort = null, onSort = null, selection = null, renderAfterRow = null, striped = false, fit = false, nameColumn, scroll = false, scrollAfter = 10, onRowClick = null }) {
   const boxRef = useRef(null)
   const showEmpty = rows.length === 0 && Boolean(empty)
   const [measuredName, setMeasuredName] = useState(nameColumn)
   useScrollEdges(boxRef, [showEmpty, rows.length, columns.length])
   useLayoutEffect(() => {
     const table = boxRef.current?.querySelector('table')
-    if (!table || scroll) return undefined
-    const labels = [...table.querySelectorAll('.table-col--sticky-start')].map((cell) => cell.innerText.replace(/\s+/g, ' ').trim())
-    const width = nameColumn || measureNameColumnWidth(labels)
-    if (width) {
-      table.style.setProperty('--table-name-col', width)
-      setMeasuredName(width)
+    if (!table) return undefined
+    if (!scroll) {
+      const labels = [...table.querySelectorAll('.table-col--sticky-start')].map((cell) => cell.innerText.replace(/\s+/g, ' ').trim())
+      const width = nameColumn || measureNameColumnWidth(labels)
+      if (width) {
+        table.style.setProperty('--table-name-col', width)
+        setMeasuredName(width)
+      }
     }
+    const actionWidth = measureActionsColumnWidth(table)
+    if (actionWidth) table.style.setProperty('--table-col-actions', actionWidth)
     return undefined
   }, [nameColumn, scroll, rows, columns])
   if (showEmpty) return empty
@@ -137,9 +172,10 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
       column.sticky === 'end' && column.key === stickyEndLast && 'table-col--sticky-end-last',
       column.key === 'actions' && 'table-col--actions',
       column.compact && 'table-col--compact',
+      column.className,
     ].filter(Boolean).join(' ') || undefined
   const cellStyle = (column) => (column.sticky === 'end' ? { right: stickyEndRight(columns, column) } : undefined)
-  const showFill = !scrolling
+  const showFill = !scrolling && !fit
   const fillAt = columns.findIndex((column) => column.sticky === 'end')
   const columnCount = columns.length + (selection ? 1 : 0) + (showFill ? 1 : 0)
   const stickyStart = columns.some((column) => column.sticky === 'start')
@@ -148,6 +184,7 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
     striped && 'table--striped',
     stickyStart && 'table--sticky-start',
     showFill && 'table--banded',
+    fit && 'table--fit',
     selection && 'table--has-select',
   ].filter(Boolean).join(' ')
   const nameWidth = nameColumn || measuredName
@@ -163,7 +200,7 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
 
   return (
     <div ref={boxRef} className={`table-container${scrolling ? ' table-container--scroll' : ''}`}>
-      <table className={tableClass} style={{ minWidth: tableMinWidth(columns, Boolean(selection), nameWidth), '--table-name-col': nameWidth }}>
+      <table className={tableClass} style={fit ? undefined : { minWidth: tableMinWidth(columns, Boolean(selection), nameWidth), '--table-name-col': nameWidth }}>
         {caption && <caption className="visually-hidden">{caption}</caption>}
         <thead>
           <tr>
@@ -185,7 +222,7 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
                       {column.header}
                       <i className={`bi ${sort?.key === column.key ? (sort.direction === 'asc' ? 'bi-sort-up' : 'bi-sort-down') : 'bi-arrow-down-up'}`} aria-hidden="true" />
                     </button>
-                  ) : column.header}
+                  ) : (column.headerNode ?? column.header)}
                 </th>
               ) : <th key="__fill" className="table-col--fill" aria-hidden="true" />)}
           </tr>
@@ -204,7 +241,12 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
               const after = renderAfterRow?.(row)
               return (
               <Fragment key={rowKey(row)}>
-              <tr className={[selection?.isSelected(row) ? 'is-selected' : '', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}>
+              <tr
+                className={[selection?.isSelected(row) ? 'is-selected' : '', onRowClick && 'table-row--clickable', rowClassName?.(row)].filter(Boolean).join(' ') || undefined}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={onRowClick ? (event) => { if (!event.target.closest('a, button, input, select, textarea, label')) onRowClick(row) } : undefined}
+                onKeyDown={onRowClick ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onRowClick(row) } } : undefined}
+              >
                 {selection && (
                   <td className="table-select-cell" data-label="Select">
                     <SelectCheckbox

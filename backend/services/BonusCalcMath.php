@@ -11,6 +11,7 @@ namespace App\Services;
  * Total product = opening quantity + new purchase.
  * Bonus amount = product sales × net rate, rounded half up to two places.
  * A missing net rate counts as zero.
+ * The Bonus Calc list shows Sec. Sales Value (secSalesCents / sumSignedCents).
  */
 final class BonusCalcMath
 {
@@ -144,6 +145,116 @@ final class BonusCalcMath
         return [self::fromCents($cents), null];
     }
 
+    /**
+     * Sec. Sales Value of one saved line, in signed cents (a leading "-" when negative), or null
+     * when the line has no value: Sec. Qty or PTS blank, or a scheme that is not "paid+free".
+     * Same rules as frontend/src/utils/bonus.js:
+     *   Sec. Total Value = (Sec. Qty / (paid + free)) x paid x PTS, half up to two places
+     *   Extra Value = Extra Qty x PTS, half up to two places (a blank Extra Qty counts as 0)
+     *   Sec. Sales Value = Sec. Total Value - Extra Value
+     * Plain digit-string arithmetic, no floats and no extension.
+     */
+    public static function secSalesCents(?string $secQty, ?string $scheme, ?string $pts, ?string $extraQty): ?string
+    {
+        if (trim((string) $secQty) === '' || trim((string) $pts) === '') {
+            return null;
+        }
+        if (preg_match('/^(\d+)\s*\+\s*(\d+)$/', trim((string) $scheme), $match) !== 1) {
+            return null;
+        }
+        $paid = ltrim($match[1], '0') ?: '0';
+        $parts = self::stringAdd($match[1], $match[2]);
+        if ($parts === '0' || strlen($parts) > 17) {
+            return null;
+        }
+        $rate = self::cents(trim((string) $pts));
+        $product = self::stringMul(self::stringMul(self::cents(trim((string) $secQty)), $paid), $rate);
+        // floor((qty x paid x rate + 50 x parts) / (100 x parts)) is the half-up value in cents.
+        $total = self::dropTwoDigits(self::divideBySmall(self::stringAdd($product, self::stringMul('50', $parts)), $parts));
+        $extra = trim((string) $extraQty) === ''
+            ? '0'
+            : self::roundDiv100(self::stringMul(self::cents(trim((string) $extraQty)), $rate));
+        $order = self::compareDigits($total, $extra);
+
+        return $order >= 0 ? self::stringSub($total, $extra) : '-' . self::stringSub($extra, $total);
+    }
+
+    /**
+     * Sum of signed cent strings (see secSalesCents) as money text such as "1316.40" or "-12.50".
+     * Null when no line has a value, so an empty month shows a dash.
+     *
+     * @param list<?string> $signedCents
+     */
+    public static function sumSignedCents(array $signedCents): ?string
+    {
+        $positive = '0';
+        $negative = '0';
+        $any = false;
+        foreach ($signedCents as $cents) {
+            if ($cents === null) {
+                continue;
+            }
+            $any = true;
+            if (str_starts_with($cents, '-')) {
+                $negative = self::stringAdd($negative, substr($cents, 1));
+            } else {
+                $positive = self::stringAdd($positive, $cents);
+            }
+        }
+        if (!$any) {
+            return null;
+        }
+        if (self::compareDigits($positive, $negative) >= 0) {
+            return self::fromCents(self::stringSub($positive, $negative));
+        }
+
+        return '-' . self::fromCents(self::stringSub($negative, $positive));
+    }
+
+    private static function dropTwoDigits(string $number): string
+    {
+        return strlen($number) <= 2 ? '0' : (ltrim(substr($number, 0, -2), '0') ?: '0');
+    }
+
+    /** Whole-number division (rounded down) of a digit string by a divisor of at most 17 digits. */
+    private static function divideBySmall(string $number, string $divisor): string
+    {
+        $by = (int) $divisor;
+        $rest = 0;
+        $out = '';
+        foreach (str_split($number) as $digit) {
+            $rest = $rest * 10 + (int) $digit;
+            $out .= (string) intdiv($rest, $by);
+            $rest %= $by;
+        }
+
+        return ltrim($out, '0') ?: '0';
+    }
+
+    /** -1, 0 or 1 for two non-negative digit strings. */
+    private static function compareDigits(string $left, string $right): int
+    {
+        $left = ltrim($left, '0') ?: '0';
+        $right = ltrim($right, '0') ?: '0';
+
+        return strlen($left) <=> strlen($right) ?: strcmp($left, $right) <=> 0;
+    }
+
+    /** left - right for non-negative digit strings with left >= right. */
+    private static function stringSub(string $left, string $right): string
+    {
+        $left = ltrim($left, '0') ?: '0';
+        $right = str_pad(ltrim($right, '0') ?: '0', strlen($left), '0', STR_PAD_LEFT);
+        $borrow = 0;
+        $out = '';
+        for ($i = strlen($left) - 1; $i >= 0; $i--) {
+            $digit = (int) $left[$i] - (int) $right[$i] - $borrow;
+            $borrow = $digit < 0 ? 1 : 0;
+            $out = (string) ($digit + ($borrow * 10)) . $out;
+        }
+
+        return ltrim($out, '0') ?: '0';
+    }
     /** @param list<?string> $amounts */
     public static function sum(array $amounts): string
     {

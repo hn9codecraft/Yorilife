@@ -99,14 +99,6 @@ export default function AnnouncementsListPage() {
       )}
     >
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <div className="mb-3 overflow-auto">
-        <SegmentedControl
-          label="Status"
-          value={tab}
-          onChange={setTab}
-          options={TABS.map((value) => ({ value, label: value === 'all' ? 'All' : ANNOUNCEMENT_STATUS[value].label, count: counts[value] }))}
-        />
-      </div>
       <TableCard
         title={`Announcements (${shown.length})`}
         toolbar={(
@@ -123,6 +115,14 @@ export default function AnnouncementsListPage() {
           </>
         )}
       >
+        <div className="card-body border-bottom overflow-auto">
+          <SegmentedControl
+            label="Status"
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((value) => ({ value, label: value === 'all' ? 'All' : ANNOUNCEMENT_STATUS[value].label, count: counts[value] }))}
+          />
+        </div>
         <DataTable
           caption="Announcements"
           columns={columns}

@@ -131,14 +131,30 @@ final class ProductModuleTest extends FeatureTestCase
         self::assertSame('102.00', $admin->request('GET', '/api/erp')['body']['data']['masterSheet']['2026-2027'][$product]['mrp']);
     }
 
-    public function testSchemeIsProductLevelAndHistoryIsNotDuplicated(): void
+    public function testSchemeIsProductLevelAndChangesOnlyThroughRateHistory(): void
     {
         $admin = $this->signedInAs('admin', 'admin-scheme@example.test');
         $product = $this->makeProduct($admin, 'Scheme Product', 'SCH', '10+5');
-        $saved = $admin->request('PUT', '/api/master-sheet/2026-2027/' . $product, [
+        // Rates have one owner: Rate History. The year sheet cannot change the product scheme.
+        $refused = $admin->request('PUT', '/api/master-sheet/2026-2027/' . $product, [
             'inclusion' => 'included', 'scheme' => '10+7', 'stripPack' => '1x10', 'mrp' => '10',
         ]);
+        self::assertError($refused, 422, 'validation_failed');
+        self::assertArrayHasKey('scheme', $refused['body']['error']['details']['fields']);
+        $saved = $admin->request('PUT', '/api/master-sheet/2026-2027/' . $product, [
+            'inclusion' => 'included', 'scheme' => '10+5', 'stripPack' => '1x10', 'mrp' => '10',
+        ]);
         self::assertSame(200, $saved['status'], $saved['raw']);
+        // Product edit cannot change it either.
+        $patched = $admin->request('PATCH', '/api/products/' . $product, $this->productBody('Scheme Product', 'SCH', $this->groupId($admin), $this->categoryId($admin), '10+7'));
+        self::assertError($patched, 422, 'validation_failed');
+        self::assertArrayHasKey('scheme', $patched['body']['error']['details']['fields']);
+
+        $owner = $this->signedInAs('super_admin', 'owner-scheme@example.test');
+        $rate = $owner->request('POST', '/api/products/' . $product . '/rates', [
+            'effectiveFrom' => substr(ApiClient::TODAY, 0, 7), 'scheme' => '10+7', 'reason' => 'Distributor scheme revised',
+        ]);
+        self::assertSame(201, $rate['status'], $rate['raw']);
 
         $state = $admin->request('GET', '/api/erp')['body']['data'];
         self::assertSame('10+7', $state['products'][0]['scheme']);
@@ -165,12 +181,13 @@ final class ProductModuleTest extends FeatureTestCase
         }
         self::assertCount(1, $schemeRows);
         self::assertSame('10+5', $schemeRows[0]['changes'][0]['from']);
-        self::assertSame('Admin', $schemeRows[0]['by']);
+        self::assertSame('Super Admin', $schemeRows[0]['by']);
         self::assertNotNull($schemeRows[0]['at']);
         foreach ($state['masterSheetHistory'] as $entry) {
             self::assertNotSame('Scheme', $entry['field']);
         }
 
+        // Sending the scheme in force again is not a change.
         $again = $admin->request('PATCH', '/api/products/' . $product, $this->productBody('Scheme Product', 'SCH', $this->groupId($admin), $this->categoryId($admin), '10+7'));
         self::assertSame(200, $again['status'], $again['raw']);
         $after = $admin->request('GET', '/api/products')['body']['data']['productHistory'];

@@ -137,7 +137,7 @@ export default function PrivacyPage() {
         Consent, exports and correction requests are kept. Anonymising masks personal details on the existing row. It does not delete the row, and it does not rewrite the audit hash chain.
       </div>
 
-      <TableCard className="mb-4" title="Record consent">
+      <TableCard title="Record consent">
         <div className="card-body">
         <form onSubmit={saveConsent} className="row g-3">
           <div className="col-md-3">
@@ -173,7 +173,7 @@ export default function PrivacyPage() {
         </div>
       </TableCard>
 
-      <TableCard className="mb-4" title="Open a request">
+      <TableCard title="Open a request">
         <div className="card-body">
         <form onSubmit={openRequest} className="row g-3">
           <div className="col-md-3">
@@ -205,7 +205,7 @@ export default function PrivacyPage() {
         </div>
       </TableCard>
 
-      <TableCard className="mb-4" title="Requests">
+      <TableCard title="Requests">
         {requests.status === 'loading' && <div className="card-body"><LoadingIndicator label="Loading requests…" /></div>}
         {requests.status === 'error' && <div className="card-body"><div className="alert alert-danger mb-0" role="alert">{requests.error.message}</div></div>}
         {requests.status === 'ready' && (
@@ -258,7 +258,7 @@ export default function PrivacyPage() {
       </TableCard>
 
       {exportText && (
-        <TableCard className="mb-4" title="Exported personal data">
+        <TableCard title="Exported personal data">
           <div className="card-body">
           <pre className="mb-0 small text-break">{exportText}</pre>
           </div>

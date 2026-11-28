@@ -61,7 +61,7 @@ export default function TextListField({
             const name = itemLabel(index)
             return (
               <li key={row.key} className="d-flex align-items-center gap-2">
-                <span className="text-secondary small text-end flex-shrink-0" style={{ minWidth: '1.5rem' }} aria-hidden="true">{index + 1}.</span>
+                <span className="text-secondary small text-end flex-shrink-0 text-list__index" aria-hidden="true">{index + 1}.</span>
                 <input
                   id={index === 0 ? id : undefined}
                   type="text"
@@ -89,7 +89,7 @@ export default function TextListField({
           })}
           {fixedRows.map((row) => (
             <li key={row.key ?? row.value} className="d-flex align-items-center gap-2" title={row.note}>
-              <span className="text-secondary small text-end flex-shrink-0" style={{ minWidth: '1.5rem' }} aria-hidden="true">
+              <span className="text-secondary small text-end flex-shrink-0 text-list__index" aria-hidden="true">
                 <i className="bi bi-lock-fill" />
               </span>
               <div className="input-group">

@@ -114,10 +114,29 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
-  --line-height-tight: 1.25;
-  --line-height-base: 1.55;
+  --line-height-none: 1;             /* single-line icons and glyphs */
+  --line-height-tight: 1.25;         /* headings, big figures */
+  --line-height-snug: 1.35;          /* compact UI text: menu items, chips, tags, cells */
+  --line-height-base: 1.55;          /* body text */
+  --letter-spacing-label: 0.06em;    /* uppercase labels and table headers */
+
+  /* Type roles: the one scale every page uses (theme.css section 2 applies them).
+     Page title and h1-h6 share the fluid sizes above; body text is one size. */
+  --font-size-page-title: var(--font-size-2xl);   /* h1 inside the page header panel */
+  --font-size-h1: var(--font-size-3xl);
+  --font-size-h2: var(--font-size-2xl);
+  --font-size-h3: var(--font-size-xl);
+  --font-size-h4: var(--font-size-lg);
+  --font-size-h5: var(--font-size-md);
+  --font-size-h6: var(--font-size-base);
+  --font-size-body: var(--font-size-base);        /* paragraphs, table cells, inputs' text */
+  --font-size-small: var(--font-size-sm);         /* helper text, secondary lines */
+  --font-size-label: var(--font-size-sm);         /* form labels, button text in small buttons */
+  --font-size-caption: var(--font-size-xs);       /* table headers, eyebrows, notes */
 
   /* ---- Spacing (4px scale) ------------------------------------------- */
+  --space-px: 0.0625rem;             /* 1px hairline padding (chips, tags) */
+  --space-0-5: 0.125rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -160,15 +179,16 @@
 
   /* ---- Data tables (components/DataTable.jsx, theme.css "Data tables") --
      Colours derive from the surface/text tokens, so dark mode follows. */
-  --table-font-size: var(--font-size-sm);
-  --table-header-font-size: var(--font-size-xs);
-  --table-secondary-font-size: var(--font-size-xs);
+  --table-font-size: var(--font-size-small);
+  --table-header-font-size: var(--font-size-caption);
+  --table-secondary-font-size: var(--font-size-caption);
   --table-cell-padding-y: 0.625rem;
   --table-cell-padding-x: 0.75rem;
   --table-row-height: 3.25rem;                 /* min height of a body row */
   --table-stripe-bg: color-mix(in srgb, var(--color-surface-muted) 45%, var(--color-surface));
   --table-sticky-bg: var(--color-surface);
-  --table-sticky-shadow: rgba(var(--color-text-rgb), 0.14);
+  --table-sticky-shadow-width: 10px;
+  --table-sticky-shadow: rgba(var(--color-text-rgb), 0.10);
   --table-scroll-max-height: max(22rem, calc(100vh - 17rem));
   --table-select-col-width: 2.75rem;
   --table-col-sm: 7rem;                        /* column min-widths */
@@ -180,14 +200,20 @@
 
   --table-col-money: 7.5rem;                   /* MRP / PTR / amounts, right-aligned */
   --table-col-auto: 6rem;                      /* columns without a width, for the table min-width */
-  --table-col-actions: 7rem;                   /* two icon buttons plus the cell's horizontal padding */
+  --table-col-actions: 9.25rem;                /* up to three icon buttons plus the cell's horizontal padding; DataTable may override with the measured width */
   --table-col-pinned-min: 8.75rem;             /* pinned first column: sizes to content ... */
   --table-col-pinned-max: 17.5rem;             /* ... up to this, then … + tooltip */
   --bonus-qty-width: 5.75rem;                  /* OP / purchase / sales inputs, all the same width */
   --bonus-month-col: 9.25rem;                  /* a month amount stays on one line, including ₹ */
   /* ---- Dashboard ------------------------------------------------------ */
-  --dashboard-section-gap: var(--space-6);
-  --stat-card-tint: 8%;                          /* StatCard tone wash over the surface colour */
+  --panel-gap: var(--space-5);                  /* one gap between the panels of a page (20px) */
+  --stat-card-value-size: 1.25rem;               /* the big figure of every StatCard, one size everywhere (20px) */
+  --stat-card-value-line-height: var(--line-height-tight);
+  --stat-card-wash-from: 17%;                    /* StatCard tone wash: tone share at the top left ... */
+  --stat-card-wash-to: 6%;                       /* ... and at the bottom right, mixed into the surface */
+  --stat-card-wash-border: 32%;                  /* tone share in the card border */
+  --color-violet: #7048c8;                       /* Extra StatCard tones: violet and cyan */
+  --color-cyan: #0b87a6;
   --bar-chart-height: 15rem;
   --bar-chart-label-space: 1.5rem;
   --bar-chart-gap: var(--space-2);
@@ -200,13 +226,19 @@
   --control-padding-x: 0.75rem;
   --control-icon-offset: 0.75rem;              /* search / caret icon from the edge */
   --control-icon-space: 2.25rem;               /* input padding next to an icon */
+  --control-actions-space: 4rem;               /* input padding next to its clear + caret buttons */
   --toolbar-gap: var(--space-2);
   --toolbar-padding-y: var(--space-3);
   --toolbar-padding-x: var(--space-4);
   --toolbar-search-min: 15rem;                 /* fits "Search name or SKU" */
-  --toolbar-search-max: 24rem;
-  --toolbar-control-min: 11rem;                /* dropdown filters */
-  --toolbar-control-max: 16rem;
+  --toolbar-search-max: 24rem;                 /* unused on the FilterBar row (search flexes) */
+  /* Dropdown filters: wide enough for "All financial years" / "All product types"
+     plus left padding and the caret. A selected value is usually shorter; when
+     the clear button is shown the input uses --control-actions-space instead.
+     Filters share leftover space evenly; they have no max on the FilterBar row
+     so a wrapped row fills the width instead of leaving a ragged gap. */
+  --toolbar-control-min: calc(18ch + var(--control-padding-x) + var(--control-icon-space) + 2px);
+  --toolbar-control-max: 16rem;                /* older .toolbar / list-filter caps */
   --toolbar-icon-button-size: var(--control-height);
   --toolbar-icon-size: 1.25rem;
   --toolbar-icon-button-color: var(--color-text);
@@ -226,7 +258,6 @@
   --table-empty-padding: var(--space-8) var(--space-4);
 
   /* ---- Stacked list cards (components/TableSection.jsx) ---- */
-  --table-section-gap: var(--space-8);         /* space between stacked list cards (32px) */
 
   /* ---- Breakpoints (reference only — CSS vars can't be used in @media).
      Mirror Bootstrap 5: sm 576, md 768, lg 992, xl 1200, xxl 1400. ---- */
@@ -368,12 +399,18 @@
   --color-info-text: #b9d0fa;        /* 10.6:1 on surface */
 
   --color-overlay: rgba(0, 0, 0, 0.62);
-  --stat-card-tint: 13%;             /* StatCard tone wash: a little stronger so tones stay distinct on dark surfaces */
+  --stat-card-wash-from: 26%;        /* StatCard wash: stronger on dark surfaces so tones stay distinct */
+  --stat-card-wash-to: 9%;
+  --stat-card-wash-border: 45%;
+  --color-violet: #a78bfa;
+  --color-cyan: #4cc9e4;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  --table-sticky-shadow: rgba(0, 0, 0, 0.28);
 
   --bs-primary-text-emphasis: var(--color-on-subtle);
   --bs-secondary-text-emphasis: var(--color-secondary);

@@ -16,9 +16,19 @@ use App\Utils\HttpException;
  * on the product list does not change a month that was already saved.
  * Bonus amount = product sales × stored net rate (two decimal places, half up).
  * Total product = opening quantity + new purchase.
+ * Sec. Qty, Extra Qty and Closing Stock are optional typed quantities (null when
+ * empty). The values built from them (Sec. Total Value and so on) are computed
+ * on screen and are not stored.
  */
 final class BonusCalcService
 {
+    /** Typed month columns that may stay empty: input field => [column, label]. Computed values are never stored. */
+    private const SHEET_QUANTITIES = [
+        'secQty' => ['sec_qty', 'Sec. Qty'],
+        'extraQty' => ['extra_qty', 'Extra Qty'],
+        'closingStock' => ['closing_stock', 'Closing Stock'],
+    ];
+
     public function __construct(private readonly BonusCalcRepository $records = new BonusCalcRepository())
     {
     }
@@ -114,6 +124,8 @@ final class BonusCalcService
                 ['employeeId' => 'That employee already has bonus figures for this financial year. Add them on their own row.']
             );
         }
+        // Reassignment moves the saved lines as they are (no quantity or rate changes), so it is
+        // allowed whatever the month locks say: the entry lock only stops adding or editing figures.
 
         $fromId = (int) $current['sales_employee_id'];
         $fromLabel = $this->rowLabel($current);
@@ -190,22 +202,36 @@ final class BonusCalcService
         return $this->presentList($year);
     }
 
-    /** @return array<string, mixed> */
-    public function month(string $yearInput, int $employeeId, string $monthInput): array
+    /** @param array<string, mixed>|null $actor @return array<string, mixed> */
+    public function month(string $yearInput, int $employeeId, string $monthInput, ?array $actor = null): array
     {
         [$year, $month, $employee] = $this->sheetKey($yearInput, $employeeId, $monthInput);
 
-        return $this->presentMonth($year, $month, $employee);
+        return $this->presentMonth($year, $month, $employee, $actor);
     }
 
-    /** @param array<string, mixed> $input @return array<string, mixed> */
-    public function saveMonth(string $yearInput, int $employeeId, string $monthInput, array $input): array
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, mixed>|null $actor
+     * @return array<string, mixed>
+     */
+    public function saveMonth(string $yearInput, int $employeeId, string $monthInput, array $input, ?array $actor = null): array
     {
         [$year, $month, $employee] = $this->sheetKey($yearInput, $employeeId, $monthInput);
+        // Entries close after the cutoff day of the next month, for every role (Super Admin too).
+        if (MonthClock::isEntryLocked($year, $month)) {
+            $label = BonusCalcMath::MONTHS[$month] . ' ' . substr(MonthClock::monthStart($year, $month), 0, 4);
+            throw new HttpException(
+                409,
+                'month_locked',
+                $label . ' is locked: entries closed after ' . MonthClock::dateLabel(MonthClock::entryDeadline($year, $month)) . '. Figures can no longer be added or changed.'
+            );
+        }
         $parsed = $this->parseLines($input);
         $existing = $this->indexLines($this->records->linesForMonth($year, $employeeId, $month));
         $allowedStockists = $this->allowedStockists($employeeId, $existing);
-        $products = $this->records->productsByIds($this->productIdsForSave($parsed, $existing));
+        // New lines take the rates in force for this month (Rate History); saved lines keep theirs.
+        $products = $this->withMonthRates($this->records->productsByIds($this->productIdsForSave($parsed, $existing)), $year, $month);
         $errors = [];
         $seen = [];
         foreach ($parsed as $index => $line) {
@@ -223,9 +249,21 @@ final class BonusCalcService
             $slot = $existing[$line['stockistId']][$line['productId']] ?? null;
             if ($product === null || ($product['deleted_at'] !== null && $slot === null)) {
                 $errors[$prefix . '-productId'] = 'Choose a product from the product list.';
+            } elseif ($slot === null && $this->introducedAfter($product, MonthClock::monthStart($year, $month))) {
+                $introduced = substr((string) $product['introduced_from'], 0, 10);
+                $errors[$prefix . '-productId'] = $product['name'] . ' is introduced in ' . MonthClock::label($introduced) . ', so it cannot be used in ' . MonthClock::label(MonthClock::monthStart($year, $month)) . '.';
             }
             foreach (['openingQty' => 'OP', 'newPurchaseQty' => 'New purchase', 'productSalesQty' => 'Product sales'] as $field => $label) {
                 [, $error] = BonusCalcMath::quantity($line[$field], $label);
+                if ($error !== null) {
+                    $errors[$prefix . '-' . $field] = $error;
+                }
+            }
+            foreach (self::SHEET_QUANTITIES as $field => [, $sheetLabel]) {
+                if (!array_key_exists($field, $line)) {
+                    continue;
+                }
+                [, $error] = $this->optionalQuantity($line[$field], $sheetLabel);
                 if ($error !== null) {
                     $errors[$prefix . '-' . $field] = $error;
                 }
@@ -244,8 +282,16 @@ final class BonusCalcService
                 $opening = BonusCalcMath::quantity($line['openingQty'], 'OP')[0] ?? '0.00';
                 $purchase = BonusCalcMath::quantity($line['newPurchaseQty'], 'New purchase')[0] ?? '0.00';
                 $sales = BonusCalcMath::quantity($line['productSalesQty'], 'Product sales')[0] ?? '0.00';
-                $allZero = $opening === '0.00' && $purchase === '0.00' && $sales === '0.00';
-                if ($allZero) {
+                // A typed value that is not sent again keeps what is stored.
+                $sheet = [];
+                foreach (self::SHEET_QUANTITIES as $field => [$column, $sheetLabel]) {
+                    $sheet[$column] = array_key_exists($field, $line)
+                        ? $this->optionalQuantity($line[$field], $sheetLabel)[0]
+                        : ($slot !== null ? $this->nullableMoney($slot[$column] ?? null) : null);
+                }
+                $allEmpty = $opening === '0.00' && $purchase === '0.00' && $sales === '0.00'
+                    && $sheet['sec_qty'] === null && $sheet['extra_qty'] === null && $sheet['closing_stock'] === null;
+                if ($allEmpty) {
                     if ($slot !== null) {
                         $this->forgetLine($slot, $label);
                         $changed++;
@@ -264,6 +310,9 @@ final class BonusCalcService
                     'Opening qty' => $opening,
                     'New purchase' => $purchase,
                     'Product sales' => $sales,
+                    'Sec. qty' => $sheet['sec_qty'],
+                    'Extra qty' => $sheet['extra_qty'],
+                    'Closing stock' => $sheet['closing_stock'],
                     'Net rate' => $netRate,
                     'Bonus amount' => $bonus,
                 ];
@@ -284,6 +333,9 @@ final class BonusCalcService
                         'opening_qty' => $opening,
                         'new_purchase_qty' => $purchase,
                         'product_sales_qty' => $sales,
+                        'sec_qty' => $sheet['sec_qty'],
+                        'extra_qty' => $sheet['extra_qty'],
+                        'closing_stock' => $sheet['closing_stock'],
                         'bonus_amount' => $bonus,
                     ]);
                     EntityHistory::recordDiff('bonus_calc_line', $id, $this->lineLabel($label, $product['name']), [], $after);
@@ -294,6 +346,9 @@ final class BonusCalcService
                     'Opening qty' => BonusCalcMath::moneyString($slot['opening_qty']),
                     'New purchase' => BonusCalcMath::moneyString($slot['new_purchase_qty']),
                     'Product sales' => BonusCalcMath::moneyString($slot['product_sales_qty']),
+                    'Sec. qty' => $this->nullableMoney($slot['sec_qty'] ?? null),
+                    'Extra qty' => $this->nullableMoney($slot['extra_qty'] ?? null),
+                    'Closing stock' => $this->nullableMoney($slot['closing_stock'] ?? null),
                     'Net rate' => $this->nullableMoney($slot['net_rate']),
                     'Bonus amount' => BonusCalcMath::moneyString($slot['bonus_amount']),
                 ];
@@ -304,6 +359,9 @@ final class BonusCalcService
                     'opening_qty' => $opening,
                     'new_purchase_qty' => $purchase,
                     'product_sales_qty' => $sales,
+                    'sec_qty' => $sheet['sec_qty'],
+                    'extra_qty' => $sheet['extra_qty'],
+                    'closing_stock' => $sheet['closing_stock'],
                     'bonus_amount' => $bonus,
                 ]);
                 EntityHistory::recordDiff('bonus_calc_line', (int) $slot['id'], $this->lineLabel($label, (string) ($slot['product_name'] ?: $product['name'])), $before, $after);
@@ -316,12 +374,113 @@ final class BonusCalcService
                     'targetType' => 'bonus_calc_month',
                     'targetId' => $employeeId,
                     'targetLabel' => $label,
-                    'details' => ['financialYear' => $year, 'month' => $month, 'linesChanged' => $changed],
+                    'details' => [
+                        'financialYear' => $year,
+                        'month' => $month,
+                        'linesChanged' => $changed,
+                    ],
                 ]);
             }
         });
 
-        return $this->presentMonth($year, $month, $employee);
+        return $this->presentMonth($year, $month, $employee, $actor);
+    }
+
+    /** @param array<string, mixed> $product */
+    private function introducedAfter(array $product, string $monthStart): bool
+    {
+        $introduced = $product['introduced_from'] ?? null;
+
+        return $introduced !== null && substr((string) $introduced, 0, 10) > $monthStart;
+    }
+
+    /**
+     * Products with the rates in force in a month of the financial year laid over.
+     *
+     * @param array<int|string, array<string, mixed>> $products
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withMonthRates(array $products, string $year, int $month): array
+    {
+        if ($products === []) {
+            return $products;
+        }
+        $book = ProductRateBook::load(array_map(static fn (array $product): int => (int) $product['id'], array_values($products)));
+        $monthStart = MonthClock::monthStart($year, $month);
+        foreach ($products as $key => $product) {
+            $products[$key] = $book->apply($product, $monthStart);
+        }
+
+        return $products;
+    }
+
+    /**
+     * Month numbers of the financial year whose ENTRIES are locked (after the cutoff day of the next month).
+     *
+     * @return list<int>
+     */
+    private function lockedMonths(string $year): array
+    {
+        $locked = [];
+        foreach (array_keys(BonusCalcMath::MONTHS) as $month) {
+            if (MonthClock::isEntryLocked($year, (int) $month)) {
+                $locked[] = (int) $month;
+            }
+        }
+
+        return $locked;
+    }
+
+    /**
+     * Months that have ended (rates locked) but still accept entries, with the last day to enter.
+     *
+     * @return list<array{month: int, deadline: string, deadlineLabel: string}>
+     */
+    private function entryOpenMonths(string $year): array
+    {
+        $open = [];
+        foreach (array_keys(BonusCalcMath::MONTHS) as $month) {
+            if (MonthClock::isRateLocked($year, (int) $month) && !MonthClock::isEntryLocked($year, (int) $month)) {
+                $deadline = MonthClock::entryDeadline($year, (int) $month);
+                $open[] = ['month' => (int) $month, 'deadline' => $deadline, 'deadlineLabel' => MonthClock::dateLabel($deadline)];
+            }
+        }
+
+        return $open;
+    }
+
+    /** Month numbers whose rates are locked (the month has ended). @return list<int> */
+    private function rateLockedMonths(string $year): array
+    {
+        return array_values(array_filter(
+            array_map('intval', array_keys(BonusCalcMath::MONTHS)),
+            static fn (int $month): bool => MonthClock::isRateLocked($year, $month)
+        ));
+    }
+
+    /**
+     * Products whose rate changes from this month, with the fields that changed.
+     *
+     * @param list<array<string, mixed>> $products
+     * @return list<array{productId: string, productName: string, fields: list<string>}>
+     */
+    private function monthRateChanges(ProductRateBook $book, string $monthStart, array $products): array
+    {
+        $changes = [];
+        $before = MonthClock::previous($monthStart);
+        foreach ($products as $product) {
+            $now = $book->rateFor((int) $product['id'], $monthStart);
+            $was = $book->rateFor((int) $product['id'], $before);
+            if ($now === null || $was === null) {
+                continue;
+            }
+            $fields = ProductRateBook::changedFields($was, $now);
+            if ($fields !== []) {
+                $changes[] = ['productId' => Presenter::id($product['id']), 'productName' => (string) $product['name'], 'fields' => $fields];
+            }
+        }
+
+        return $changes;
     }
 
     public function stockistIsUsed(int $stockistId): bool
@@ -334,24 +493,28 @@ final class BonusCalcService
     {
         $rows = $this->records->rowsForYear($year);
         $ids = array_map(static fn (array $row): int => (int) $row['sales_employee_id'], $rows);
-        $totals = $this->records->monthTotals($year, $ids);
+        $sheetLines = $this->records->sheetLinesForYear($year, $ids);
         $presented = [];
         foreach ($rows as $row) {
             $employeeId = (int) $row['sales_employee_id'];
+            // Each month cell and the total are the Sec. Sales Value (Sec. Total Value - Extra Value)
+            // of the saved lines, so they equal the month page's All stockists Grand total.
+            // A month without a Sec. Qty value is null (shown as a dash).
             $months = [];
-            $amounts = [];
-            $any = false;
+            $yearCents = [];
             foreach (BonusCalcMath::MONTHS as $number => $name) {
                 unset($name);
-                $cell = $totals[$employeeId][$number] ?? null;
-                if ($cell === null || $cell['count'] === 0) {
-                    $months[(string) $number] = null;
-                    continue;
-                }
-                $any = true;
-                $amount = BonusCalcMath::moneyString($cell['total']);
-                $months[(string) $number] = $amount;
-                $amounts[] = $amount;
+                $monthCents = array_map(
+                    static fn (array $line): ?string => BonusCalcMath::secSalesCents(
+                        $line['sec_qty'] === null ? null : (string) $line['sec_qty'],
+                        $line['scheme'] === null ? null : (string) $line['scheme'],
+                        $line['pts'] === null ? null : (string) $line['pts'],
+                        $line['extra_qty'] === null ? null : (string) $line['extra_qty'],
+                    ),
+                    $sheetLines[$employeeId][$number] ?? []
+                );
+                $months[(string) $number] = BonusCalcMath::sumSignedCents($monthCents);
+                array_push($yearCents, ...$monthCents);
             }
             $presented[] = [
                 'id' => Presenter::id($row['id']),
@@ -360,12 +523,27 @@ final class BonusCalcService
                 'employeeName' => $this->displayName($row['employee_name'] ?? null),
                 'employeeCode' => $this->blankToNull($row['employee_code'] ?? null),
                 'months' => $months,
-                'total' => $any ? BonusCalcMath::sum($amounts) : null,
+                'total' => BonusCalcMath::sumSignedCents($yearCents),
             ];
         }
 
+        $changes = ProductRateBook::load()->yearChanges($year, $this->records->productNames());
+
         return [
             'financialYear' => $year,
+            'currentMonth' => MonthClock::key(MonthClock::currentMonth()),
+            // Entry lock (icon on the list) and the rate lock are different: see MonthClock.
+            'lockedMonths' => $this->lockedMonths($year),
+            'rateLockedMonths' => $this->rateLockedMonths($year),
+            'entryOpenMonths' => $this->entryOpenMonths($year),
+            'entryCutoffDay' => MonthClock::ENTRY_CUTOFF_DAY,
+            'rateChanges' => array_map(static fn (array $change): array => [
+                'month' => (int) substr($change['monthStart'], 5, 2),
+                'monthKey' => MonthClock::key($change['monthStart']),
+                'label' => MonthClock::label($change['monthStart']),
+                'products' => $change['products'],
+            ], $changes),
+            'ratePeriods' => ProductRateBook::yearPeriods($year, $changes),
             'rows' => $presented,
             'employees' => array_map(fn (array $row): array => [
                 'id' => Presenter::id($row['id']),
@@ -376,7 +554,8 @@ final class BonusCalcService
     }
 
     /** @param array<string, mixed> $employee @return array<string, mixed> */
-    private function presentMonth(string $year, int $month, array $employee): array
+    /** @param array<string, mixed>|null $actor */
+    private function presentMonth(string $year, int $month, array $employee, ?array $actor = null): array
     {
         $employeeId = (int) $employee['id'];
         $lines = $this->records->linesForMonth($year, $employeeId, $month);
@@ -406,7 +585,15 @@ final class BonusCalcService
             return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? '')) ?: ((int) $a['id'] <=> (int) $b['id']);
         });
 
-        $activeProducts = $this->records->activeProducts();
+        // A product is offered only from the month it is introduced in; lines already saved stay visible.
+        $everyProduct = $this->records->activeProducts();
+        $offered = array_values(array_filter($everyProduct, fn (array $product): bool => !$this->introducedAfter($product, MonthClock::monthStart($year, $month))));
+        $activeProducts = $this->withMonthRates($offered, $year, $month);
+        $book = ProductRateBook::load(array_values(array_unique([
+            ...array_map(static fn (array $product): int => (int) $product['id'], $activeProducts),
+            ...array_map(static fn (array $line): int => (int) $line['product_id'], $lines),
+        ])));
+        $monthStart = MonthClock::monthStart($year, $month);
         $activeIds = [];
         foreach ($activeProducts as $product) {
             $activeIds[(int) $product['id']] = $product;
@@ -432,7 +619,7 @@ final class BonusCalcService
             }
             $presentedLines = [];
             foreach ($products as $product) {
-                $presentedLines[] = $this->presentLine($stockist, $product, $saved[(int) $product['id']] ?? null);
+                $presentedLines[] = $this->presentLine($stockist, $product, $saved[(int) $product['id']] ?? null, $book->rateFor((int) $product['id'], $monthStart));
             }
             $sections[] = [
                 'id' => Presenter::id($stockist['id']),
@@ -457,6 +644,16 @@ final class BonusCalcService
             ],
             'stockists' => $sections,
             'productsEmpty' => $activeProducts === [],
+            // Products that exist but are introduced in a later month (not offered yet).
+            'productsLater' => count($everyProduct) - count($offered),
+            'monthKey' => MonthClock::key($monthStart),
+            'currentMonth' => MonthClock::key(MonthClock::currentMonth()),
+            // locked = entries closed for everyone; rateLocked = the month has ended (rates never change).
+            'locked' => MonthClock::isEntryLocked($year, $month),
+            'rateLocked' => MonthClock::isRateLocked($year, $month),
+            'entryDeadline' => MonthClock::entryDeadline($year, $month),
+            'entryDeadlineLabel' => MonthClock::dateLabel(MonthClock::entryDeadline($year, $month)),
+            'rateChanges' => $this->monthRateChanges($book, $monthStart, $activeProducts),
         ];
     }
 
@@ -466,7 +663,7 @@ final class BonusCalcService
      * @param array<string, mixed>|null $saved
      * @return array<string, mixed>
      */
-    private function presentLine(array $stockist, array $product, ?array $saved): array
+    private function presentLine(array $stockist, array $product, ?array $saved, ?array $rate = null): array
     {
         $source = $saved ?? $product;
         $savedRow = $saved !== null;
@@ -497,9 +694,18 @@ final class BonusCalcService
             'openingQty' => $opening,
             'newPurchaseQty' => $purchase,
             'productSalesQty' => $sales,
+            'secQty' => $savedRow ? $this->nullableMoney($saved['sec_qty'] ?? null) : null,
+            'extraQty' => $savedRow ? $this->nullableMoney($saved['extra_qty'] ?? null) : null,
+            'closingStock' => $savedRow ? $this->nullableMoney($saved['closing_stock'] ?? null) : null,
             'totalProduct' => $totalProduct,
             'bonusAmount' => $bonus,
             'saved' => $savedRow,
+            // Which rate the line uses: the Rate History row in force this month.
+            // A saved line keeps the rates it was saved with; rateDiffers flags a
+            // saved line whose rates are not the month's rate (saved before it).
+            'rateFrom' => $rate === null ? null : MonthClock::key((string) $rate['effective_from']),
+            'rateFromLabel' => $rate === null ? null : MonthClock::label((string) $rate['effective_from']),
+            'rateDiffers' => $savedRow && $rate !== null && ProductRateBook::values($saved) !== ProductRateBook::values($rate),
         ];
     }
 
@@ -523,7 +729,7 @@ final class BonusCalcService
                 throw HttpException::validation(['lines' => 'Enter the month figures.']);
             }
             $lineErrors = [];
-            Input::onlyFields($line, ['stockistId', 'productId', 'openingQty', 'newPurchaseQty', 'productSalesQty'], $lineErrors);
+            Input::onlyFields($line, ['stockistId', 'productId', 'openingQty', 'newPurchaseQty', 'productSalesQty', ...array_keys(self::SHEET_QUANTITIES)], $lineErrors);
             $stockistId = Input::id($line['stockistId'] ?? null);
             $productId = Input::id($line['productId'] ?? null);
             if ($stockistId === null) {
@@ -535,13 +741,19 @@ final class BonusCalcService
             if ($lineErrors !== []) {
                 throw HttpException::validation($lineErrors);
             }
-            $parsed[] = [
+            $entry = [
                 'stockistId' => (int) $stockistId,
                 'productId' => (int) $productId,
                 'openingQty' => $line['openingQty'] ?? null,
                 'newPurchaseQty' => $line['newPurchaseQty'] ?? null,
                 'productSalesQty' => $line['productSalesQty'] ?? null,
             ];
+            foreach (array_keys(self::SHEET_QUANTITIES) as $field) {
+                if (array_key_exists($field, $line)) {
+                    $entry[$field] = $line[$field];
+                }
+            }
+            $parsed[] = $entry;
         }
 
         return $parsed;
@@ -623,6 +835,9 @@ final class BonusCalcService
             'Opening qty' => BonusCalcMath::moneyString($slot['opening_qty']),
             'New purchase' => BonusCalcMath::moneyString($slot['new_purchase_qty']),
             'Product sales' => BonusCalcMath::moneyString($slot['product_sales_qty']),
+            'Sec. qty' => $this->nullableMoney($slot['sec_qty'] ?? null),
+            'Extra qty' => $this->nullableMoney($slot['extra_qty'] ?? null),
+            'Closing stock' => $this->nullableMoney($slot['closing_stock'] ?? null),
             'Net rate' => $this->nullableMoney($slot['net_rate']),
             'Bonus amount' => BonusCalcMath::moneyString($slot['bonus_amount']),
             'Status' => 'Saved',
@@ -719,6 +934,16 @@ final class BonusCalcService
         $text = trim((string) $value);
 
         return $text === '' ? null : $text;
+    }
+
+    /** A blank stays null (nothing typed); anything else is checked like the other quantities. @return array{0: ?string, 1: ?string} */
+    private function optionalQuantity(mixed $value, string $label): array
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return [null, null];
+        }
+
+        return BonusCalcMath::quantity($value, $label);
     }
 
     private function nullableMoney(mixed $value): ?string

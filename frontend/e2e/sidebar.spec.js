@@ -53,14 +53,14 @@ test('CSV Export is absent and Data Import is reachable from the Sales Office me
 
 test('group contents are preserved (Products, Sales Office, Application Details, System & Audit)', async ({ page }) => {
   const links = (label) => group(page, label).locator(':scope > .sidebar-group__panel > .sidebar-group__list > li > .sidebar-link')
-  await expect(links('Products')).toHaveText(['Category', 'Product'])
+  await expect(links('Products')).toHaveText(['Category', 'Product', 'Rate Changes'])
   await expect(links('Sales Management')).toHaveText(['Bonus Calc'])
   await expect(links('Sales Office')).toHaveText(['Stockist Entry', 'Employee List', 'Headquarter List', 'State List'])
   await expect(group(page, 'Sales Office').getByRole('link', { name: 'Sales Office Hierarchy' })).toHaveCount(0)
   await expect(page.locator('.sidebar-nav > li > a.sidebar-toplink', { hasText: 'State List' })).toHaveCount(0)
   await page.goto('/sales-office/locations')
   await expect(page.locator('h1.page-header__title')).toHaveText('State List')
-  await expect(page.getByRole('table', { name: 'States' }).locator('thead th')).toHaveText(['', 'State Name', 'Location Code', 'Headquarters', 'Actions'])
+  await expect(page.getByRole('table', { name: 'States' }).locator('thead th:not(.table-col--fill)')).toHaveText(['', 'State Name', 'Location Code', 'Headquarters', 'Actions'])
   await expect(page.getByRole('button', { name: 'Add headquarter' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add Headquarters' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Headquarters', exact: true })).toHaveCount(0)
