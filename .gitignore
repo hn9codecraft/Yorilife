@@ -1,0 +1,28 @@
+# Secrets — never commit
+**/.env
+**/.env.*
+!**/.env.example
+backend/storage/app-otp.key
+**/*otp*.csv
+**/*-app-logins*.csv
+
+# Dependencies and local tool state
+**/node_modules/
+mobile/.expo/
+mobile/.claude/
+
+# Local-only artifacts
+backups/*
+!backups/.gitignore
+frontend/frontend/
+frontend/e2e/visual-check-*.spec.js
+frontend/e2e/*.spec.js.off
+mobile/package-lock.json
+*.tar
+
+# Helper / demo seed scripts kept off the repo
+backend/bin/seed-sample.php
+backend/bin/seed-test-scenarios.php
+backend/bin/seed-harsh-dummy.php
+backend/bin/seed-harsh-rate-demo.php
+backend/database/SampleSalesOfficeSeeder.php
