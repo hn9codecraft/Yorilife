@@ -433,6 +433,15 @@ pre code {
   border-left: 1px solid var(--color-border);
 }
 
+/* Reserved empty group (showWhenEmpty): muted text, not a link */
+.sidebar-group__empty-label {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
 .sidebar-group__list > li:first-child {
   margin-top: var(--space-1);
 }
@@ -1682,6 +1691,14 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   height: var(--table-row-height);
 }
 
+.table > tbody > tr.table-subrow > td {
+  height: auto;
+  padding-block: var(--space-2) var(--space-3);
+  background-color: var(--color-surface-muted);
+  box-shadow: inset 3px 0 0 var(--color-border);
+  color: var(--color-text);
+}
+
 /* Zebra rows (Bootstrap paints --bs-table-bg-type with an inset shadow) */
 .table--striped > tbody > tr:nth-of-type(even) > * {
   --bs-table-bg-type: var(--table-stripe-bg);
@@ -1740,6 +1757,7 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   max-width: none;
 }
 
+.table-col--compact { min-width: var(--table-col-compact); }
 .table-col--sm { min-width: var(--table-col-sm); }
 .table-col--md { min-width: var(--table-col-md); }
 .table-col--lg { min-width: var(--table-col-lg); }
@@ -1821,19 +1839,34 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   width: 100%;
 }
 
+/* Year list: many month columns, so the name column ellipsizes sooner than
+   other lists. The measured name width still applies, up to this cap. */
+.bonus-year {
+  --table-col-pinned-max: var(--table-col-pinned-max-dense);
+}
+
 /* Year list: later months stay reachable (sticky Employee / Total / Actions).
-   Always show a contrasting scrollbar so Apr–Dec are clearly off to the side. */
+   Always show a contrasting scrollbar so Apr–Dec are clearly off to the side.
+   overflow-y is not hidden here: this list uses .table-container--scroll
+   (max-height + sticky header). Hidden Y would clip the remaining employees
+   and block the wheel, because this selector wins over
+   .table-container--scroll { overflow: auto }. */
 .bonus-year .table-container {
   overflow-x: scroll;
-  overflow-y: hidden;
   padding-bottom: var(--space-1);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
 }
 
+.bonus-year .table-container.table-container--scroll {
+  overflow-x: scroll;
+  overflow-y: auto;
+}
+
 .bonus-year .table-container::-webkit-scrollbar {
   height: 0.75rem;
+  width: 0.75rem;
 }
 
 .bonus-year .table-container::-webkit-scrollbar-track {
@@ -2445,8 +2478,8 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .filter-bar__fields > .search-field {
-  flex: 1 1 var(--toolbar-search-min);
-  min-width: min(100%, var(--toolbar-search-min));
+  flex: 1 1 var(--filter-bar-search-min);
+  min-width: min(100%, var(--filter-bar-search-min));
   max-width: none;
 }
 
@@ -3014,14 +3047,6 @@ select.filter-bar__control {
   min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
   max-width: min(var(--table-name-col, var(--table-col-pinned-max)), var(--table-col-pinned-max));
   white-space: nowrap;
-}
-
-.bonus-year .table > :not(caption) > tr > .table-col--sticky-start,
-.bonus-sheet .table > :not(caption) > tr > .table-col--sticky-start,
-.table-container--scroll > .table > :not(caption) > tr > .table-col--sticky-start {
-  width: auto;
-  min-width: var(--table-col-pinned-min);
-  max-width: var(--table-col-pinned-max);
 }
 
 /* Off-screen probe used to measure a name column. Matches the table fonts. */
@@ -3958,6 +3983,12 @@ legend.form-label {
   min-width: var(--table-col-money);
 }
 
+/* Total sizes to the amount (or the header), not leftover card width. */
+.bonus-year .table > :not(caption) > tr > .table-col--money.table-col--sticky-end:not(.table-col--actions) {
+  width: max-content;
+  max-width: max-content;
+}
+
 /* An empty month shows a plain dash: no link underline (like the Total column) */
 .bonus-month:has(.bonus-month__empty) {
   text-decoration: none;
@@ -4149,7 +4180,20 @@ legend.form-label {
 }
 
 .rate-legend .chip {
-  max-width: none;
+  max-width: 100%;
+}
+
+/* Rate change notes can be long (several products): wrap inside the card
+   instead of running past its edge. */
+.rate-legend__changes {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rate-legend__changes .chip {
+  border-radius: var(--radius-md);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .rate-legend__changes .chip {
@@ -4164,12 +4208,6 @@ legend.form-label {
 
 .rate-legend__item--muted {
   color: var(--color-text-muted);
-}
-
-.rate-legend--compact {
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  border-bottom: 0;
 }
 
 .table-row--clickable { cursor: pointer; }
@@ -4588,6 +4626,46 @@ legend.form-label {
   .is-sidebar-collapsed .sidebar-toplink.active {
     background-color: var(--color-primary-50);
     box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+
+  /* Keep the brand (logo + ERP) inside the rail so it cannot paint over the search field. */
+  .is-sidebar-collapsed .app-sidebar {
+    overflow: hidden;
+  }
+}
+
+/* Small desktops (992–1199px, e.g. 1024 wide): the sidebar already takes
+   space, so use the full content width with a lighter gutter, and cap the
+   pinned name column lower so wide tables (Bonus Calc months) keep room
+   for their scrolling columns. Wider screens keep the desktop inset. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  :root {
+    --container-max-width: 100%;
+    --container-padding: var(--space-6);
+    --table-col-pinned-max: var(--table-col-pinned-max-compact);
+  }
+
+  /* With several columns pinned at the end (Total + Actions) only the last
+     one stays pinned, so scrolling columns (months) get the room. The fade
+     moves to that last pinned column. */
+  .table > :not(caption) > tr > .table-col--sticky-end:not(.table-col--sticky-end-last) {
+    position: static;
+  }
+
+  .table-container.has-more-end > .table > :not(caption) > tr > .table-col--sticky-end-edge:not(.table-col--sticky-end-last)::before {
+    content: none;
+  }
+
+  .table-container.has-more-end > .table > :not(caption) > tr > .table-col--sticky-end-last::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: var(--table-sticky-shadow-width);
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(to left, var(--table-sticky-shadow), transparent);
   }
 }
 

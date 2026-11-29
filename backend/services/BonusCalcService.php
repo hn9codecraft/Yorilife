@@ -14,11 +14,9 @@ use App\Utils\HttpException;
  * Rates (MRP, PTR, PTS, scheme, net rate, packaging) are copied onto the line
  * the first time it is saved. Later edits keep those rates, so a price change
  * on the product list does not change a month that was already saved.
- * Bonus amount = product sales × stored net rate (two decimal places, half up).
- * Total product = opening quantity + new purchase.
  * Sec. Qty, Extra Qty and Closing Stock are optional typed quantities (null when
- * empty). The values built from them (Sec. Total Value and so on) are computed
- * on screen and are not stored.
+ * empty). The values built from them (Sec. Total Value, Extra Value, Sec. Sales
+ * Value and Closing Stock Value) are computed on screen and are not stored.
  */
 final class BonusCalcService
 {
@@ -253,12 +251,6 @@ final class BonusCalcService
                 $introduced = substr((string) $product['introduced_from'], 0, 10);
                 $errors[$prefix . '-productId'] = $product['name'] . ' is introduced in ' . MonthClock::label($introduced) . ', so it cannot be used in ' . MonthClock::label(MonthClock::monthStart($year, $month)) . '.';
             }
-            foreach (['openingQty' => 'OP', 'newPurchaseQty' => 'New purchase', 'productSalesQty' => 'Product sales'] as $field => $label) {
-                [, $error] = BonusCalcMath::quantity($line[$field], $label);
-                if ($error !== null) {
-                    $errors[$prefix . '-' . $field] = $error;
-                }
-            }
             foreach (self::SHEET_QUANTITIES as $field => [, $sheetLabel]) {
                 if (!array_key_exists($field, $line)) {
                     continue;
@@ -276,12 +268,9 @@ final class BonusCalcService
 
         $label = $this->employeeLabel($employee) . ' · ' . BonusCalcMath::MONTHS[$month] . ' ' . $year;
         $changed = 0;
-        $this->records->transaction(function () use ($parsed, $existing, $products, $year, $employeeId, $month, $label, &$changed): void {
+        $this->records->transaction(function () use ($parsed, $existing, $products, $year, $employeeId, $month, $label, $actor, &$changed): void {
             foreach ($parsed as $line) {
                 $slot = $existing[$line['stockistId']][$line['productId']] ?? null;
-                $opening = BonusCalcMath::quantity($line['openingQty'], 'OP')[0] ?? '0.00';
-                $purchase = BonusCalcMath::quantity($line['newPurchaseQty'], 'New purchase')[0] ?? '0.00';
-                $sales = BonusCalcMath::quantity($line['productSalesQty'], 'Product sales')[0] ?? '0.00';
                 // A typed value that is not sent again keeps what is stored.
                 $sheet = [];
                 foreach (self::SHEET_QUANTITIES as $field => [$column, $sheetLabel]) {
@@ -289,8 +278,7 @@ final class BonusCalcService
                         ? $this->optionalQuantity($line[$field], $sheetLabel)[0]
                         : ($slot !== null ? $this->nullableMoney($slot[$column] ?? null) : null);
                 }
-                $allEmpty = $opening === '0.00' && $purchase === '0.00' && $sales === '0.00'
-                    && $sheet['sec_qty'] === null && $sheet['extra_qty'] === null && $sheet['closing_stock'] === null;
+                $allEmpty = $sheet['sec_qty'] === null && $sheet['extra_qty'] === null && $sheet['closing_stock'] === null;
                 if ($allEmpty) {
                     if ($slot !== null) {
                         $this->forgetLine($slot, $label);
@@ -300,21 +288,11 @@ final class BonusCalcService
                 }
                 $product = $products[$line['productId']];
                 $netRate = $slot !== null ? $this->nullableMoney($slot['net_rate']) : $this->nullableMoney($product['net_rate']);
-                [$bonus, $bonusError] = BonusCalcMath::bonusAmount($sales, $netRate);
-                if ($bonusError !== null || $bonus === null) {
-                    throw HttpException::validation([
-                        's' . $line['stockistId'] . '-p' . $line['productId'] . '-productSalesQty' => $bonusError ?? 'Bonus amount is too large.',
-                    ]);
-                }
                 $after = [
-                    'Opening qty' => $opening,
-                    'New purchase' => $purchase,
-                    'Product sales' => $sales,
                     'Sec. qty' => $sheet['sec_qty'],
                     'Extra qty' => $sheet['extra_qty'],
                     'Closing stock' => $sheet['closing_stock'],
                     'Net rate' => $netRate,
-                    'Bonus amount' => $bonus,
                 ];
                 if ($slot === null) {
                     $id = $this->records->insertLine([
@@ -330,41 +308,41 @@ final class BonusCalcService
                         'pts' => $this->nullableMoney($product['pts']),
                         'scheme' => $product['scheme'],
                         'net_rate' => $netRate,
-                        'opening_qty' => $opening,
-                        'new_purchase_qty' => $purchase,
-                        'product_sales_qty' => $sales,
                         'sec_qty' => $sheet['sec_qty'],
                         'extra_qty' => $sheet['extra_qty'],
                         'closing_stock' => $sheet['closing_stock'],
-                        'bonus_amount' => $bonus,
                     ]);
                     EntityHistory::recordDiff('bonus_calc_line', $id, $this->lineLabel($label, $product['name']), [], $after);
                     $changed++;
                     continue;
                 }
                 $before = [
-                    'Opening qty' => BonusCalcMath::moneyString($slot['opening_qty']),
-                    'New purchase' => BonusCalcMath::moneyString($slot['new_purchase_qty']),
-                    'Product sales' => BonusCalcMath::moneyString($slot['product_sales_qty']),
                     'Sec. qty' => $this->nullableMoney($slot['sec_qty'] ?? null),
                     'Extra qty' => $this->nullableMoney($slot['extra_qty'] ?? null),
                     'Closing stock' => $this->nullableMoney($slot['closing_stock'] ?? null),
                     'Net rate' => $this->nullableMoney($slot['net_rate']),
-                    'Bonus amount' => BonusCalcMath::moneyString($slot['bonus_amount']),
                 ];
                 if ($before === $after) {
                     continue;
                 }
                 $this->records->updateLineQuantities((int) $slot['id'], [
-                    'opening_qty' => $opening,
-                    'new_purchase_qty' => $purchase,
-                    'product_sales_qty' => $sales,
                     'sec_qty' => $sheet['sec_qty'],
                     'extra_qty' => $sheet['extra_qty'],
                     'closing_stock' => $sheet['closing_stock'],
-                    'bonus_amount' => $bonus,
                 ]);
                 EntityHistory::recordDiff('bonus_calc_line', (int) $slot['id'], $this->lineLabel($label, (string) ($slot['product_name'] ?: $product['name'])), $before, $after);
+                (new AppSubmissionService())->onOfficeEdit(
+                    $year,
+                    $employeeId,
+                    $month,
+                    $line['stockistId'],
+                    $line['productId'],
+                    $before['Sec. qty'],
+                    $after['Sec. qty'],
+                    $before['Closing stock'],
+                    $after['Closing stock'],
+                    $actor,
+                );
                 $changed++;
             }
             if ($changed > 0) {
@@ -667,16 +645,7 @@ final class BonusCalcService
     {
         $source = $saved ?? $product;
         $savedRow = $saved !== null;
-        $opening = $savedRow ? BonusCalcMath::moneyString($saved['opening_qty']) : null;
-        $purchase = $savedRow ? BonusCalcMath::moneyString($saved['new_purchase_qty']) : null;
-        $sales = $savedRow ? BonusCalcMath::moneyString($saved['product_sales_qty']) : null;
         $netRate = $this->nullableMoney($source['net_rate'] ?? null);
-        $bonus = null;
-        $totalProduct = null;
-        if ($savedRow && $opening !== null && $purchase !== null && $sales !== null) {
-            $totalProduct = BonusCalcMath::totalProduct($opening, $purchase);
-            $bonus = BonusCalcMath::bonusAmount($sales, $netRate)[0];
-        }
         $name = $savedRow && ($product['deleted_at'] ?? null) !== null
             ? (string) ($saved['product_name'] ?: $product['name'])
             : (string) $product['name'];
@@ -691,14 +660,9 @@ final class BonusCalcService
             'pts' => $this->nullableMoney($source['pts'] ?? null),
             'scheme' => $source['scheme'] ?? null,
             'netRate' => $netRate,
-            'openingQty' => $opening,
-            'newPurchaseQty' => $purchase,
-            'productSalesQty' => $sales,
             'secQty' => $savedRow ? $this->nullableMoney($saved['sec_qty'] ?? null) : null,
             'extraQty' => $savedRow ? $this->nullableMoney($saved['extra_qty'] ?? null) : null,
             'closingStock' => $savedRow ? $this->nullableMoney($saved['closing_stock'] ?? null) : null,
-            'totalProduct' => $totalProduct,
-            'bonusAmount' => $bonus,
             'saved' => $savedRow,
             // Which rate the line uses: the Rate History row in force this month.
             // A saved line keeps the rates it was saved with; rateDiffers flags a
@@ -709,7 +673,7 @@ final class BonusCalcService
         ];
     }
 
-    /** @param array<string, mixed> $input @return list<array{stockistId: int, productId: int, openingQty: mixed, newPurchaseQty: mixed, productSalesQty: mixed}> */
+    /** @param array<string, mixed> $input @return list<array<string, mixed>> */
     private function parseLines(array $input): array
     {
         $errors = [];
@@ -729,7 +693,7 @@ final class BonusCalcService
                 throw HttpException::validation(['lines' => 'Enter the month figures.']);
             }
             $lineErrors = [];
-            Input::onlyFields($line, ['stockistId', 'productId', 'openingQty', 'newPurchaseQty', 'productSalesQty', ...array_keys(self::SHEET_QUANTITIES)], $lineErrors);
+            Input::onlyFields($line, ['stockistId', 'productId', ...array_keys(self::SHEET_QUANTITIES)], $lineErrors);
             $stockistId = Input::id($line['stockistId'] ?? null);
             $productId = Input::id($line['productId'] ?? null);
             if ($stockistId === null) {
@@ -744,9 +708,6 @@ final class BonusCalcService
             $entry = [
                 'stockistId' => (int) $stockistId,
                 'productId' => (int) $productId,
-                'openingQty' => $line['openingQty'] ?? null,
-                'newPurchaseQty' => $line['newPurchaseQty'] ?? null,
-                'productSalesQty' => $line['productSalesQty'] ?? null,
             ];
             foreach (array_keys(self::SHEET_QUANTITIES) as $field) {
                 if (array_key_exists($field, $line)) {
@@ -792,7 +753,7 @@ final class BonusCalcService
     }
 
     /**
-     * @param list<array{stockistId: int, productId: int, openingQty: mixed, newPurchaseQty: mixed, productSalesQty: mixed}> $parsed
+     * @param list<array<string, mixed>> $parsed
      * @param array<int, array<int, array<string, mixed>>> $existing
      * @return list<int>
      */
@@ -832,14 +793,10 @@ final class BonusCalcService
     private function forgetLine(array $slot, string $sheetLabel): void
     {
         $before = [
-            'Opening qty' => BonusCalcMath::moneyString($slot['opening_qty']),
-            'New purchase' => BonusCalcMath::moneyString($slot['new_purchase_qty']),
-            'Product sales' => BonusCalcMath::moneyString($slot['product_sales_qty']),
             'Sec. qty' => $this->nullableMoney($slot['sec_qty'] ?? null),
             'Extra qty' => $this->nullableMoney($slot['extra_qty'] ?? null),
             'Closing stock' => $this->nullableMoney($slot['closing_stock'] ?? null),
             'Net rate' => $this->nullableMoney($slot['net_rate']),
-            'Bonus amount' => BonusCalcMath::moneyString($slot['bonus_amount']),
             'Status' => 'Saved',
         ];
         $this->records->deleteLine((int) $slot['id']);

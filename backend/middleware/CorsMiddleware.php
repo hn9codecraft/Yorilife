@@ -27,7 +27,7 @@ final class CorsMiddleware
         if ($origin !== '' && in_array($origin, $this->allowedOrigins, true)) {
             header('Access-Control-Allow-Origin: ' . $origin);
             header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-            header('Access-Control-Allow-Headers: Content-Type, Accept, X-CSRF-Token');
+            header('Access-Control-Allow-Headers: Content-Type, Accept, X-CSRF-Token, Authorization');
             header('Access-Control-Allow-Credentials: true');
             header('Access-Control-Max-Age: 600');
         }

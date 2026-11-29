@@ -29,6 +29,7 @@ $business = [
     'sales.view', 'sales.manage',
     'imports.manage',
     'announcements.view', 'announcements.manage', 'announcements.publish', 'announcements.reports',
+    'app.approve', 'app.admin',
 ];
 $viewOnly = ['sales_office.view', 'catalogue.view', 'products.view', 'master_sheet.view', 'sales.view'];
 
@@ -63,6 +64,8 @@ return [
         'settings.view' => 'View system settings',
         'settings.edit' => 'Edit company, general and retention settings',
         'privacy.manage' => 'Record consent and handle personal-data requests',
+        'app.approve' => 'Review and approve or reject Yorilife Team app submissions',
+        'app.admin' => 'Handle app password-reset and profile-change requests, and act as fallback approver',
     ],
 
     'roles' => [
@@ -73,5 +76,6 @@ return [
         ],
         'sales_manager' => ['rank' => 50, 'permissions' => [...$viewOnly, 'sales.manage']],
         'sales_user' => ['rank' => 10, 'permissions' => $viewOnly],
+        'field_staff' => ['rank' => 20, 'permissions' => ['app.approve']],
     ],
 ];

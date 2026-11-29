@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Services\BonusCalcMath;
+
 /**
  * Read-only figures for the Dashboard. Every query runs against the live
  * module tables on each request; nothing is copied, cached or snapshotted.
@@ -15,6 +17,11 @@ namespace App\Repositories;
  * deleted anywhere in the app disappears from the Dashboard straight away.
  * Stockists have no soft delete (a delete removes the row), so every stockist
  * row is live.
+ *
+ * Totals match the month sheet: Sec. Qty, Sec. Sales Value (BonusCalcMath),
+ * Closing Stock Value (closing stock × PTS), and active stockists with
+ * Sec. Qty above zero. Those money figures are summed in PHP so they use
+ * the same decimal rules as Bonus Calc (not a SQL float).
  */
 final class DashboardRepository extends Repository
 {
@@ -33,11 +40,7 @@ final class DashboardRepository extends Repository
         JOIN stockists s ON s.id = l.stockist_id
         LEFT JOIN location_headquarters lh ON lh.id = s.location_headquarters_id';
 
-    private const SALES_SUMS = 'COALESCE(SUM(l.product_sales_qty), 0) AS sales_qty,
-        COALESCE(SUM(l.bonus_amount), 0) AS bonus,
-        COALESCE(SUM(ROUND(l.product_sales_qty * COALESCE(l.mrp, 0), 2)), 0) AS sales_value,
-        COALESCE(SUM(l.opening_qty + l.new_purchase_qty), 0) AS opening_purchase,
-        COUNT(*) AS line_count';
+    private const LINE_MEASURES = 'l.sec_qty, l.extra_qty, l.closing_stock, l.scheme, l.pts, l.stockist_id';
 
     /**
      * @param array{stateId: ?int, headquartersId: ?int, employeeId: ?int} $filters
@@ -71,31 +74,18 @@ final class DashboardRepository extends Repository
      * Totals for one financial year, optionally one calendar month.
      *
      * @param array{stateId: ?int, headquartersId: ?int, employeeId: ?int} $filters
-     * Sales value = product sales × the MRP copied onto the line when it was
-     * saved (the same "rate frozen at save" rule Bonus Calc uses for net rate),
-     * rounded half up per line. Active stockists = distinct stockists with
-     * product sales above zero in the period.
+     * Sec. Sales Value is summed with the same rules as the Bonus Calc year list.
+     * Closing Stock Value = Closing Stock × PTS (half up). Active stockists =
+     * distinct stockists with Sec. Qty above zero in the period.
      *
-     * @return array{sales_qty: string, bonus: string, sales_value: string, opening_purchase: string, active_stockists: int, line_count: int}
+     * @return array{sales_qty: string, bonus: string, sales_value: string, active_stockists: int, line_count: int}
      */
     public function salesTotals(string $year, ?int $month, array $filters): array
     {
         [$where, $params] = $this->salesWhere($year, $month, $filters);
-        $row = $this->one(
-            'SELECT ' . self::SALES_SUMS . ',
-                COUNT(DISTINCT CASE WHEN l.product_sales_qty > 0 THEN l.stockist_id END) AS active_stockists
-             ' . self::SALES_FROM . $where,
-            $params
-        ) ?? [];
+        $lines = $this->many('SELECT ' . self::LINE_MEASURES . ' ' . self::SALES_FROM . $where, $params);
 
-        return [
-            'sales_qty' => (string) ($row['sales_qty'] ?? '0'),
-            'bonus' => (string) ($row['bonus'] ?? '0'),
-            'sales_value' => (string) ($row['sales_value'] ?? '0'),
-            'opening_purchase' => (string) ($row['opening_purchase'] ?? '0'),
-            'active_stockists' => (int) ($row['active_stockists'] ?? 0),
-            'line_count' => (int) ($row['line_count'] ?? 0),
-        ];
+        return BonusCalcMath::dashboardSums($lines);
     }
 
     /**
@@ -107,16 +97,17 @@ final class DashboardRepository extends Repository
     public function monthlyTotals(string $year, array $filters): array
     {
         [$where, $params] = $this->salesWhere($year, null, $filters);
-        $rows = $this->many(
-            'SELECT l.month, ' . self::SALES_SUMS . ' ' . self::SALES_FROM . $where . ' GROUP BY l.month',
-            $params
-        );
+        $rows = $this->many('SELECT l.month, ' . self::LINE_MEASURES . ' ' . self::SALES_FROM . $where, $params);
         $byMonth = [];
         foreach ($rows as $row) {
-            $byMonth[(int) $row['month']] = $row;
+            $byMonth[(int) $row['month']][] = $row;
+        }
+        $totals = [];
+        foreach ($byMonth as $number => $lines) {
+            $totals[$number] = BonusCalcMath::dashboardSums($lines);
         }
 
-        return $byMonth;
+        return $totals;
     }
 
     /**
@@ -126,15 +117,13 @@ final class DashboardRepository extends Repository
     public function topEmployees(string $year, ?int $month, array $filters, int $limit): array
     {
         [$where, $params] = $this->salesWhere($year, $month, $filters);
-
-        return $this->many(
-            'SELECT e.id, e.employee_code, ' . self::EMPLOYEE_NAME . ' AS name, ' . self::SALES_SUMS . ' '
-            . self::SALES_FROM . $where
-            . ' GROUP BY e.id, e.employee_code, name
-                ORDER BY sales_qty DESC, bonus DESC, name, e.id
-                LIMIT ' . max(1, $limit),
+        $rows = $this->many(
+            'SELECT e.id, e.employee_code, ' . self::EMPLOYEE_NAME . ' AS name, ' . self::LINE_MEASURES . ' '
+            . self::SALES_FROM . $where,
             $params
         );
+
+        return $this->rankGroups($rows, static fn (array $line): string => (string) $line['id'], $limit);
     }
 
     /**
@@ -144,15 +133,13 @@ final class DashboardRepository extends Repository
     public function topStockists(string $year, ?int $month, array $filters, int $limit): array
     {
         [$where, $params] = $this->salesWhere($year, $month, $filters);
-
-        return $this->many(
-            'SELECT s.id, s.name, s.code, lh.name AS headquarters_name, ' . self::SALES_SUMS . ' '
-            . self::SALES_FROM . $where
-            . ' GROUP BY s.id, s.name, s.code, lh.name
-                ORDER BY sales_qty DESC, bonus DESC, s.name, s.id
-                LIMIT ' . max(1, $limit),
+        $rows = $this->many(
+            'SELECT s.id, s.name, s.code, lh.name AS headquarters_name, ' . self::LINE_MEASURES . ' '
+            . self::SALES_FROM . $where,
             $params
         );
+
+        return $this->rankGroups($rows, static fn (array $line): string => (string) $line['id'], $limit);
     }
 
     /**
@@ -164,19 +151,17 @@ final class DashboardRepository extends Repository
     public function topProducts(string $year, ?int $month, array $filters, int $limit): array
     {
         [$where, $params] = $this->salesWhere($year, $month, $filters);
-
-        return $this->many(
-            'SELECT p.id, p.name, p.code, p.packaging_unit, ' . self::SALES_SUMS . ' '
-            . self::SALES_FROM . $where
-            . ' GROUP BY p.id, p.name, p.code, p.packaging_unit
-                ORDER BY sales_qty DESC, bonus DESC, p.name, p.id
-                LIMIT ' . max(1, $limit),
+        $rows = $this->many(
+            'SELECT p.id, p.name, p.code, p.packaging_unit, ' . self::LINE_MEASURES . ' '
+            . self::SALES_FROM . $where,
             $params
         );
+
+        return $this->rankGroups($rows, static fn (array $line): string => (string) $line['id'], $limit);
     }
 
     /**
-     * Headquarters ranked by sales quantity. A line belongs to the headquarters
+     * Headquarters ranked by Sec. Qty. A line belongs to the headquarters
      * of its stockist (the same link the Headquarters filter uses); lines of a
      * stockist with no headquarters are left out of this table.
      *
@@ -186,16 +171,45 @@ final class DashboardRepository extends Repository
     public function topHeadquarters(string $year, ?int $month, array $filters, int $limit): array
     {
         [$where, $params] = $this->salesWhere($year, $month, $filters);
-
-        return $this->many(
-            'SELECT lh.id, lh.name, lh.code, loc.name AS state_name, ' . self::SALES_SUMS . ' '
+        $rows = $this->many(
+            'SELECT lh.id, lh.name, lh.code, loc.name AS state_name, ' . self::LINE_MEASURES . ' '
             . self::SALES_FROM . ' LEFT JOIN locations loc ON loc.id = lh.location_id'
-            . $where . ' AND lh.id IS NOT NULL
-                GROUP BY lh.id, lh.name, lh.code, loc.name
-                ORDER BY sales_qty DESC, bonus DESC, lh.name, lh.id
-                LIMIT ' . max(1, $limit),
+            . $where . ' AND lh.id IS NOT NULL',
             $params
         );
+
+        return $this->rankGroups($rows, static fn (array $line): string => (string) $line['id'], $limit);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lines
+     * @param callable(array<string, mixed>): string $keyOf
+     * @return list<array<string, mixed>>
+     */
+    private function rankGroups(array $lines, callable $keyOf, int $limit): array
+    {
+        $groups = [];
+        foreach ($lines as $line) {
+            $key = $keyOf($line);
+            if (!isset($groups[$key])) {
+                $meta = $line;
+                unset($meta['sec_qty'], $meta['extra_qty'], $meta['closing_stock'], $meta['scheme'], $meta['pts'], $meta['stockist_id'], $meta['month']);
+                $groups[$key] = ['meta' => $meta, 'lines' => []];
+            }
+            $groups[$key]['lines'][] = $line;
+        }
+        $ranked = [];
+        foreach ($groups as $group) {
+            $ranked[] = $group['meta'] + BonusCalcMath::dashboardSums($group['lines']);
+        }
+        usort($ranked, static function (array $left, array $right): int {
+            return BonusCalcMath::compareMoney((string) $right['sales_qty'], (string) $left['sales_qty'])
+                ?: BonusCalcMath::compareMoney((string) $right['bonus'], (string) $left['bonus'])
+                ?: strcasecmp((string) ($left['name'] ?? ''), (string) ($right['name'] ?? ''))
+                ?: ((int) $left['id'] <=> (int) $right['id']);
+        });
+
+        return array_slice($ranked, 0, max(1, $limit));
     }
 
     /**
@@ -256,7 +270,8 @@ final class DashboardRepository extends Repository
         return (int) ($this->one('SELECT COUNT(*) AS total FROM locations')['total'] ?? 0);
     }
 
-    /** Financial years that have employees on Bonus Calc. @return list<string> */    public function bonusYears(): array
+    /** Financial years that have employees on Bonus Calc. @return list<string> */
+    public function bonusYears(): array
     {
         return array_map(
             static fn (array $row): string => (string) $row['financial_year'],

@@ -22,7 +22,6 @@ import {
   MONTH_CSV,
   MONTHS,
   fyMonthLabel,
-  QTY_FIELDS,
   SHEET_FIELDS,
   combineProductLines,
   entryOpenText,
@@ -148,9 +147,6 @@ export default function BonusCalcMonthPage() {
         return {
           ...line,
           stockistName: stockist.name,
-          openingQty: pick('openingQty'),
-          newPurchaseQty: pick('newPurchaseQty'),
-          productSalesQty: pick('productSalesQty'),
           ...Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, pick(field)])),
         }
       })
@@ -200,7 +196,7 @@ export default function BonusCalcMonthPage() {
   const dirty = Boolean(editable && sheet && sheet.stockists.some((stockist) => stockist.lines.some((line) => {
     const draft = drafts[lineKey(line)]
     if (!draft) return false
-    return [...QTY_FIELDS, ...SHEET_FIELDS].some(([field]) => Object.prototype.hasOwnProperty.call(draft, field) && String(draft[field]) !== String(line[field] ?? ''))
+    return SHEET_FIELDS.some(([field]) => Object.prototype.hasOwnProperty.call(draft, field) && String(draft[field]) !== String(line[field] ?? ''))
   })))
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
 
@@ -229,19 +225,10 @@ export default function BonusCalcMonthPage() {
     // Save writes the open stockist only.
     for (const stockist of sheet.stockists.filter((item) => String(item.id) === String(activeStockist.id))) {
       for (const line of stockist.lines) {
-        const values = {
-          openingQty: valueOf(line, 'openingQty'),
-          newPurchaseQty: valueOf(line, 'newPurchaseQty'),
-          productSalesQty: valueOf(line, 'productSalesQty'),
-        }
         // Sec. Qty, Extra Qty and Closing Stock stay empty (null) until something is typed.
         const sheetValues = Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, valueOf(line, field)]))
-        const touched = [...Object.values(values), ...Object.values(sheetValues)].some((item) => String(item).trim() !== '')
+        const touched = Object.values(sheetValues).some((item) => String(item).trim() !== '')
         if (!touched && !line.saved) continue
-        for (const [field, label] of QTY_FIELDS) {
-          const message = quantityError(values[field], label)
-          if (message) errors[fieldKey(line, field)] = message
-        }
         for (const [field, label] of SHEET_FIELDS) {
           const message = quantityError(sheetValues[field], label)
           if (message) errors[fieldKey(line, field)] = message
@@ -249,9 +236,6 @@ export default function BonusCalcMonthPage() {
         lines.push({
           stockistId: line.stockistId,
           productId: line.productId,
-          openingQty: normalizeQuantity(values.openingQty) ?? '0.00',
-          newPurchaseQty: normalizeQuantity(values.newPurchaseQty) ?? '0.00',
-          productSalesQty: normalizeQuantity(values.productSalesQty) ?? '0.00',
           ...Object.fromEntries(SHEET_FIELDS.map(([field]) => [field, String(sheetValues[field]).trim() === '' ? null : normalizeQuantity(sheetValues[field])])),
         })
       }

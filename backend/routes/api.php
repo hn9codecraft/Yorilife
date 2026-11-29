@@ -27,7 +27,11 @@ use App\Controllers\SalesOfficeController;
 use App\Controllers\SearchController;
 use App\Controllers\SettingsController;
 use App\Controllers\UserController;
+use App\Controllers\MobileAuthController;
+use App\Controllers\MobileAppController;
+use App\Controllers\AppAdminController;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\MobileMiddleware;
 use App\Utils\Router;
 
 /** @var Router $router */
@@ -100,6 +104,7 @@ $router->get('/api/sales-employees', [SalesEmployeeController::class, 'index'], 
 $router->post('/api/sales-employees', [SalesEmployeeController::class, 'store'], [$auth, AuthMiddleware::can('sales_office.manage')]);
 $router->patch('/api/sales-employees/{id}', [SalesEmployeeController::class, 'update'], [$auth, AuthMiddleware::can('sales_office.manage')]);
 $router->post('/api/sales-employees/{id}/delete', [SalesEmployeeController::class, 'delete'], [$auth, AuthMiddleware::can('sales_office.manage')]);
+$router->post('/api/sales-employees/{id}/app-login', [AppAdminController::class, 'provisionLogin'], [$auth]);
 
 $router->get('/api/catalogue-terms', [CatalogueController::class, 'index'], [$auth, AuthMiddleware::can('catalogue.view')]);
 $router->post('/api/catalogue-terms', [CatalogueController::class, 'store'], [$auth, AuthMiddleware::can('catalogue.manage')]);
@@ -227,3 +232,49 @@ $router->post('/api/privacy/requests', [PrivacyController::class, 'storeRequest'
 $router->patch('/api/privacy/requests/{id}', [PrivacyController::class, 'updateRequest'], [$auth, $privacy]);
 $router->post('/api/privacy/requests/{id}/export', [PrivacyController::class, 'export'], [$auth, $privacy]);
 $router->post('/api/privacy/requests/{id}/anonymize', [PrivacyController::class, 'anonymize'], [$auth, $privacy]);
+
+// Yorilife Team mobile API (bearer tokens). CSRF is not required on bearer calls.
+$mobile = MobileMiddleware::employee();
+$router->post('/api/mobile/v1/auth/login', [MobileAuthController::class, 'login']);
+$router->post('/api/mobile/v1/auth/forgot-password', [MobileAuthController::class, 'forgotPassword']);
+$router->post('/api/mobile/v1/auth/logout', [MobileAuthController::class, 'logout'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/auth/logout-device', [MobileAuthController::class, 'logoutDevice'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/auth/me', [MobileAuthController::class, 'me'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/auth/change-password', [MobileAuthController::class, 'changePassword'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/month', [MobileAppController::class, 'month'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/stockists', [MobileAppController::class, 'stockists'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/stockists/{id}/products', [MobileAppController::class, 'products'], [$auth, $mobile]);
+$router->put('/api/mobile/v1/entries', [MobileAppController::class, 'saveDraft'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/entries/submit', [MobileAppController::class, 'submit'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'comments'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'addComment'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/notifications', [MobileAppController::class, 'notifications'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/notifications/read-all', [MobileAppController::class, 'readAllNotifications'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/notifications/{id}/read', [MobileAppController::class, 'readNotification'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/push-tokens', [MobileAppController::class, 'registerPushToken'], [$auth, $mobile]);
+$router->delete('/api/mobile/v1/push-tokens', [MobileAppController::class, 'forgetPushToken'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/announcements', [MobileAppController::class, 'announcements'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/announcements/{id}', [MobileAppController::class, 'announcement'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/profile', [MobileAppController::class, 'profile'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/profile/change-requests', [MobileAppController::class, 'requestProfileChange'], [$auth, $mobile]);
+$router->post('/api/mobile/v1/profile/photo', [MobileAppController::class, 'uploadPhoto'], [$auth, $mobile]);
+
+// ERP App Administration (session auth). UI comes later.
+$appApprove = AuthMiddleware::can('app.approve');
+$appAdmin = AuthMiddleware::can('app.admin');
+$router->get('/api/app/admin/queue', [AppAdminController::class, 'queue'], [$auth, $appApprove]);
+$router->get('/api/app/admin/overview', [AppAdminController::class, 'overview'], [$auth, $appApprove]);
+$router->get('/api/app/admin/employees/{id}/months/{year}/{month}', [AppAdminController::class, 'detail'], [$auth, $appApprove]);
+$router->post('/api/app/admin/entries/bulk-approve', [AppAdminController::class, 'bulkApprove'], [$auth, $appApprove]);
+$router->post('/api/app/admin/entries/bulk-reject', [AppAdminController::class, 'bulkReject'], [$auth, $appApprove]);
+$router->post('/api/app/admin/entries/{id}/approve', [AppAdminController::class, 'approve'], [$auth, $appApprove]);
+$router->post('/api/app/admin/entries/{id}/reject', [AppAdminController::class, 'reject'], [$auth, $appApprove]);
+$router->get('/api/app/admin/users', [AppAdminController::class, 'users'], [$auth, $appAdmin]);
+$router->post('/api/app/admin/users/{id}/reveal-otp', [AppAdminController::class, 'revealOtp'], [$auth, $appAdmin]);
+$router->get('/api/app/admin/entries/{id}/comments', [AppAdminController::class, 'comments'], [$auth, $appApprove]);
+$router->post('/api/app/admin/entries/{id}/comments', [AppAdminController::class, 'addComment'], [$auth, $appApprove]);
+$router->get('/api/app/admin/profile-requests', [AppAdminController::class, 'profileRequests'], [$auth, $appAdmin]);
+$router->post('/api/app/admin/profile-requests/{id}/approve', [AppAdminController::class, 'approveProfileRequest'], [$auth, $appAdmin]);
+$router->post('/api/app/admin/profile-requests/{id}/reject', [AppAdminController::class, 'rejectProfileRequest'], [$auth, $appAdmin]);
+$router->get('/api/app/admin/reset-requests', [AppAdminController::class, 'resetRequests'], [$auth, $appAdmin]);
+$router->post('/api/app/admin/reset-requests/{id}/complete', [AppAdminController::class, 'completeResetRequest'], [$auth, $appAdmin]);

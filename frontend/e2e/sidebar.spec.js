@@ -2,7 +2,7 @@ import { USERS, expect, reseed, signIn, test } from './helpers.js'
 
 // Approved left-sidebar order and grouping (sidebar update request).
 // Sales Management keeps its group; its old sales entry pages were removed on 2026-11-14.
-const TOP_LEVEL = ['Dashboard', 'Products', 'Sales Management', 'Sales Office', 'Application Details', 'Announcements', 'System & Audit']
+const TOP_LEVEL = ['Dashboard', 'Products', 'Sales Management', 'Sales Office', 'App Administration', 'Announcements', 'System & Audit']
 
 const topLevelLabels = (page) => page.locator('.sidebar-nav > li > :is(button, a) .sidebar-group__label').allInnerTexts()
 const group = (page, label) => page.locator('.sidebar-nav > li', { has: page.locator(':scope > button .sidebar-group__label', { hasText: label }) })
@@ -19,10 +19,22 @@ test('top-level menus appear in exactly the approved order', async ({ page }) =>
   expect(await topLevelLabels(page)).toEqual(TOP_LEVEL)
 })
 
-test('Dashboard is a single link; Announcements is a menu for admins', async ({ page }) => {
+test('Dashboard is a single link; App Administration lists office screens; Announcements is a menu for admins', async ({ page }) => {
   const link = page.locator('.sidebar-nav > li > a.sidebar-toplink', { hasText: 'Dashboard' })
   await expect(link).toHaveAttribute('href', '/dashboard')
   await expect(link).not.toHaveAttribute('aria-expanded', /.*/)
+  const appAdmin = group(page, 'App Administration')
+  const appToggle = appAdmin.locator(':scope > button')
+  await expect(appToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(appAdmin.locator('.sidebar-group__empty-label')).toHaveCount(0)
+  await appToggle.click()
+  await expect(appToggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(appAdmin.locator('.sidebar-link')).toHaveText(['App Approvals', 'Profile Requests', 'Password Resets', 'App Users'])
+  await expect(page).toHaveURL('/dashboard')
+  await expect(page.locator('.app-sidebar').getByText('Application Details')).toHaveCount(0)
+  await expect(page.locator('.app-sidebar').getByText('Sales Entry Overview')).toHaveCount(0)
+  await expect(page.locator('.app-sidebar').getByText('Submission Status')).toHaveCount(0)
+  await expect(page.locator('.app-sidebar').getByText('Sales Entry History')).toHaveCount(0)
   await expect(group(page, 'Announcements').locator('.sidebar-link')).toHaveText(['All Announcements', 'New Announcement', 'Templates', 'Employees'])
   // Headquarters Dashboard was removed.
   await expect(page.locator('.app-sidebar').getByText('Headquarters Dashboard')).toHaveCount(0)
@@ -51,7 +63,7 @@ test('CSV Export is absent and Data Import is reachable from the Sales Office me
   await expect(page.getByLabel('Excel file')).toBeAttached()
 })
 
-test('group contents are preserved (Products, Sales Office, Application Details, System & Audit)', async ({ page }) => {
+test('group contents are preserved (Products, Sales Office, System & Audit)', async ({ page }) => {
   const links = (label) => group(page, label).locator(':scope > .sidebar-group__panel > .sidebar-group__list > li > .sidebar-link')
   await expect(links('Products')).toHaveText(['Category', 'Product', 'Rate Changes'])
   await expect(links('Sales Management')).toHaveText(['Bonus Calc'])
@@ -73,7 +85,6 @@ test('group contents are preserved (Products, Sales Office, Application Details,
   await page.goto('/sales-office/headquarter-list')
   await expect(page.locator('h1.page-header__title')).toHaveText('Headquarter List')
   await expect(page.getByRole('button', { name: 'Add headquarter' })).toBeVisible()
-  await expect(links('Application Details')).toHaveText(['Sales Entry Overview', 'Submission Status', 'Sales Entry History'])
   await expect(links('System & Audit')).toHaveText(['Users', 'Audit Logs', 'Change History', 'Settings', 'Privacy'])
 })
 
@@ -176,7 +187,7 @@ test('Back/Forward update the active item across top-level links and nested page
 })
 
 test('group URLs redirect to their first page; removed Headquarters Dashboard is a 404', async ({ page }) => {
-  for (const [from, to] of [['/sales', '/sales/bonus-calc'], ['/imports', '/imports/data'], ['/sales-app', '/sales-app/overview'], ['/products', '/products/category'], ['/announcements', '/announcements/list']]) {
+  for (const [from, to] of [['/sales', '/sales/bonus-calc'], ['/imports', '/imports/data'], ['/sales-app', '/dashboard'], ['/sales-app/overview', '/dashboard'], ['/sales-app/submission-status', '/dashboard'], ['/sales-app/history', '/dashboard'], ['/app-administration', '/app-administration/approvals'], ['/products', '/products/category'], ['/announcements', '/announcements/list']]) {
     await page.goto(from)
     await expect(page, from).toHaveURL(to)
   }

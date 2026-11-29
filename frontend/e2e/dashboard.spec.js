@@ -29,21 +29,21 @@ test('dashboard shows live figures, follows edits and deletes, and filters', asy
   await expect(card(page, 'Active Stockists').locator('.stat-card__number')).toHaveText('0')
   await expect(card(page, 'Total Product').locator('.stat-card__number')).toHaveText('0')
   await expect(card(page, 'Active Sales Employee').locator('.stat-card__number')).toHaveText('0')
-  await expect(card(page, 'Total Sales Value').locator('.stat-card__number')).toHaveText('₹ 0.00')
+  await expect(card(page, 'Sec. Sales Value').locator('.stat-card__number')).toHaveText('₹ 0.00')
   await expect(card(page, 'Total State').locator('.stat-card__number')).toHaveText(String(states.length))
   // The five cards, in this order.
   await expect(page.getByRole('list', { name: 'Sales figures' }).locator('.stat-card__label')).toHaveText([
-    'Active Stockists', 'Total Product', 'Active Sales Employee', 'Total Sales Value', 'Total State',
+    'Active Stockists', 'Total Product', 'Active Sales Employee', 'Sec. Sales Value', 'Total State',
   ])
-  await expect(page.getByRole('table', { name: 'Top 10 headquarters by sales quantity' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Top 10 headquarters by Sec. Qty' })).toBeVisible()
   await expect(page.getByText('No headquarters sales in this period')).toBeVisible()
   await expect(card(page, 'Products').locator('.stat-card__number')).toHaveText('0')
 
   const year = currentFinancialYear()
   const fyStart = year.slice(0, 4)
   const employee = (await api(page, 'POST', '/api/sales-employees', { firstName: 'Asha', lastName: 'Rao', employeeCode: 'EMP-1' })).employee
-  const cap = (await api(page, 'POST', '/api/products', { name: 'Yori Cap', mrp: '120.00', netRate: '80.00' })).product
-  const tab = (await api(page, 'POST', '/api/products', { name: 'Yori Tab', mrp: '40.00', netRate: '10.00' })).product
+  const cap = (await api(page, 'POST', '/api/products', { name: 'Yori Cap', mrp: '120.00', netRate: '80.00', pts: '80.00', scheme: '1+0' })).product
+  const tab = (await api(page, 'POST', '/api/products', { name: 'Yori Tab', mrp: '40.00', netRate: '10.00', pts: '10.00', scheme: '1+0' })).product
   const surat = (await api(page, 'POST', '/api/location-headquarters', { locationId: states[0].id, name: 'Surat', code: '12' })).locations
     .flatMap((location) => location.headquarters).find((office) => office.name === 'Surat')
   const stockist = (await api(page, 'POST', '/api/stockists', { name: 'Ambica Medical', code: 'STK-1', assignedEmployeeId: employee.id, locationHeadquartersId: surat.id })).stockist
@@ -51,8 +51,8 @@ test('dashboard shows live figures, follows edits and deletes, and filters', asy
   await api(page, 'POST', '/api/bonus-calc/rows', { financialYear: year, employeeIds: [employee.id] })
   await api(page, 'PUT', `/api/bonus-calc/${year}/${employee.id}/4`, {
     lines: [
-      { stockistId: stockist.id, productId: cap.id, openingQty: '10', newPurchaseQty: '5', productSalesQty: '4' },
-      { stockistId: stockist.id, productId: tab.id, openingQty: '2', newPurchaseQty: '0', productSalesQty: '6' },
+      { stockistId: stockist.id, productId: cap.id, secQty: '4', closingStock: '4' },
+      { stockistId: stockist.id, productId: tab.id, secQty: '6', closingStock: '6' },
     ],
   })
 
@@ -60,13 +60,13 @@ test('dashboard shows live figures, follows edits and deletes, and filters', asy
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(card(page, 'Total Product').locator('.stat-card__number')).toHaveText('2')
   await expect(card(page, 'Active Sales Employee').locator('.stat-card__number')).toHaveText('1')
-  // Sales value = product sales × MRP: 4 × 120 + 6 × 40.
-  await expect(card(page, 'Total Sales Value').locator('.stat-card__number')).toHaveText('₹ 720.00')
+  // Sec. Sales Value with scheme 1+0 is qty × PTS: 4 × 80 + 6 × 10.
+  await expect(card(page, 'Sec. Sales Value').locator('.stat-card__number')).toHaveText('₹ 380.00')
   await expect(card(page, 'Active Stockists').locator('.stat-card__number')).toHaveText('1')
   await expect(card(page, 'Products').locator('.stat-card__number')).toHaveText('2')
   await expect(card(page, 'Stockists').locator('.stat-card__number')).toHaveText('2')
-  await expect(page.getByRole('table', { name: 'Top 10 products by sales quantity' }).getByText('Yori Tab')).toBeVisible()
-  const topHq = page.getByRole('table', { name: 'Top 10 headquarters by sales quantity' })
+  await expect(page.getByRole('table', { name: 'Top 10 products by Sec. Qty' }).getByText('Yori Tab')).toBeVisible()
+  const topHq = page.getByRole('table', { name: 'Top 10 headquarters by Sec. Qty' })
   await expect(topHq.getByText('Surat')).toBeVisible()
   await expect(topHq.getByText(states[0].name)).toBeVisible()
 
@@ -89,15 +89,15 @@ test('dashboard shows live figures, follows edits and deletes, and filters', asy
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(card(page, 'Products').locator('.stat-card__number')).toHaveText('1')
   await expect(card(page, 'Total Product').locator('.stat-card__number')).toHaveText('1')
-  await expect(card(page, 'Total Sales Value').locator('.stat-card__number')).toHaveText('₹ 480.00')
-  await expect(page.getByRole('table', { name: 'Top 10 products by sales quantity' }).getByText('Yori Tab')).toHaveCount(0)
+  await expect(card(page, 'Sec. Sales Value').locator('.stat-card__number')).toHaveText('₹ 320.00')
+  await expect(page.getByRole('table', { name: 'Top 10 products by Sec. Qty' }).getByText('Yori Tab')).toHaveCount(0)
 
   // Month filter is kept in the URL; the cards show that month only.
   await chooseOption(page, 'Month', `April ${fyStart}`)
   await expect(page).toHaveURL(/month=4/)
   await expect(page.getByText(`Month: April ${fyStart}`)).toBeVisible()
-  await expect(card(page, 'Total Sales Value').locator('.stat-card__number')).toHaveText('₹ 480.00')
-  await expect(card(page, 'Total Sales Value')).not.toContainText(/vs /)
+  await expect(card(page, 'Sec. Sales Value').locator('.stat-card__number')).toHaveText('₹ 320.00')
+  await expect(card(page, 'Sec. Sales Value')).not.toContainText(/vs /)
   await page.getByRole('button', { name: 'Clear all' }).click()
   await expect(page).not.toHaveURL(/month=/)
 

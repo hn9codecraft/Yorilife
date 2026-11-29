@@ -92,8 +92,7 @@ final class ProductRateRepository extends Repository
     public function openLines(int $productId, string $fromMonth): array
     {
         return $this->many(
-            "SELECT id, financial_year, month, sales_employee_id, product_name, mrp, ptr, pts, scheme, net_rate,
-                    product_sales_qty, bonus_amount
+            "SELECT id, financial_year, month, sales_employee_id, product_name, mrp, ptr, pts, scheme, net_rate
              FROM bonus_calc_lines
              WHERE product_id = ?
                AND STR_TO_DATE(CONCAT(IF(month >= 4, LEFT(financial_year, 4), LEFT(financial_year, 4) + 1), '-', LPAD(month, 2, '0'), '-01'), '%Y-%m-%d') >= ?

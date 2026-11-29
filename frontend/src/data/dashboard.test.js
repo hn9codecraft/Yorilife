@@ -67,7 +67,7 @@ test('drill-down links point at the source pages', () => {
 test('sales performance shows the five cards in order, each with its own tone', () => {
   assert.deepEqual(
     SALES_CARDS.map((card) => card.label),
-    ['Active Stockists', 'Total Product', 'Active Sales Employee', 'Total Sales Value', 'Total State'],
+    ['Active Stockists', 'Total Product', 'Active Sales Employee', 'Sec. Sales Value', 'Total State'],
   )
   assert.equal(new Set(SALES_CARDS.map((card) => card.tone)).size, 5)
 })

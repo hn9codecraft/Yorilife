@@ -19,14 +19,24 @@ test('page search matches a menu label and keeps the group trail', () => {
 test('page search matches a group label and skips pages the user cannot open', () => {
   const office = searchPages('sales office', allow).map((item) => item.path)
   assert.ok(office.includes('/sales-office/locations'))
-  assert.equal(searchPages('users', allow).length, 0)
-  assert.equal(searchPages('users', allowUsers)[0].path, '/system/users')
+  assert.deepEqual(searchPages('users', allow).map((item) => item.path), ['/app-administration/app-users'])
+  assert.deepEqual(searchPages('users', allowUsers).map((item) => item.path), ['/app-administration/app-users', '/system/users'])
 })
 
 test('page search stays in menu order and caps the list', () => {
   const pages = searchPages('sales', allow)
-  assert.equal(pages.length, 8)
+  assert.equal(pages.length, 7)
   assert.deepEqual(pages.slice(0, 2).map((item) => item.label), ['Bonus Calc', 'Stockist Entry'])
+  assert.equal(searchPages('application details', allow).length, 0)
+  assert.equal(searchPages('sales entry', allow).length, 0)
+  assert.equal(searchPages('submission status', allow).length, 0)
+  assert.equal(searchPages('app administration', allow).length, 4)
+  assert.deepEqual(searchPages('app administration', allow).map((item) => item.path), [
+    '/app-administration/approvals',
+    '/app-administration/profile-requests',
+    '/app-administration/password-resets',
+    '/app-administration/app-users',
+  ])
 })
 
 test('record groups drop off-app paths and blank groups', () => {

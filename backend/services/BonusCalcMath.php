@@ -8,10 +8,8 @@ namespace App\Services;
  * Bonus Calc figures. Quantities and money stay decimal strings (two places)
  * so the stored amount does not depend on binary floats.
  *
- * Total product = opening quantity + new purchase.
- * Bonus amount = product sales × net rate, rounded half up to two places.
- * A missing net rate counts as zero.
- * The Bonus Calc list shows Sec. Sales Value (secSalesCents / sumSignedCents).
+ * The Bonus Calc list and Dashboard use Sec. Sales Value (secSalesCents / sumSignedCents).
+ * Closing Stock Value is Closing Stock × PTS, half up to two places.
  */
 final class BonusCalcMath
 {
@@ -115,34 +113,84 @@ final class BonusCalcMath
         return self::tooLarge($cents) ? [null, "{$label} is too large."] : [self::fromCents($cents), null];
     }
 
-    /** Opening + new purchase. Both values are already normalised. */
-    public static function totalProduct(string $opening, string $newPurchase): string
+    /**
+     * Quantity × PTS, half up, in unsigned cents, or null when either is blank.
+     * Same rule as Extra Value and Closing Stock Value on the month sheet.
+     */
+    public static function quantityTimesPtsCents(?string $quantity, ?string $pts): ?string
     {
-        return self::fromCents(self::stringAdd(self::cents($opening), self::cents($newPurchase)));
+        if (trim((string) $quantity) === '' || trim((string) $pts) === '') {
+            return null;
+        }
+
+        return self::roundDiv100(self::stringMul(self::cents(trim((string) $quantity)), self::cents(trim((string) $pts))));
+    }
+
+    /** Compare two money texts such as "12.50" or "-1.00". */
+    public static function compareMoney(string $left, string $right): int
+    {
+        $leftNeg = str_starts_with($left, '-');
+        $rightNeg = str_starts_with($right, '-');
+        if ($leftNeg !== $rightNeg) {
+            return $leftNeg ? -1 : 1;
+        }
+        $cmp = self::compareDigits(self::cents(ltrim($left, '-')), self::cents(ltrim($right, '-')));
+
+        return $leftNeg ? -$cmp : $cmp;
     }
 
     /**
-     * Product sales × net rate, half up to two places.
-     * A missing rate counts as zero.
+     * Dashboard totals for a set of Bonus Calc lines (same decimal rules as the month sheet).
+     * sales_qty is the sum of Sec. Qty (blank counts as zero).
+     * sales_value is the sum of Sec. Sales Value (a line with no value adds nothing).
+     * bonus is the sum of Closing Stock Value (Closing Stock × PTS).
+     * active_stockists are distinct stockists with Sec. Qty above zero.
+     * An empty set is "0.00" / 0, not a dash.
      *
-     * @return array{0: ?string, 1: ?string} [amount, error]
+     * @param list<array<string, mixed>> $lines
+     * @return array{sales_qty: string, bonus: string, sales_value: string, active_stockists: int, line_count: int}
      */
-    public static function bonusAmount(string $productSales, ?string $netRate): array
+    public static function dashboardSums(array $lines): array
     {
-        if ($netRate === null || $netRate === '') {
-            return ['0.00', null];
+        $qty = '0';
+        $sales = [];
+        $closing = [];
+        $stockists = [];
+        foreach ($lines as $line) {
+            $sec = $line['sec_qty'] ?? null;
+            $secText = $sec === null ? '' : trim((string) $sec);
+            if ($secText !== '') {
+                $qty = self::stringAdd($qty, self::cents($secText));
+                if (self::compareDigits(self::cents($secText), '0') > 0 && isset($line['stockist_id'])) {
+                    $stockists[(int) $line['stockist_id']] = true;
+                }
+            }
+            $sales[] = self::secSalesCents(
+                $sec === null ? null : (string) $sec,
+                $line['scheme'] === null ? null : (string) $line['scheme'],
+                $line['pts'] === null ? null : (string) $line['pts'],
+                $line['extra_qty'] === null ? null : (string) $line['extra_qty'],
+            );
+            $close = self::quantityTimesPtsCents(
+                $line['closing_stock'] === null ? null : (string) $line['closing_stock'],
+                $line['pts'] === null ? null : (string) $line['pts'],
+            );
+            if ($close !== null) {
+                $closing[] = $close;
+            }
         }
-        [$rate, $error] = self::quantity($netRate, 'Net rate');
-        if ($error !== null || $rate === null) {
-            return [null, $error ?? 'Net rate must be a number with at most two decimal places.'];
-        }
-        $product = self::stringMul(self::cents($productSales), self::cents($rate));
-        $cents = self::roundDiv100($product);
-        if (self::exceeds($cents, 16)) {
-            return [null, 'Bonus amount is too large.'];
+        $closingTotal = '0';
+        foreach ($closing as $cents) {
+            $closingTotal = self::stringAdd($closingTotal, $cents);
         }
 
-        return [self::fromCents($cents), null];
+        return [
+            'sales_qty' => self::fromCents($qty),
+            'bonus' => self::fromCents($closingTotal),
+            'sales_value' => self::sumSignedCents($sales) ?? '0.00',
+            'active_stockists' => count($stockists),
+            'line_count' => count($lines),
+        ];
     }
 
     /**

@@ -64,25 +64,25 @@ final class DashboardTest extends FeatureTestCase
         $added = $admin->request('POST', '/api/bonus-calc/rows', ['financialYear' => $year, 'employeeIds' => [$asha, $bina]]);
         self::assertSame(201, $added['status'], $added['raw']);
         $this->saveMonth($admin, $year, $asha, 4, [
-            ['stockistId' => $ambica, 'productId' => $cap, 'openingQty' => '10', 'newPurchaseQty' => '5', 'productSalesQty' => '4'],
-            ['stockistId' => $ambica, 'productId' => $tab, 'openingQty' => '2', 'newPurchaseQty' => '0', 'productSalesQty' => '6'],
+            ['stockistId' => $ambica, 'productId' => $cap, 'secQty' => '4', 'closingStock' => '4'],
+            ['stockistId' => $ambica, 'productId' => $tab, 'secQty' => '6', 'closingStock' => '6'],
         ]);
         $this->saveMonth($admin, $year, $bina, 5, [
-            ['stockistId' => $shree, 'productId' => $cap, 'openingQty' => '1', 'newPurchaseQty' => '1', 'productSalesQty' => '1'],
+            ['stockistId' => $shree, 'productId' => $cap, 'secQty' => '1', 'closingStock' => '1'],
         ]);
         // Stock only, nothing sold: the stockist is not "active" for June.
         $this->saveMonth($admin, $year, $asha, 6, [
-            ['stockistId' => $ambica, 'productId' => $cap, 'openingQty' => '3', 'newPurchaseQty' => '0', 'productSalesQty' => '0'],
+            ['stockistId' => $ambica, 'productId' => $cap, 'secQty' => '0', 'closingStock' => '0'],
         ]);
 
         $data = $this->dashboard($admin, $year);
         $sales = $data['sections']['sales'];
-        // Asha: 4 × 80 + 6 × 10 = 380; Bina: 1 × 80 = 80.
+        // Asha: Sec. Qty 4 + 6; Bina: 1. Scheme 1+0, so Sec. Sales Value = qty × PTS (80 / 10 / 80).
+        // Closing Stock Value uses the same quantities.
         self::assertSame('11.00', $sales['kpis']['salesQty']);
         self::assertSame('460.00', $sales['kpis']['bonus']);
-        self::assertSame('22.00', $sales['kpis']['openingPurchase']);
-        // Sales value = product sales × MRP on the line: 4 × 120 + 6 × 40 + 1 × 120.
-        self::assertSame('840.00', $sales['kpis']['salesValue']);
+        self::assertArrayNotHasKey('openingPurchase', $sales['kpis']);
+        self::assertSame('460.00', $sales['kpis']['salesValue']);
         self::assertSame(2, $sales['kpis']['activeStockists']);
         // Card counts: products not deleted, employees on this year's Bonus Calc list who are active, every state.
         self::assertSame(2, $sales['kpis']['totalProducts']);
@@ -117,7 +117,7 @@ final class DashboardTest extends FeatureTestCase
         // Month filter shows that month only.
         $may = $this->dashboard($admin, $year, ['month' => '5']);
         self::assertSame('1.00', $may['sections']['sales']['kpis']['salesQty']);
-        self::assertSame('120.00', $may['sections']['sales']['kpis']['salesValue']);
+        self::assertSame('80.00', $may['sections']['sales']['kpis']['salesValue']);
         self::assertSame(1, $may['sections']['sales']['kpis']['activeStockists']);
         $june = $this->dashboard($admin, $year, ['month' => '6']);
         self::assertSame(0, $june['sections']['sales']['kpis']['activeStockists']);
@@ -125,7 +125,7 @@ final class DashboardTest extends FeatureTestCase
         // Employee filter.
         $onlyBina = $this->dashboard($admin, $year, ['employeeId' => (string) $bina]);
         self::assertSame('80.00', $onlyBina['sections']['sales']['kpis']['bonus']);
-        self::assertSame('120.00', $onlyBina['sections']['sales']['kpis']['salesValue']);
+        self::assertSame('80.00', $onlyBina['sections']['sales']['kpis']['salesValue']);
         self::assertSame(1, $onlyBina['sections']['sales']['kpis']['activeStockists']);
         self::assertSame(1, $onlyBina['sections']['sales']['kpis']['activeEmployees']);
         self::assertSame('80.00', $onlyBina['sections']['sales']['topHeadquarters'][0]['bonus']);
@@ -135,13 +135,13 @@ final class DashboardTest extends FeatureTestCase
 
         // An edit shows on the very next request (no cache).
         $this->saveMonth($admin, $year, $asha, 4, [
-            ['stockistId' => $ambica, 'productId' => $cap, 'openingQty' => '10', 'newPurchaseQty' => '5', 'productSalesQty' => '9'],
-            ['stockistId' => $ambica, 'productId' => $tab, 'openingQty' => '2', 'newPurchaseQty' => '0', 'productSalesQty' => '6'],
+            ['stockistId' => $ambica, 'productId' => $cap, 'secQty' => '9', 'closingStock' => '9'],
+            ['stockistId' => $ambica, 'productId' => $tab, 'secQty' => '6', 'closingStock' => '6'],
         ]);
         $edited = $this->dashboard($admin, $year);
         self::assertSame('16.00', $edited['sections']['sales']['kpis']['salesQty']);
         self::assertSame('860.00', $edited['sections']['sales']['kpis']['bonus']);
-        self::assertSame('1440.00', $edited['sections']['sales']['kpis']['salesValue']);
+        self::assertSame('860.00', $edited['sections']['sales']['kpis']['salesValue']);
 
         // A licence date changed straight in the database is picked up too.
         Database::connection()->prepare('UPDATE stockists SET food_licence_valid_upto = ? WHERE id = ?')
@@ -157,7 +157,7 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame(1, $afterProduct['sections']['counts']['products']);
         self::assertSame(1, $afterProduct['sections']['sales']['kpis']['totalProducts']);
         self::assertSame('10.00', $afterProduct['sections']['sales']['kpis']['salesQty']);
-        self::assertSame('1200.00', $afterProduct['sections']['sales']['kpis']['salesValue']);
+        self::assertSame('800.00', $afterProduct['sections']['sales']['kpis']['salesValue']);
         self::assertNotContains('Yori Tab', array_column($afterProduct['sections']['sales']['topProducts'], 'name'));
 
         // Soft-deleted employee: gone from the count, the sales and the filter list.
@@ -166,7 +166,7 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame(1, $afterEmployee['sections']['counts']['employees']);
         self::assertSame(1, $afterEmployee['sections']['sales']['kpis']['activeEmployees']);
         self::assertSame('9.00', $afterEmployee['sections']['sales']['kpis']['salesQty']);
-        self::assertSame('1080.00', $afterEmployee['sections']['sales']['kpis']['salesValue']);
+        self::assertSame('720.00', $afterEmployee['sections']['sales']['kpis']['salesValue']);
         self::assertSame(1, $afterEmployee['sections']['sales']['kpis']['activeStockists']);
         self::assertNotContains('Bina Shah', array_column($afterEmployee['sections']['sales']['topEmployees'], 'name'));
         self::assertNotContains('Bina Shah', array_column($afterEmployee['options']['employees'], 'name'));
@@ -249,7 +249,13 @@ final class DashboardTest extends FeatureTestCase
 
     private function product(ApiClient $client, string $name, string $netRate, string $mrp): int
     {
-        $response = $client->request('POST', '/api/products', ['name' => $name, 'mrp' => $mrp, 'netRate' => $netRate]);
+        $response = $client->request('POST', '/api/products', [
+            'name' => $name,
+            'mrp' => $mrp,
+            'netRate' => $netRate,
+            'pts' => $netRate,
+            'scheme' => '1+0',
+        ]);
         self::assertSame(201, $response['status'], $response['raw']);
 
         return (int) $response['body']['data']['product']['id'];

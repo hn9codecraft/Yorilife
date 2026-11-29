@@ -242,7 +242,7 @@ final class BonusCalcRepository extends Repository
         return $this->many(
             'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
                     product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
-                    opening_qty, new_purchase_qty, product_sales_qty, sec_qty, extra_qty, closing_stock, bonus_amount
+                    sec_qty, extra_qty, closing_stock
              FROM bonus_calc_lines
              WHERE financial_year = ? AND sales_employee_id = ? AND month = ?',
             [$year, $employeeId, $month]

@@ -4,3 +4,4 @@
 .env.testing
 *.log
 .phpunit.cache/
+app-otp.key

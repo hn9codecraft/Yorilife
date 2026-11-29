@@ -51,7 +51,7 @@ export const SALES_CARDS = Object.freeze([
   { key: 'activeStockists', label: 'Active Stockists', tone: 'cyan', format: 'count', to: '/sales-office/stockists' },
   { key: 'totalProducts', label: 'Total Product', tone: 'info', format: 'count', to: '/products/list' },
   { key: 'activeEmployees', label: 'Active Sales Employee', tone: 'violet', format: 'count', to: '/sales-office/employees' },
-  { key: 'salesValue', label: 'Total Sales Value', tone: 'success', format: 'amount', to: null },
+  { key: 'salesValue', label: 'Sec. Sales Value', tone: 'success', format: 'amount', to: null },
   { key: 'totalStates', label: 'Total State', tone: 'accent', format: 'count', to: '/sales-office/headquarter-list' },
 ])
 

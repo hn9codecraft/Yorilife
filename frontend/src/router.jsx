@@ -33,6 +33,11 @@ import AnnouncementPrintPage from './pages/announcements/AnnouncementPrintPage.j
 import AnnouncementTemplatesPage from './pages/announcements/AnnouncementTemplatesPage.jsx'
 import AnnouncementEmployeesPage from './pages/announcements/EmployeesPage.jsx'
 import SalesEmployeesPage from './pages/sales-office/EmployeesPage.jsx'
+import ApprovalsPage from './pages/app-admin/ApprovalsPage.jsx'
+import ApprovalDetailPage from './pages/app-admin/ApprovalDetailPage.jsx'
+import ProfileRequestsPage from './pages/app-admin/ProfileRequestsPage.jsx'
+import PasswordResetsPage from './pages/app-admin/PasswordResetsPage.jsx'
+import AppUsersPage from './pages/app-admin/AppUsersPage.jsx'
 import { HOME_PATH, NAV_GROUPS, NAV_ITEMS } from './config/navigation.js'
 
 // Pages that have a real screen. Every other menu item keeps the shared
@@ -58,6 +63,10 @@ const PAGE_ELEMENTS = {
   '/announcements/new': <AnnouncementFormPage />,
   '/announcements/templates': <AnnouncementTemplatesPage />,
   '/announcements/employees': <AnnouncementEmployeesPage />,
+  '/app-administration/approvals': <ApprovalsPage />,
+  '/app-administration/profile-requests': <ProfileRequestsPage />,
+  '/app-administration/password-resets': <PasswordResetsPage />,
+  '/app-administration/app-users': <AppUsersPage />,
 }
 
 const unknownPaths = Object.keys(PAGE_ELEMENTS).filter((path) => !NAV_ITEMS.some((item) => item.path === path))
@@ -79,13 +88,11 @@ const moduleRoutes = NAV_ITEMS.map((item) => {
 // Group and subgroup URLs (e.g. /products, /imports) have no page of their
 // own; send them to the first page inside (preferring one without a permission).
 const groupRedirects = NAV_GROUPS
-  .filter((group) => !NAV_ITEMS.some((item) => item.path === group.basePath))
-  .map((group) => {
+  .filter((group) => group.basePath && !NAV_ITEMS.some((item) => item.path === group.basePath))
+  .flatMap((group) => {
     const pages = NAV_ITEMS.filter((item) => item.parents.some((parent) => parent.id === group.id))
-    return {
-      path: group.basePath,
-      element: <Navigate to={(pages.find((page) => !page.permission) ?? pages[0]).path} replace />,
-    }
+    const target = (pages.find((page) => !page.permission) ?? pages[0])?.path
+    return target ? [{ path: group.basePath, element: <Navigate to={target} replace /> }] : []
   })
 
 export const router = createBrowserRouter([
@@ -114,6 +121,12 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to={HOME_PATH} replace /> },
       ...moduleRoutes,
       ...groupRedirects,
+      // Former Application Details placeholders (Sales Entry Overview / Status / History).
+      { path: '/sales-app', element: <Navigate to={HOME_PATH} replace /> },
+      { path: '/sales-app/overview', element: <Navigate to={HOME_PATH} replace /> },
+      { path: '/sales-app/submission-status', element: <Navigate to={HOME_PATH} replace /> },
+      { path: '/sales-app/history', element: <Navigate to={HOME_PATH} replace /> },
+      { path: '/app-administration/approvals/:financialYear/:employeeId/:month', element: <RequirePermission permission="app.approve"><ApprovalDetailPage /></RequirePermission> },
       { path: '/account/security', element: <SecurityPage /> },
       { path: '/products/list/:productId', element: <RequirePermission permission="products.view"><ProductRatePage /></RequirePermission> },
       { path: '/sales/bonus-calc/:fy/:employeeId/:month', element: <RequirePermission permission="sales.view"><BonusCalcMonthPage /></RequirePermission> },

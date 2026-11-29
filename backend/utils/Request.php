@@ -24,6 +24,9 @@ final class Request
     /** ok, pending (code required) or enroll (authenticator setup required). */
     public string $twoFactor = 'ok';
 
+    /** Linked sales employee (set by MobileMiddleware on app routes). */
+    public ?array $employee = null;
+
     private ?array $json = null;
 
     public function __construct(

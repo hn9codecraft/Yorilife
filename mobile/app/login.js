@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { Link } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import { Ionicons } from '@expo/vector-icons'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { AppButton, AppField, AppText, BrandMark, ErrorBanner, Screen } from '../src/components/ui.js'
+import { useSession } from '../src/context/SessionContext.js'
+import { ApiError } from '../src/api/client.js'
+import { colors, space } from '../src/theme/tokens.js'
+
+export default function LoginScreen() {
+  const { t } = useTranslation()
+  const { signIn } = useSession()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const onSubmit = async () => {
+    const next = {}
+    if (!email.trim()) next.email = t('common.required')
+    if (!password) next.password = t('common.required')
+    setErrors(next)
+    setFormError('')
+    if (Object.keys(next).length) return
+    setBusy(true)
+    try {
+      await signIn({ email: email.trim(), password })
+    } catch (error) {
+      const details = error instanceof ApiError ? error.details : {}
+      setErrors({
+        email: details.email,
+        password: details.password,
+      })
+      setFormError(error.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Screen>
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+          <BrandMark />
+          <View style={styles.copy}>
+            <AppText heading size="2xl" weight="semibold">{t('login.title')}</AppText>
+            <AppText muted>{t('login.subtitle')}</AppText>
+          </View>
+          <ErrorBanner message={formError} />
+          <AppField
+            testID="login-email"
+            label={t('login.email')}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            error={errors.email}
+          />
+          <AppField
+            testID="login-password"
+            label={t('login.password')}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            error={errors.password}
+            right={(
+              <Pressable
+                accessibilityLabel={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                onPress={() => setShowPassword((value) => !value)}
+                hitSlop={8}
+              >
+                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+              </Pressable>
+            )}
+          />
+          <AppButton testID="login-submit" title={t('login.submit')} onPress={onSubmit} loading={busy} />
+          <Link href="/forgot-password" testID="login-forgot" asChild>
+            <Pressable>
+              <AppText color={colors.link} weight="medium" style={{ textAlign: 'center' }}>{t('login.forgot')}</AppText>
+            </Pressable>
+          </Link>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Screen>
+  )
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    flex: 1,
+    padding: space[6],
+    justifyContent: 'center',
+    gap: space[4],
+  },
+  copy: { gap: space[2], alignItems: 'center' },
+})

@@ -189,9 +189,11 @@
   --table-sticky-bg: var(--color-surface);
   --table-sticky-shadow-width: 10px;
   --table-sticky-shadow: rgba(var(--color-text-rgb), 0.10);
-  --table-scroll-max-height: max(22rem, calc(100vh - 17rem));
+  /* Room left after the app header, page title, and list toolbar, so the year-list scroll box (and its scrollbars) stay on screen. */
+  --table-scroll-max-height: max(22rem, calc(100dvh - var(--header-height) - 23rem));
   --table-select-col-width: 2.75rem;
   --table-col-sm: 7rem;                        /* column min-widths */
+  --table-col-compact: 5rem;                   /* short numeric columns (qty) */
   --table-col-md: 10rem;
   --table-col-lg: 13rem;
   --table-col-xl: 17rem;
@@ -203,6 +205,8 @@
   --table-col-actions: 9.25rem;                /* up to three icon buttons plus the cell's horizontal padding; DataTable may override with the measured width */
   --table-col-pinned-min: 8.75rem;             /* pinned first column: sizes to content ... */
   --table-col-pinned-max: 17.5rem;             /* ... up to this, then … + tooltip */
+  --table-col-pinned-max-compact: 12.5rem;     /* same cap on small desktops (992–1199px) */
+  --table-col-pinned-max-dense: 10.5rem;       /* Bonus Calc year list: names ellipsis sooner so months stay visible */
   --bonus-qty-width: 5.75rem;                  /* OP / purchase / sales inputs, all the same width */
   --bonus-month-col: 9.25rem;                  /* a month amount stays on one line, including ₹ */
   /* ---- Dashboard ------------------------------------------------------ */
@@ -231,6 +235,7 @@
   --toolbar-padding-y: var(--space-3);
   --toolbar-padding-x: var(--space-4);
   --toolbar-search-min: 15rem;                 /* fits "Search name or SKU" */
+  --filter-bar-search-min: 18rem;              /* FilterBar search: fits "Search name or employee code" */
   --toolbar-search-max: 24rem;                 /* unused on the FilterBar row (search flexes) */
   /* Dropdown filters: wide enough for "All financial years" / "All product types"
      plus left padding and the caret. A selected value is usually shorter; when

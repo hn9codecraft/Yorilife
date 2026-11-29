@@ -183,7 +183,6 @@ final class DashboardService
                 'short' => BonusCalcMath::MONTH_SHORT[$number],
                 'salesQty' => BonusCalcMath::moneyString($row['sales_qty'] ?? '0'),
                 'bonus' => BonusCalcMath::moneyString($row['bonus'] ?? '0'),
-                'openingPurchase' => BonusCalcMath::moneyString($row['opening_purchase'] ?? '0'),
             ];
         }
 
@@ -191,7 +190,6 @@ final class DashboardService
             'kpis' => [
                 'salesQty' => BonusCalcMath::moneyString($current['sales_qty']),
                 'bonus' => BonusCalcMath::moneyString($current['bonus']),
-                'openingPurchase' => BonusCalcMath::moneyString($current['opening_purchase']),
                 'salesValue' => BonusCalcMath::moneyString($current['sales_value']),
                 'activeStockists' => $current['active_stockists'],
                 // Live counts for the cards. A count from another module is null (card hidden) without that module's permission.
@@ -338,7 +336,6 @@ final class DashboardService
         return [
             'salesQty' => BonusCalcMath::moneyString($row['sales_qty'] ?? '0'),
             'bonus' => BonusCalcMath::moneyString($row['bonus'] ?? '0'),
-            'openingPurchase' => BonusCalcMath::moneyString($row['opening_purchase'] ?? '0'),
         ];
     }
 

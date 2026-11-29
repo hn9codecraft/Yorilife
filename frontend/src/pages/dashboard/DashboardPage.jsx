@@ -9,13 +9,11 @@ import SegmentedControl from '../../components/SegmentedControl.jsx'
 import BarChart from '../../components/BarChart.jsx'
 import RefreshControl from '../../components/RefreshControl.jsx'
 import ContentSection, { CardGrid } from '../../components/ContentSection.jsx'
-import RateLegend from '../../components/RateLegend.jsx'
 import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
 import { CellStack, StatusTag } from '../../components/TableCells.jsx'
 import useUrlFilters from '../../hooks/useUrlFilters.js'
 import useLiveData from '../../hooks/useLiveData.js'
 import { fyMonthLabel, fyMonthOptions, financialYearOptions } from '../../data/bonusCalc.js'
-import { ratePeriodForMonth } from '../../data/productRates.js'
 import { formatDate } from '../../data/stockists.js'
 import { formatCompact } from '../../utils/chart.js'
 import {
@@ -63,8 +61,8 @@ function rankColumn() {
 
 function figureColumns() {
   return [
-    { key: 'salesQty', header: 'Sales Qty', width: 'money', render: (row) => formatQty(row.salesQty) },
-    { key: 'bonus', header: 'Bonus', width: 'money', render: (row) => formatAmount(row.bonus) },
+    { key: 'salesQty', header: 'Sec. Qty', width: 'money', render: (row) => formatQty(row.salesQty) },
+    { key: 'bonus', header: 'Closing Stock Value', width: 'money', render: (row) => formatAmount(row.bonus) },
   ]
 }
 
@@ -94,11 +92,6 @@ function SalesSection({ sales, year, month, onPickMonth }) {
   const { kpis } = sales
   const chartItems = sales.trend.map((point) => ({ key: String(point.month), label: point.label, short: point.short, value: point[metric] }))
   const period = month ? `${monthLabel(month, year)} · FY ${year}` : `FY ${year}`
-  // Which product rates the figures use (Rate History): the month's period, or every period of the year.
-  const ratePeriods = sales.ratePeriods ?? []
-  const monthPeriod = month ? ratePeriodForMonth(ratePeriods, month) : null
-  const shownPeriods = monthPeriod ? [monthPeriod] : ratePeriods
-  const shownChanges = month ? [] : (sales.rateChanges ?? [])
 
   return (
     <>
@@ -108,7 +101,6 @@ function SalesSection({ sales, year, month, onPickMonth }) {
             <StatCard key={card.key} label={card.label} value={card.value} tone={card.tone} to={card.to} />
           ))}
         </StatCardGroup>
-        <RateLegend compact periods={shownPeriods} changes={shownChanges} />
       </ContentSection>
 
       <TableCard
@@ -119,13 +111,13 @@ function SalesSection({ sales, year, month, onPickMonth }) {
             label="Chart figure"
             value={metric}
             onChange={setMetric}
-            options={[{ value: 'salesQty', label: 'Sales Qty' }, { value: 'bonus', label: 'Bonus' }]}
+            options={[{ value: 'salesQty', label: 'Sec. Qty' }, { value: 'bonus', label: 'Closing Stock Value' }]}
           />
         )}
       >
         <div className="card-body">
           <BarChart
-            caption={`${metric === 'bonus' ? 'Bonus' : 'Sales Qty'} by month, FY ${year}`}
+            caption={`${metric === 'bonus' ? 'Closing Stock Value' : 'Sec. Qty'} by month, FY ${year}`}
             items={chartItems}
             activeKey={month ? String(month) : null}
             formatValue={metric === 'bonus' ? formatAmount : formatQty}
@@ -139,7 +131,7 @@ function SalesSection({ sales, year, month, onPickMonth }) {
       <CardGrid columns={2}>
         <TopTable
           title="Top 10 Employees"
-          caption="Top 10 employees by sales quantity"
+          caption="Top 10 employees by Sec. Qty"
           rows={sales.topEmployees}
           emptyText="No employee sales in this period"
           nameColumn={{
@@ -154,7 +146,7 @@ function SalesSection({ sales, year, month, onPickMonth }) {
         />
         <TopTable
           title="Top 10 Stockists"
-          caption="Top 10 stockists by sales quantity"
+          caption="Top 10 stockists by Sec. Qty"
           rows={sales.topStockists}
           emptyText="No stockist sales in this period"
           nameColumn={{
@@ -169,7 +161,7 @@ function SalesSection({ sales, year, month, onPickMonth }) {
         />
         <TopTable
           title="Top 10 Products"
-          caption="Top 10 products by sales quantity"
+          caption="Top 10 products by Sec. Qty"
           rows={sales.topProducts}
           emptyText="No product sales in this period"
           nameColumn={{
@@ -184,7 +176,7 @@ function SalesSection({ sales, year, month, onPickMonth }) {
         />
         <TopTable
           title="Top 10 Headquarters"
-          caption="Top 10 headquarters by sales quantity"
+          caption="Top 10 headquarters by Sec. Qty"
           rows={sales.topHeadquarters ?? EMPTY}
           emptyText="No headquarters sales in this period"
           nameColumn={{

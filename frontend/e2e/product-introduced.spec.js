@@ -127,7 +127,7 @@ test('Bonus Calc offers a product only from the month it is introduced in', asyn
   const early = await page.request.fetch(`/api/bonus-calc/2026-27/${employee.id}/12`, {
     method: 'PUT',
     headers: { 'X-CSRF-Token': (await (await page.request.get('/api/auth/me')).json()).data.csrfToken, 'X-Test-Today': '2026-11-15' },
-    data: { lines: [{ stockistId: (await api(page, 'GET', '/api/stockists')).stockists[0].id, productId: winter.id, openingQty: '1', newPurchaseQty: '0', productSalesQty: '1' }] },
+    data: { lines: [{ stockistId: (await api(page, 'GET', '/api/stockists')).stockists[0].id, productId: winter.id, secQty: '1', closingStock: '1' }] },
   })
   expect(early.status()).toBe(422)
 })

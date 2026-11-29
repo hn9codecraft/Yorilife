@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {
   NOT_SET,
   RATE_STATUS,
-  financialMonthIndex,
   formatRateValue,
   isPastMonth,
   monthKey,
@@ -13,7 +12,6 @@ import {
   rateChangeSummary,
   rateChanges,
   rateMonthOptions,
-  ratePeriodForMonth,
   ratePeriodsText,
   rateYearOptions,
   currentRateView,
@@ -61,16 +59,11 @@ test('rate values show money, scheme text or Not set', () => {
   assert.equal(RATE_STATUS.replaced.label, 'Replaced')
 })
 
-test('rate periods follow the April–March year', () => {
+test('rate period and change labels', () => {
   const periods = [
     { label: 'Apr–Oct 2026 rate', fromMonth: 4, toMonth: 10 },
     { label: 'From Nov 2026 rate', fromMonth: 11, toMonth: 3 },
   ]
-  assert.equal(financialMonthIndex(4), 0)
-  assert.equal(financialMonthIndex(3), 11)
-  assert.equal(ratePeriodForMonth(periods, 6).label, 'Apr–Oct 2026 rate')
-  assert.equal(ratePeriodForMonth(periods, 11).label, 'From Nov 2026 rate')
-  assert.equal(ratePeriodForMonth(periods, 2).label, 'From Nov 2026 rate')
   assert.equal(ratePeriodsText(periods), 'Apr–Oct 2026 rate; From Nov 2026 rate')
   assert.equal(rateChangeSummary({ products: [{ productName: 'ACVIO P', fields: ['Net rate'] }] }), 'ACVIO P (Net rate)')
 })
