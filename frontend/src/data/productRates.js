@@ -108,19 +108,6 @@ export function ratePeriodsText(periods = []) {
   return periods.map((period) => period.label).join('; ')
 }
 
-/** Position of a month in the April–March financial year (April = 0). */
-export function financialMonthIndex(month) {
-  return (Number(month) + 8) % 12
-}
-
-/** The rate period (from the Bonus list / Dashboard API) a financial-year month falls in. */
-export function ratePeriodForMonth(periods = [], month) {
-  const index = financialMonthIndex(month)
-  return periods.find((period) => (
-    financialMonthIndex(period.fromMonth) <= index && index <= financialMonthIndex(period.toMonth)
-  )) ?? null
-}
-
 /** "Net Rate, MRP" style list of the products whose rate changes in a month. */
 export function rateChangeSummary(change) {
   return (change?.products ?? [])

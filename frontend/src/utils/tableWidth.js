@@ -1,7 +1,7 @@
 // Minimum width of a DataTable: the sum of its column min-widths (CSS
 // variables from variable.css), so no column can slide under a pinned column.
 // Pinned columns count only their small minimum: they size to their content.
-const WIDTH_TOKENS = { sm: '--table-col-sm', md: '--table-col-md', lg: '--table-col-lg', xl: '--table-col-xl', money: '--table-col-money' }
+const WIDTH_TOKENS = { compact: '--table-col-compact', sm: '--table-col-sm', md: '--table-col-md', lg: '--table-col-lg', xl: '--table-col-xl', money: '--table-col-money' }
 
 function columnToken(column) {
   if (column.key === 'actions') return '--table-col-actions'
@@ -29,6 +29,23 @@ export function stickyEndRight(columns = [], column) {
  * Pixel width of a name column: the longest label as a header or as a cell,
  * plus the table's horizontal cell padding. Capped in CSS at the pinned max.
  */
+/**
+ * Keep a measured name width from exceeding the CSS cap (--table-col-pinned-max
+ * on the table, which a page can tighten). The table's min-width must use the
+ * same cap, or a long name would leave an empty scroll at the end.
+ */
+export function capToPinnedMax(element, width) {
+  if (!width || !element || typeof document === 'undefined') return width
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:var(--table-col-pinned-max)'
+  element.append(probe)
+  const cap = probe.getBoundingClientRect().width
+  probe.remove()
+  const px = Number.parseFloat(width)
+  if (!cap || !Number.isFinite(px) || px <= cap) return width
+  return `${Math.ceil(cap)}px`
+}
+
 export function measureNameColumnWidth(labels = []) {
   if (typeof document === 'undefined') return undefined
   const header = document.createElement('span')

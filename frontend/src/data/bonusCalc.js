@@ -52,13 +52,6 @@ export function fyMonthOptions(fy = '', { short = false, withYear = Boolean(fy) 
 }
 
 
-/** Quantity fields the month API stores (OP, new purchase, product sales). */
-export const QTY_FIELDS = Object.freeze([
-  ['openingQty', 'OP'],
-  ['newPurchaseQty', 'New purchase'],
-  ['productSalesQty', 'Product sales'],
-])
-
 /** Hand-typed month columns the month API stores (empty stays empty). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed, see utils/bonus.js. */
 export const SHEET_FIELDS = Object.freeze([
   ['secQty', 'Sec. Qty'],
@@ -66,14 +59,12 @@ export const SHEET_FIELDS = Object.freeze([
   ['closingStock', 'Closing Stock'],
 ])
 
-/** Every quantity/value column that a combined product row sums across stockists. */
+/** Every quantity column that a combined product row sums across stockists. */
 export const QTY_SUM_FIELDS = Object.freeze([
-  ...QTY_FIELDS.map(([field]) => field),
   ...SHEET_FIELDS.map(([field]) => field),
 ])
 
 const QTY_MAX_CENTS = 999999999999n
-const BONUS_MAX_CENTS = 9999999999999999n
 const qtyFormat = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** April–March label such as 2026-27. */
@@ -147,16 +138,6 @@ export function addMoney(left, right) {
   return formatCents(a + b)
 }
 
-/** Product sales × net rate, half up. A missing rate counts as zero. Null when the result cannot be stored. */
-export function multiplyMoney(qty, rate) {
-  const q = toCents(qty)
-  const r = toCents(rate == null || String(rate).trim() === '' ? '0' : rate)
-  if (q === null || r === null) return null
-  const cents = (q * r + 50n) / 100n
-  if (cents > BONUS_MAX_CENTS) return null
-  return formatCents(cents)
-}
-
 export function sumMoney(amounts) {
   let total = 0n
   for (const amount of amounts) {
@@ -170,49 +151,12 @@ export function sumMoney(amounts) {
 
 const blank = (value) => String(value ?? '').trim() === ''
 
-/**
- * One product row. Blank quantities stay blank in the auto columns until the
- * user types; a typed value treats the other quantity as zero.
- */
-export function lineFigures({ netRate, openingQty, newPurchaseQty, productSalesQty }) {
-  const opening = blank(openingQty) ? '0.00' : normalizeQuantity(openingQty)
-  const purchase = blank(newPurchaseQty) ? '0.00' : normalizeQuantity(newPurchaseQty)
-  const sales = blank(productSalesQty) ? '0.00' : normalizeQuantity(productSalesQty)
-  const totalProduct = opening !== null && purchase !== null && (!blank(openingQty) || !blank(newPurchaseQty))
-    ? addMoney(opening, purchase)
-    : null
-  const rate = netRate == null || String(netRate).trim() === '' ? '0.00' : netRate
-  const bonusAmount = sales !== null && !blank(productSalesQty) ? multiplyMoney(sales, rate) : null
-  return { totalProduct, bonusAmount }
-}
-
 /** Sum a column. All blank stays blank; a typed value counts blanks as zero. */
 export function columnTotal(values) {
   const texts = values.map((value) => String(value ?? '').trim())
   if (texts.every((text) => text === '')) return null
   if (texts.some((text) => text !== '' && normalizeQuantity(text) === null)) return null
   return sumMoney(texts.map((text) => (text === '' ? '0.00' : normalizeQuantity(text))))
-}
-
-export function stockistTotals(lines) {
-  const figures = lines.map(lineFigures)
-  return {
-    openingQty: columnTotal(lines.map((line) => line.openingQty)),
-    newPurchaseQty: columnTotal(lines.map((line) => line.newPurchaseQty)),
-    totalProduct: columnTotal(figures.map((figure) => figure.totalProduct)),
-    productSalesQty: columnTotal(lines.map((line) => line.productSalesQty)),
-    bonusAmount: columnTotal(figures.map((figure) => figure.bonusAmount)),
-  }
-}
-
-/** Sum of bonus amounts across stockists, or null when nobody has a figure yet. */
-export function monthBonus(stockists) {
-  return monthTotals(stockists).bonusAmount
-}
-
-/** OP, purchases, sales and bonus for every stockist on the month. */
-export function monthTotals(stockists = []) {
-  return stockistTotals(stockists.flatMap((stockist) => stockist.lines ?? []))
 }
 
 /**
@@ -282,11 +226,10 @@ export function bonusCsvRecord(row, ratePeriods = '') {
 }
 
 export const MONTH_CSV = Object.freeze({
-  headers: ['Stockist', 'Stockist code', 'Product', 'Packaging unit', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate', 'Rate from', 'OP', 'New purchase', 'Total product', 'Product sales', 'Bonus amount'],
+  headers: ['Stockist', 'Stockist code', 'Product', 'Packaging unit', 'MRP', 'PTR', 'PTS', 'Scheme', 'Net rate', 'Rate from'],
 })
 
 export function monthCsvRecord(stockist, line) {
-  const figures = lineFigures(line)
   return {
     Stockist: stockist.name ?? '',
     'Stockist code': stockist.code ?? '',
@@ -299,11 +242,6 @@ export function monthCsvRecord(stockist, line) {
     'Net rate': line.netRate ?? '',
     // Month the line's rate starts (Rate History), e.g. "Apr 2026".
     'Rate from': line.rateFromLabel ?? '',
-    OP: normalizeQuantity(line.openingQty) && String(line.openingQty ?? '').trim() ? normalizeQuantity(line.openingQty) : '',
-    'New purchase': String(line.newPurchaseQty ?? '').trim() ? normalizeQuantity(line.newPurchaseQty) ?? '' : '',
-    'Total product': figures.totalProduct ?? '',
-    'Product sales': String(line.productSalesQty ?? '').trim() ? normalizeQuantity(line.productSalesQty) ?? '' : '',
-    'Bonus amount': figures.bonusAmount ?? '',
   }
 }
 

@@ -36,6 +36,19 @@ final class SalesEmployeeRepository extends Repository
     }
 
     /** @return array<string, mixed>|null */
+    /** @return list<int> */
+    public function reportsOf(int $managerEmployeeId): array
+    {
+        $rows = $this->many(
+            'SELECT DISTINCT m.employee_id FROM sales_employee_managers m
+             JOIN sales_employees e ON e.id = m.employee_id AND e.deleted_at IS NULL
+             WHERE m.manager_employee_id = ?',
+            [$managerEmployeeId],
+        );
+
+        return array_map(static fn (array $row): int => (int) $row['employee_id'], $rows);
+    }
+
     public function find(int $id): ?array
     {
         $row = $this->one(

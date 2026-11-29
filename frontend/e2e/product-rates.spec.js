@@ -95,13 +95,8 @@ test('super admin adds a rate from December; months use their own rate and past 
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   await expect(page.getByLabel('Sec. Qty for ACVIO P TABLET at Ambica Medical')).toHaveValue('35.00')
 
-  // Bonus list: lock icons only on entry-locked months (Apr–Sep), an open marker on October, the rate periods used, and the CSV column.
+  // Bonus list: lock icons only on entry-locked months (Apr–Sep), an open marker on October, a rate tag on December, and the CSV column.
   await page.goto('/sales/bonus-calc?year=2026-27')
-  const legend = page.getByLabel('Product rates used')
-  await expect(legend).toContainText('Rates used')
-  await expect(legend).toContainText('Apr–Nov 2026 rate')
-  await expect(legend).toContainText('From Dec 2026 rate')
-  await expect(legend).toContainText('Dec 2026: ACVIO P TABLET (Net rate)')
   const table = page.getByRole('table', { name: 'Financial Year 2026-27' })
   const monthHeads = await table.locator('thead th').evaluateAll((cells) => {
     const names = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar']
@@ -122,8 +117,6 @@ test('super admin adds a rate from December; months use their own rate and past 
   await expect(table.locator('thead th', { hasText: 'Oct 2026' }).locator('.bonus-month-head__lock')).toHaveCount(0)
   await expect(table.locator('thead th', { hasText: 'Oct 2026' })).toContainText('(entry open till 15 nov 2026)')
   await expect(table.locator('thead th', { hasText: /^\s*Nov 2026/ }).locator('.bonus-month-head__lock, .bonus-month-head__open')).toHaveCount(0)
-  await expect(legend).toContainText('Locked months: entries closed')
-  await expect(legend).toContainText('October 2026: Entry open till 15 Nov 2026')
   await expect(table.locator('thead th', { hasText: 'Dec 2026' })).toContainText('(new rates from Dec 2026)')
   const [download] = await Promise.all([
     page.waitForEvent('download'),

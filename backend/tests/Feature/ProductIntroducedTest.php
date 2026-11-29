@@ -176,7 +176,7 @@ final class ProductIntroducedTest extends FeatureTestCase
         self::assertSame(0, $sheet(1)['productsLater']);
 
         // A line for it before its month is refused; from its month it saves.
-        $line = ['stockistId' => $stockistId, 'productId' => $new['id'], 'openingQty' => '10', 'newPurchaseQty' => '0', 'productSalesQty' => '4'];
+        $line = ['stockistId' => $stockistId, 'productId' => $new['id'], 'secQty' => '4', 'closingStock' => '4'];
         $early = $admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/12', ['lines' => [$line]]);
         self::assertError($early, 422, 'validation_failed');
         self::assertSame('Winter Tab is introduced in Jan 2027, so it cannot be used in Dec 2026.', $early['body']['error']['details']['fields']['line-0-productId'] ?? $this->firstField($early));

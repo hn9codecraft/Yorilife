@@ -65,6 +65,7 @@ final class SalesEmployeeService
     {
         $values = $this->validate($input, null);
         $id = $this->repository->insert($values['fields'], $values['managers'], $values['locationIds'], $values['headquartersIds']);
+        $oneTimePassword = (new AppAccountService())->provisionForEmployee($id);
         $created = $this->repository->find($id);
         AuditLogger::record([
             'module' => 'sales_office',
@@ -75,7 +76,7 @@ final class SalesEmployeeService
             'details' => ['designation' => $created['designation']],
         ]);
 
-        return $this->present($created);
+        return $this->present($created, $oneTimePassword);
     }
 
     /** @param array<string, mixed> $input */
@@ -84,6 +85,7 @@ final class SalesEmployeeService
         $current = $this->repository->find($id) ?? throw HttpException::notFound('Employee not found.');
         $values = $this->validate($input, $current);
         $this->repository->update($id, $values['fields'], $values['managers'], $values['fields']['designation'], $values['locationIds'], $values['headquartersIds']);
+        $oneTimePassword = (new AppAccountService())->syncFromEmployee($id);
         $updated = $this->repository->find($id);
         AuditLogger::record([
             'module' => 'sales_office',
@@ -94,7 +96,7 @@ final class SalesEmployeeService
             'details' => ['designation' => $updated['designation']],
         ]);
 
-        return $this->present($updated);
+        return $this->present($updated, $oneTimePassword);
     }
 
     public function delete(int $id): void
@@ -105,6 +107,7 @@ final class SalesEmployeeService
             // Stockists: clear "Assigned To" for this employee in the same transaction (SalesOfficeService::releaseStockistsFrom).
             (new SalesOfficeService())->releaseStockistsFrom($id);
         });
+        (new AppAccountService())->revokeForEmployee($id);
         AuditLogger::record([
             'module' => 'sales_office',
             'action' => 'delete',
@@ -400,7 +403,8 @@ final class SalesEmployeeService
     }
 
     /** @param array<string, mixed> $row @return array<string, mixed> */
-    private function present(array $row): array
+    /** @param array<string, mixed> $row */
+    private function present(array $row, ?string $oneTimePassword = null): array
     {
         $managers = [];
         foreach (self::DESIGNATIONS as $code => $label) {
@@ -458,7 +462,9 @@ final class SalesEmployeeService
             'headquarters' => $headquarters,
             'managers' => $managers,
             'updatedAt' => UtcTime::iso($row['updated_at']),
-        ];
+            'hasPhoto' => !empty($row['photo_path']),
+            'hasAppLogin' => (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $row['id']) !== null,
+        ] + ($oneTimePassword !== null ? ['oneTimePassword' => $oneTimePassword, 'appLoginCreated' => true] : []);
     }
 
     /** @param array<string, mixed> $row */

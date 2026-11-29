@@ -22,14 +22,14 @@ export async function seedRateScenario(page) {
   await api(page, 'POST', '/api/bonus-calc/rows', { financialYear: '2026-27', employeeIds: [employee.id] }, april)
   await api(page, 'PUT', `/api/bonus-calc/2026-27/${employee.id}/6`, {
     lines: [
-      { stockistId: stockist.id, productId: acvio.id, openingQty: '30', newPurchaseQty: '60', productSalesQty: '40', secQty: '30', extraQty: '6', closingStock: '20' },
-      { stockistId: stockist.id, productId: cap.id, openingQty: '10', newPurchaseQty: '5', productSalesQty: '4', secQty: '11', extraQty: '1', closingStock: '3' },
+      { stockistId: stockist.id, productId: acvio.id, secQty: '30', extraQty: '6', closingStock: '20' },
+      { stockistId: stockist.id, productId: cap.id, secQty: '11', extraQty: '1', closingStock: '3' },
     ],
   }, { 'X-Test-Today': '2026-06-10' })
   // November is the open month: saved lines here move to a rate that starts in November.
   await api(page, 'PUT', `/api/bonus-calc/2026-27/${employee.id}/11`, {
     lines: [
-      { stockistId: stockist.id, productId: acvio.id, openingQty: '20', newPurchaseQty: '30', productSalesQty: '25', secQty: '30', extraQty: '3', closingStock: '10' },
+      { stockistId: stockist.id, productId: acvio.id, secQty: '30', extraQty: '3', closingStock: '10' },
     ],
   })
   return { employee, acvio, cap, stockist }

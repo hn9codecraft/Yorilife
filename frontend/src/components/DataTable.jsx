@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import EmptyState from './EmptyState.jsx'
-import { measureNameColumnWidth, stickyEndRight, tableMinWidth } from '../utils/tableWidth.js'
+import { capToPinnedMax, measureNameColumnWidth, stickyEndRight, tableMinWidth } from '../utils/tableWidth.js'
 
 /**
  * Responsive data table inside the standard .table-container.
@@ -83,28 +83,31 @@ function SelectCheckbox({ checked, indeterminate = false, onChange, label, disab
 }
 
 
-/** Pixel width of the Actions column: the widest button row plus cell padding. */
+/** Intrinsic width of a cell's contents, not the already-sized column. */
+function cellContentWidth(cell) {
+  const range = document.createRange()
+  range.selectNodeContents(cell)
+  return range.getBoundingClientRect().width
+}
+
+/** Pixel width of the Actions column: the widest button row (or header
+ *  label) plus cell padding. Must not use cell.scrollWidth: that includes
+ *  the locked column width, so each remeasure would add padding again. */
 function measureActionsColumnWidth(table) {
   const cells = [...table.querySelectorAll('.table-col--actions')]
   if (cells.length === 0) return undefined
   let content = 0
-  let padded = false
   for (const cell of cells) {
     const inner = cell.querySelector('.table-actions')
-    if (inner) {
-      content = Math.max(content, inner.getBoundingClientRect().width)
-      padded = true
-    } else {
-      content = Math.max(content, cell.scrollWidth)
-    }
+    content = Math.max(
+      content,
+      inner ? inner.getBoundingClientRect().width : cellContentWidth(cell),
+    )
   }
   if (content <= 0) return undefined
-  let extra = 0
-  if (padded) {
-    const style = getComputedStyle(cells[0])
-    extra = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
-      + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
-  }
+  const style = getComputedStyle(cells[0])
+  const extra = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+    + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0)
   return `${Math.ceil(content + extra)}px`
 }
 
@@ -143,13 +146,13 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
   useLayoutEffect(() => {
     const table = boxRef.current?.querySelector('table')
     if (!table) return undefined
-    if (!scroll) {
-      const labels = [...table.querySelectorAll('.table-col--sticky-start')].map((cell) => cell.innerText.replace(/\s+/g, ' ').trim())
-      const width = nameColumn || measureNameColumnWidth(labels)
-      if (width) {
-        table.style.setProperty('--table-name-col', width)
-        setMeasuredName(width)
-      }
+    const labels = [...table.querySelectorAll('.table-col--sticky-start')].flatMap((cell) => (
+      cell.innerText.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    ))
+    const width = capToPinnedMax(table, nameColumn || measureNameColumnWidth(labels))
+    if (width) {
+      table.style.setProperty('--table-name-col', width)
+      setMeasuredName(width)
     }
     const actionWidth = measureActionsColumnWidth(table)
     if (actionWidth) table.style.setProperty('--table-col-actions', actionWidth)

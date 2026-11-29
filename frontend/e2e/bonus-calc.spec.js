@@ -43,8 +43,8 @@ test('add employees, open a month, filter stockists and see combined totals', as
 
   await api(page, 'PUT', `/api/bonus-calc/2026-27/${employee.employee.id}/4`, {
     lines: [
-      { stockistId: ambica.stockist.id, productId: product.product.id, openingQty: '10', newPurchaseQty: '5.50', productSalesQty: '4', secQty: '11', extraQty: '2', closingStock: '3' },
-      { stockistId: shree.stockist.id, productId: product.product.id, openingQty: '1', newPurchaseQty: '0', productSalesQty: '2', secQty: '22', extraQty: '4', closingStock: '1' },
+      { stockistId: ambica.stockist.id, productId: product.product.id, secQty: '11', extraQty: '2', closingStock: '3' },
+      { stockistId: shree.stockist.id, productId: product.product.id, secQty: '22', extraQty: '4', closingStock: '1' },
     ],
   })
 

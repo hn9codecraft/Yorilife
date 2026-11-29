@@ -36,7 +36,7 @@ final class ProductRateTest extends FeatureTestCase
         );
 
         $this->saveLine($admin, $asha, 6, $stockistId, $capId, '4');
-        self::assertSame(['80.00', '320.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
         // A rate from September: August still uses the opening rate, September the new one.
         $added = $owner->request('POST', '/api/products/' . $capId . '/rates', $this->rateBody('2026-09', '130.00', '90.00', 'Price revision Sep'));
@@ -51,9 +51,9 @@ final class ProductRateTest extends FeatureTestCase
         self::assertSame(['80.00', '120.00', 'Jun 2026'], $this->line($admin, $asha, 8, $capId, ['netRate', 'mrp', 'rateFromLabel']));
         self::assertSame(['90.00', '130.00', 'Sep 2026'], $this->line($admin, $asha, 9, $capId, ['netRate', 'mrp', 'rateFromLabel']));
         $this->saveLine($admin, $asha, 9, $stockistId, $capId, '2');
-        self::assertSame(['90.00', '180.00'], $this->line($admin, $asha, 9, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['90.00'], $this->line($admin, $asha, 9, $capId, ['netRate']));
         // The June line keeps the rate it was saved with.
-        self::assertSame(['80.00', '320.00', false], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount', 'rateDiffers']));
+        self::assertSame(['80.00', false], $this->line($admin, $asha, 6, $capId, ['netRate', 'rateDiffers']));
         // The product list shows the rate in force this month.
         self::assertSame('80.00', $this->product($admin, $capId)['netRate']);
 
@@ -74,7 +74,7 @@ final class ProductRateTest extends FeatureTestCase
         self::assertTrue($june['locked']);
         self::assertTrue($june['rateLocked']);
         self::assertArrayNotHasKey('canCorrectQuantities', $june);
-        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'openingQty' => '10', 'newPurchaseQty' => '0', 'productSalesQty' => '5'];
+        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '5', 'closingStock' => '5'];
         self::assertError($admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]]), 409, 'month_locked');
         self::assertError($owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]]), 409, 'month_locked');
         $listNow = $admin->request('GET', '/api/bonus-calc?financialYear=2026-27')['body']['data'];
@@ -90,7 +90,7 @@ final class ProductRateTest extends FeatureTestCase
 
         // A line saved in the open month moves to a rate that starts that month; locked months stay.
         $this->saveLine($admin, $asha, 10, $stockistId, $capId, '1');
-        self::assertSame(['90.00', '90.00'], $this->line($admin, $asha, 10, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['90.00'], $this->line($admin, $asha, 10, $capId, ['netRate']));
         $preview = $owner->request('GET', '/api/products/' . $capId . '/rates/preview?effectiveFrom=2026-10');
         self::assertSame(200, $preview['status'], $preview['raw']);
         self::assertSame(1, $preview['body']['data']['savedLines']);
@@ -98,13 +98,13 @@ final class ProductRateTest extends FeatureTestCase
         self::assertSame('Sep 2026', $preview['body']['data']['inForce']['effectiveLabel']);
         $october = $owner->request('POST', '/api/products/' . $capId . '/rates', $this->rateBody('2026-10', '130.00', '95.00', 'October net rate'));
         self::assertSame(201, $october['status'], $october['raw']);
-        self::assertSame(['95.00', '95.00'], $this->line($admin, $asha, 10, $capId, ['netRate', 'bonusAmount']));
-        self::assertSame(['90.00', '180.00'], $this->line($admin, $asha, 9, $capId, ['netRate', 'bonusAmount']));
-        self::assertSame(['80.00', '320.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['95.00'], $this->line($admin, $asha, 10, $capId, ['netRate']));
+        self::assertSame(['90.00'], $this->line($admin, $asha, 9, $capId, ['netRate']));
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
         // September has ended but is open for entries until 15 Oct: edits are allowed and keep its own rate.
         $this->saveLine($owner, $asha, 9, $stockistId, $capId, '3');
-        self::assertSame(['90.00', '270.00'], $this->line($admin, $asha, 9, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['90.00'], $this->line($admin, $asha, 9, $capId, ['netRate']));
 
         // Same values as the rate in force: nothing to change.
         $same = $owner->request('POST', '/api/products/' . $capId . '/rates', $this->rateBody('2026-11', '130.00', '95.00', 'No change'));
@@ -244,7 +244,7 @@ final class ProductRateTest extends FeatureTestCase
         $this->setToday([$owner, $admin], '2026-06-10');
         [$capId, $stockistId, $asha] = $this->fixture($admin);
         $this->saveLine($admin, $asha, 6, $stockistId, $capId, '4');
-        self::assertSame(['80.00', '320.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
         // 15 Jul (the last day): June has ended, its rates are locked, but entries are still open for everyone.
         $this->setToday([$owner, $admin], '2026-07-15');
@@ -255,7 +255,7 @@ final class ProductRateTest extends FeatureTestCase
         self::assertTrue($june['rateLocked']);
         self::assertSame('2026-07-15', $june['entryDeadline']);
         self::assertSame('15 Jul 2026', $june['entryDeadlineLabel']);
-        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'openingQty' => '10', 'newPurchaseQty' => '0', 'productSalesQty' => '5'];
+        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '5', 'closingStock' => '5'];
         // The correction reason is gone: sending one is not accepted.
         $withReason = $admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line], 'reason' => 'typo']);
         self::assertError($withReason, 422, 'validation_failed');
@@ -263,33 +263,36 @@ final class ProductRateTest extends FeatureTestCase
             $saved = $client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]]);
             self::assertSame(200, $saved['status'], $saved['raw']);
         }
-        // The saved June rate stays 80 (rates are month-end locked): bonus is 5 × 80, not the later 95.
-        self::assertSame(['80.00', '400.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount']));
+        // The saved June rate stays 80 (rates are month-end locked), not the later 95.
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
         // A stockist added later can still get a June line before the cutoff, at June's own rate.
         $other = $admin->request('POST', '/api/stockists', ['name' => 'Jay Medico', 'code' => 'STK-R2', 'assignedEmployeeId' => $asha]);
         self::assertSame(201, $other['status'], $other['raw']);
         $otherId = $other['body']['data']['stockist']['id'];
         $added = $owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', [
-            'lines' => [['stockistId' => $otherId, 'productId' => $capId, 'openingQty' => '0', 'newPurchaseQty' => '0', 'productSalesQty' => '2']],
+            'lines' => [['stockistId' => $otherId, 'productId' => $capId, 'secQty' => '2', 'closingStock' => '2']],
         ]);
         self::assertSame(200, $added['status'], $added['raw']);
         $qtyHistory = $owner->request('GET', '/api/change-history?q=' . rawurlencode('Asha Rao · June 2026-27 · Yori Cap'));
         self::assertSame(200, $qtyHistory['status'], $qtyHistory['raw']);
-        self::assertStringContainsString('320.00', $qtyHistory['raw']);
-        self::assertStringContainsString('400.00', $qtyHistory['raw']);
+        self::assertStringContainsString('Sec. qty', $qtyHistory['raw']);
+        self::assertStringContainsString('Closing stock', $qtyHistory['raw']);
+        self::assertStringContainsString('"oldValue":"4.00"', $qtyHistory['raw']);
+        self::assertStringContainsString('"newValue":"5.00"', $qtyHistory['raw']);
+        self::assertStringNotContainsString('Bonus amount', $qtyHistory['raw']);
 
         // 16 Jul: June is locked for every role, Super Admin included. Nothing changes.
         $this->setToday([$owner, $admin], '2026-07-16');
         $locked = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/6')['body']['data'];
         self::assertTrue($locked['locked']);
         self::assertArrayNotHasKey('canCorrectQuantities', $locked);
-        $edit = ['stockistId' => $stockistId, 'productId' => $capId, 'openingQty' => '10', 'newPurchaseQty' => '0', 'productSalesQty' => '9'];
+        $edit = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '9', 'closingStock' => '9'];
         foreach ([$admin, $owner] as $client) {
             self::assertError($client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit]]), 409, 'month_locked');
             self::assertError($client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit], 'reason' => 'Fixing a typo']), 409, 'month_locked');
         }
-        self::assertSame(['80.00', '400.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
         $list = $owner->request('GET', '/api/bonus-calc?financialYear=2026-27')['body']['data'];
         self::assertSame([4, 5, 6], $list['lockedMonths']);
         self::assertSame(15, $list['entryCutoffDay']);
@@ -308,7 +311,7 @@ final class ProductRateTest extends FeatureTestCase
         self::assertNotNull($rowId, json_encode($list));
         $moved = $admin->request('PATCH', '/api/bonus-calc/rows/' . $rowId, ['employeeId' => $binaId]);
         self::assertSame(200, $moved['status'], $moved['raw']);
-        self::assertSame(['80.00', '400.00'], $this->line($admin, $binaId, 6, $capId, ['netRate', 'bonusAmount']));
+        self::assertSame(['80.00'], $this->line($admin, $binaId, 6, $capId, ['netRate']));
     }
 
     public function testMarchEntriesCloseOnTheFifteenthOfAprilAcrossTheFinancialYear(): void
@@ -317,7 +320,7 @@ final class ProductRateTest extends FeatureTestCase
         $admin = $this->signedInAs('admin', 'qty-admin2@example.test');
         $this->setToday([$owner, $admin], '2026-06-10');
         [$capId, $stockistId, $asha] = $this->fixture($admin);
-        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'openingQty' => '1', 'newPurchaseQty' => '0', 'productSalesQty' => '1'];
+        $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '1', 'closingStock' => '1'];
 
         $this->setToday([$owner, $admin], '2027-04-15');
         $open = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/3')['body']['data'];
@@ -385,7 +388,7 @@ final class ProductRateTest extends FeatureTestCase
     private function saveLine(ApiClient $client, int $employee, int $month, string $stockistId, string $productId, string $sales): void
     {
         $saved = $client->request('PUT', '/api/bonus-calc/2026-27/' . $employee . '/' . $month, [
-            'lines' => [['stockistId' => $stockistId, 'productId' => $productId, 'openingQty' => '10', 'newPurchaseQty' => '0', 'productSalesQty' => $sales]],
+            'lines' => [['stockistId' => $stockistId, 'productId' => $productId, 'secQty' => $sales, 'closingStock' => $sales]],
         ]);
         self::assertSame(200, $saved['status'], $saved['raw']);
     }

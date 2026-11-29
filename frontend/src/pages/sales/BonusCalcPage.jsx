@@ -10,7 +10,6 @@ import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import SelectionBar from '../../components/SelectionBar.jsx'
 import SearchableSelect from '../../components/SearchableSelect.jsx'
 import TableSection from '../../components/TableSection.jsx'
-import RateLegend from '../../components/RateLegend.jsx'
 import { CellStack } from '../../components/TableCells.jsx'
 import { LabelNote, MultiSelectField } from '../../components/FormField.jsx'
 import useFormState from '../../hooks/useFormState.js'
@@ -146,10 +145,6 @@ export default function BonusCalcPage() {
   // A month that has ended but still accepts entries is shown open; rate changes come from product Rate History.
   const lockedMonths = useMemo(() => new Set((data?.lockedMonths ?? []).map(Number)), [data])
   const entryOpen = useMemo(() => new Map((data?.entryOpenMonths ?? []).map((item) => [Number(item.month), item.deadlineLabel])), [data])
-  const entryOpenNotes = useMemo(
-    () => [...entryOpen].map(([month, deadline]) => `${fyMonthLabel(year, month)}: ${entryOpenText(deadline)}`),
-    [entryOpen, year],
-  )
   const rateChanges = data?.rateChanges ?? []
   const ratePeriods = data?.ratePeriods ?? []
   const periodsText = ratePeriodsText(ratePeriods)
@@ -285,7 +280,6 @@ export default function BonusCalcPage() {
             />
           </FilterBar>
           {canManage && <SelectionBar count={selection.count} onDelete={() => setDeletingMany(true)} onClear={selection.clear} />}
-          <RateLegend periods={ratePeriods} changes={rateChanges} entryLocked={lockedMonths.size > 0} entryOpen={entryOpenNotes} />
           <div className="bonus-year">
           <DataTable
             caption={`Financial Year ${year}`}

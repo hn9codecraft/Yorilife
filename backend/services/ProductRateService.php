@@ -470,22 +470,19 @@ final class ProductRateService
             if ($from === $to) {
                 continue;
             }
-            [$bonus] = BonusCalcMath::bonusAmount(BonusCalcMath::moneyString($line['product_sales_qty']), $to['net_rate']);
-            $bonus ??= BonusCalcMath::moneyString($line['bonus_amount']);
             $this->rates->updateLineRates((int) $line['id'], [
                 'mrp' => $to['mrp'],
                 'ptr' => $to['ptr'],
                 'pts' => $to['pts'],
                 'scheme' => $to['scheme'],
                 'net_rate' => $to['net_rate'],
-                'bonus_amount' => $bonus,
             ]);
             EntityHistory::recordDiff(
                 'bonus_calc_line',
                 (int) $line['id'],
                 (string) $line['product_name'] . ' · ' . MonthClock::label($lineMonth) . ' (rate change)',
-                ['MRP' => $from['mrp'], 'PTR' => $from['ptr'], 'PTS' => $from['pts'], 'Scheme' => $from['scheme'], 'Net rate' => $from['net_rate'], 'Bonus amount' => BonusCalcMath::moneyString($line['bonus_amount'])],
-                ['MRP' => $to['mrp'], 'PTR' => $to['ptr'], 'PTS' => $to['pts'], 'Scheme' => $to['scheme'], 'Net rate' => $to['net_rate'], 'Bonus amount' => $bonus],
+                ['MRP' => $from['mrp'], 'PTR' => $from['ptr'], 'PTS' => $from['pts'], 'Scheme' => $from['scheme'], 'Net rate' => $from['net_rate']],
+                ['MRP' => $to['mrp'], 'PTR' => $to['ptr'], 'PTS' => $to['pts'], 'Scheme' => $to['scheme'], 'Net rate' => $to['net_rate']],
             );
             $moved++;
         }

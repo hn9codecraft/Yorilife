@@ -37,23 +37,26 @@ final class BonusCalcMathTest extends TestCase
         self::assertSame(['9999999999.99', null], BonusCalcMath::quantity('9999999999.99', 'OP'));
     }
 
-    public function testTotalProductAndBonusRounding(): void
+    public function testQuantityTimesPtsAndDashboardSums(): void
     {
-        self::assertSame('15.50', BonusCalcMath::totalProduct('10.00', '5.50'));
-        self::assertSame('4.00', BonusCalcMath::totalProduct('1.25', '2.75'));
-        self::assertSame(['320.00', null], BonusCalcMath::bonusAmount('4.00', '80.00'));
-        self::assertSame(['805.00', null], BonusCalcMath::bonusAmount('10.00', '80.50'));
-        self::assertSame(['1.21', null], BonusCalcMath::bonusAmount('1.10', '1.10'));
-        // 0.05 × 0.10 = 0.005, half up to 0.01. 0.04 × 0.10 = 0.004, stays 0.00.
-        self::assertSame(['0.01', null], BonusCalcMath::bonusAmount('0.05', '0.10'));
-        self::assertSame(['0.00', null], BonusCalcMath::bonusAmount('0.04', '0.10'));
-        self::assertSame(['0.00', null], BonusCalcMath::bonusAmount('4.00', null));
-        self::assertSame(['0.00', null], BonusCalcMath::bonusAmount('4.00', ''));
-        self::assertSame('341.00', BonusCalcMath::sum(['320.00', '21.00']));
-        self::assertSame('0.00', BonusCalcMath::sum([null, '']));
-        self::assertSame('9999999999.99', BonusCalcMath::bonusAmount('9999999999.99', '1.00')[0]);
-        self::assertSame('Bonus amount is too large.', BonusCalcMath::bonusAmount('9999999999.99', '9999999999.99')[1]);
+        self::assertSame('329.10', BonusCalcMath::moneyString(
+            BonusCalcMath::fromCents(BonusCalcMath::quantityTimesPtsCents('10', '32.91') ?? '0')
+        ));
+        self::assertNull(BonusCalcMath::quantityTimesPtsCents('', '32.91'));
+        $lines = [
+            ['sec_qty' => '60', 'extra_qty' => '10', 'closing_stock' => '5', 'scheme' => '20+10', 'pts' => '32.91', 'stockist_id' => 1],
+            ['sec_qty' => '0', 'extra_qty' => null, 'closing_stock' => null, 'scheme' => '20+10', 'pts' => '32.91', 'stockist_id' => 2],
+        ];
+        $sums = BonusCalcMath::dashboardSums($lines);
+        // Sec. Sales of first line: 1316.40 - 329.10 = 987.30; second line qty 0 -> no stockist, sales 0.
+        self::assertSame('60.00', $sums['sales_qty']);
+        self::assertSame('987.30', $sums['sales_value']);
+        self::assertSame('164.55', $sums['bonus']);
+        self::assertSame(1, $sums['active_stockists']);
+        self::assertSame(2, $sums['line_count']);
+        self::assertSame(1, BonusCalcMath::compareMoney('12.50', '12.00'));
     }
+
 
     /** Same cases as frontend/src/utils/bonus.test.js (Sec. Total Value - Extra Value). */
     public function testSecSalesValueMatchesTheFrontendRules(): void
