@@ -1,0 +1,88 @@
+import { useCallback, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import { AppText, Card, EmptyState, ErrorBanner, Screen } from '../../../src/components/ui.js'
+import { useSession } from '../../../src/context/SessionContext.js'
+import { fetchAnnouncements } from '../../../src/api/app.js'
+import { formatDate } from '../../../src/utils/format.js'
+import { colors, radius, space } from '../../../src/theme/tokens.js'
+import { useTabBarHeight } from '../../../src/theme/layout.js'
+
+export default function AnnouncementScreen() {
+  const { t, i18n } = useTranslation()
+  const tabBarHeight = useTabBarHeight()
+  const { token } = useSession()
+  const router = useRouter()
+  const language = i18n.resolvedLanguage || 'en'
+  const [items, setItems] = useState([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const load = useCallback(async (soft = false) => {
+    if (!token) return
+    if (!soft) setLoading(true)
+    setError('')
+    try {
+      setItems(await fetchAnnouncements(token))
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [token, t])
+
+  useFocusEffect(useCallback(() => { load() }, [load]))
+
+  return (
+    <Screen>
+      {loading ? (
+        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true) }} tintColor={colors.primary} />}
+        >
+          <ErrorBanner message={error} onRetry={load} />
+          {items.length === 0 ? (
+            <EmptyState message={t('announcement.empty')} />
+          ) : items.map((item) => (
+            <Pressable
+              key={item.id}
+              testID={`announcement-${item.id}`}
+              onPress={() => router.push(`/announcement/${item.id}`)}
+              accessibilityRole="button"
+            >
+              <Card style={{ gap: space[2] }}>
+                <View style={styles.row}>
+                  <AppText heading weight="semibold" style={{ flex: 1 }}>{item.title}</AppText>
+                  {item.pinned ? (
+                    <View style={styles.pin}>
+                      <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
+                    </View>
+                  ) : null}
+                </View>
+                {item.excerpt ? <AppText muted size="sm">{item.excerpt}</AppText> : null}
+                <AppText size="xs" subtle>{formatDate(item.publishedAt, language)}</AppText>
+              </Card>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </Screen>
+  )
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: space[4], gap: space[3], paddingBottom: space[12] },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
+  pin: {
+    backgroundColor: colors.warningBg,
+    borderRadius: radius.pill,
+    paddingHorizontal: space[2],
+    paddingVertical: space[0.5],
+  },
+})

@@ -65,6 +65,33 @@ final class ApiTokenService
         return ['token' => $plain, 'apiToken' => $this->present($row)];
     }
 
+    /** Issue a token for a known user (mobile login). @return array{token: string, apiToken: array<string, mixed>} */
+    public function issue(int $userId, string $name, int $days = 90): array
+    {
+        $now = UtcTime::now();
+        if ($this->tokens->countActive($userId, $now) >= 10) {
+            throw HttpException::validation(['deviceName' => 'This account already has 10 active device tokens. Revoke one first.']);
+        }
+        $plain = 'ylt_' . bin2hex(random_bytes(32));
+        $expiresAt = gmdate('Y-m-d H:i:s', time() + ($days * 86400));
+        $id = $this->tokens->insert($userId, $name, hash('sha256', $plain), substr($plain, 0, 12), $expiresAt, $now);
+        $row = $this->tokens->findForUser($userId, $id) ?? throw HttpException::notFound('Device token not found.');
+
+        return ['token' => $plain, 'apiToken' => $this->present($row)];
+    }
+
+    public function revokePlain(string $plain, int $userId): void
+    {
+        if ($plain === '' || !str_starts_with($plain, 'ylt_')) {
+            return;
+        }
+        $row = $this->tokens->findByHash(hash('sha256', $plain));
+        if ($row === null || (int) $row['user_id'] !== $userId || $row['revoked_at'] !== null) {
+            return;
+        }
+        $this->tokens->revoke($userId, (int) $row['id'], UtcTime::now());
+    }
+
     /** @param array<string, mixed> $actor */
     public function revoke(array $actor, int $id): array
     {

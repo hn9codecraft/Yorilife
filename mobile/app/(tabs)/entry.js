@@ -1,0 +1,355 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import {
+  AppField,
+  AppText,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  IconButton,
+  Screen,
+  StatusBadge,
+} from '../../src/components/ui.js'
+import { useSession } from '../../src/context/SessionContext.js'
+import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
+import { formatDate, formatMoney } from '../../src/utils/format.js'
+import { colors, space } from '../../src/theme/tokens.js'
+import { useTabBarHeight } from '../../src/theme/layout.js'
+
+/** Rates are available on the product but hidden unless this flag is on. */
+const SHOW_ENTRY_RATES = false
+
+export default function EntryScreen() {
+  const { t, i18n } = useTranslation()
+  const { token } = useSession()
+  const language = i18n.resolvedLanguage || 'en'
+  const tabBarHeight = useTabBarHeight()
+  const [month, setMonth] = useState(null)
+  const [groups, setGroups] = useState([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const load = useCallback(async (soft = false) => {
+    if (!token) return
+    if (!soft) setLoading(true)
+    setError('')
+    try {
+      const stockists = await fetchStockists(token)
+      const ordered = [...stockists].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+      const packs = await Promise.all(ordered.map((stockist) => fetchProducts(token, stockist.id)))
+      const nextMonth = packs[0]?.month || null
+      setMonth(nextMonth)
+      setGroups(ordered.map((stockist, index) => ({
+        stockist,
+        products: sortProducts(packs[index]?.products ?? []),
+      })))
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [token, t])
+
+  useFocusEffect(useCallback(() => { load() }, [load]))
+
+  const replaceProduct = (stockistId, productId, updater) => {
+    setGroups((current) => current.map((group) => {
+      if (group.stockist.id !== stockistId) return group
+      return {
+        ...group,
+        products: group.products.map((product) => (product.id === productId ? updater(product) : product)),
+      }
+    }))
+  }
+
+  return (
+    <Screen>
+      {loading ? (
+        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true) }} tintColor={colors.primary} />}
+        >
+          <ErrorBanner message={error} onRetry={load} />
+          {month ? (
+            <View style={{ gap: space[1] }}>
+              <AppText heading size="xl" weight="semibold">{month.label || formatDate(month.monthStart, language)}</AppText>
+              <AppText muted size="sm">
+                {month.locked ? t('home.locked') : month.canSubmit ? t('home.canSubmit') : t('entry.readOnlyHint')}
+              </AppText>
+            </View>
+          ) : null}
+
+          {groups.length === 0 ? (
+            <EmptyState message={t('entry.emptyStockists')} />
+          ) : groups.map((group) => (
+            <View key={group.stockist.id} style={{ gap: space[3] }}>
+              <View testID={group.stockist.code ? `stockist-${group.stockist.code}` : undefined}>
+                <AppText heading size="lg" weight="semibold">{group.stockist.name}</AppText>
+                {group.stockist.code ? <AppText muted size="sm">{group.stockist.code}</AppText> : null}
+              </View>
+              {group.products.length === 0 ? (
+                <EmptyState message={t('entry.emptyProducts')} />
+              ) : group.products.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  stockistId={group.stockist.id}
+                  stockistCode={group.stockist.code}
+                  token={token}
+                  onUpdate={(next) => replaceProduct(group.stockist.id, product.id, next)}
+                />
+              ))}
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </Screen>
+  )
+}
+
+const STATUS_ORDER = { rejected: 0, draft: 1, submitted: 2, approved: 3, missing: 4 }
+
+function sortProducts(products) {
+  return [...products].sort((a, b) => {
+    const sa = STATUS_ORDER[a.entry?.status || 'missing'] ?? 9
+    const sb = STATUS_ORDER[b.entry?.status || 'missing'] ?? 9
+    if (sa !== sb) return sa - sb
+    return String(a.name || '').localeCompare(String(b.name || ''))
+  })
+}
+
+function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
+  const testKey = `${stockistCode || stockistId}-${product.code || product.id}`
+  const { t } = useTranslation()
+  const entry = product.entry
+  const canEdit = Boolean(product.canEdit)
+  const status = entry?.status || 'missing'
+  const [editing, setEditing] = useState(false)
+  const [secQty, setSecQty] = useState(entry?.secQty ?? '')
+  const [closingStock, setClosingStock] = useState(entry?.closingStock ?? '')
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [comments, setComments] = useState([])
+  const [commentsReady, setCommentsReady] = useState(!entry?.id)
+
+  const loadComments = useCallback(async (entryId) => {
+    if (!entryId) {
+      setCommentsReady(true)
+      return
+    }
+    try {
+      const rows = await fetchComments(token, entryId)
+      setComments(Array.isArray(rows) ? rows : [])
+    } catch {
+      setComments([])
+    } finally {
+      setCommentsReady(true)
+    }
+  }, [token])
+
+  useFocusish(entry?.id, loadComments)
+
+  const applyEntry = (nextEntry, nextProduct = {}) => {
+    onUpdate((current) => ({
+      ...current,
+      ...nextProduct,
+      canEdit: nextProduct.canEdit ?? nextEntry.canEdit ?? current.canEdit,
+      entry: nextEntry,
+    }))
+    setSecQty(nextEntry.secQty ?? '')
+    setClosingStock(nextEntry.closingStock ?? '')
+  }
+
+  const onSave = async () => {
+    if (!canEdit) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const next = await saveDraft(token, {
+        stockistId,
+        productId: product.id,
+        secQty: secQty === '' ? null : secQty,
+        closingStock: closingStock === '' ? null : closingStock,
+      })
+      applyEntry(next)
+      setEditing(false)
+      setMessage(t('entry.saved'))
+      if (next.id) loadComments(next.id)
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onSubmit = async () => {
+    if (secQty === '' || closingStock === '') {
+      setError(t('entry.bothRequired'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const next = await submitEntry(token, {
+        stockistId,
+        productId: product.id,
+        secQty,
+        closingStock,
+      })
+      applyEntry(next, { canEdit: false })
+      setEditing(false)
+      setMessage(t('entry.submitted'))
+      if (next.id) loadComments(next.id)
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rates = product.rates || {}
+  const rejectReason = String(entry?.rejectReason || '').trim()
+  const reasonInComments = Boolean(rejectReason) && comments.some((row) => String(row.body || '').trim() === rejectReason)
+  const showStandaloneReason = Boolean(rejectReason) && commentsReady && !reasonInComments
+
+  return (
+    <Card style={styles.card} testID={`entry-card-${testKey}`}>
+      <View style={styles.cardHead}>
+        <View style={{ flex: 1, paddingRight: space[3], gap: space[0.5], minWidth: 0 }}>
+          <AppText weight="semibold" size="md" numberOfLines={2}>{product.name}</AppText>
+          <AppText muted size="xs" numberOfLines={1}>
+            {[product.code, product.packagingUnit].filter(Boolean).join(' · ')}
+          </AppText>
+        </View>
+        <StatusBadge status={status} />
+      </View>
+
+      <View style={styles.inputs}>
+        <View style={styles.inputCol}>
+          <AppField
+            label={t('entry.secQty')}
+            value={String(secQty ?? '')}
+            onChangeText={setSecQty}
+            keyboardType="decimal-pad"
+            editable={editing && canEdit}
+          />
+        </View>
+        <View style={styles.inputCol}>
+          <AppField
+            label={t('entry.closingStock')}
+            value={String(closingStock ?? '')}
+            onChangeText={setClosingStock}
+            keyboardType="decimal-pad"
+            editable={editing && canEdit}
+          />
+        </View>
+      </View>
+
+      {SHOW_ENTRY_RATES ? (
+        <AppText size="xs" muted>
+          {t('entry.rates')}: {t('entry.pts')} {formatMoney(rates.pts)}
+          {rates.scheme ? ` · ${t('entry.scheme')} ${rates.scheme}` : ''}
+          {rates.mrp ? ` · ${t('entry.mrp')} ${formatMoney(rates.mrp)}` : ''}
+        </AppText>
+      ) : null}
+
+      {error ? <AppText size="sm" color={colors.dangerText}>{error}</AppText> : null}
+      {message ? <AppText size="sm" color={colors.successText}>{message}</AppText> : null}
+
+      {showStandaloneReason ? (
+        <View style={styles.rejectReason}>
+          <AppText size="sm" color={colors.dangerText}>{rejectReason}</AppText>
+        </View>
+      ) : null}
+
+      {comments.length > 0 ? (
+        <View style={styles.comments}>
+          <AppText size="sm" weight="semibold">{t('entry.comments')}</AppText>
+          {comments.map((row) => {
+            const isReject = Boolean(rejectReason) && String(row.body || '').trim() === rejectReason
+            return (
+              <View key={row.id} style={[styles.comment, isReject ? styles.commentReject : null]}>
+                <AppText size="sm" weight="medium">{row.authorName}</AppText>
+                <AppText size="sm">{row.body}</AppText>
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
+
+      {canEdit ? (
+        <View style={styles.actions}>
+          <IconButton
+            testID={`entry-edit-${testKey}`}
+            name="pencil-outline"
+            label={t('entry.edit')}
+            labeled
+            active={editing}
+            onPress={() => setEditing(true)}
+            disabled={busy}
+          />
+          <IconButton
+            testID={`entry-save-${testKey}`}
+            name="save-outline"
+            label={t('entry.save')}
+            labeled
+            onPress={onSave}
+            disabled={busy}
+          />
+          <IconButton
+            testID={`entry-submit-${testKey}`}
+            name="send-outline"
+            label={t('entry.submit')}
+            labeled
+            onPress={onSubmit}
+            disabled={busy}
+          />
+        </View>
+      ) : null}
+    </Card>
+  )
+}
+
+function useFocusish(id, loader) {
+  useEffect(() => {
+    if (id) loader(id)
+  }, [id, loader])
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: space[4], gap: space[5] },
+  card: { gap: space[3] },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  inputs: { flexDirection: 'row', gap: space[3], alignItems: 'stretch' },
+  inputCol: { flex: 1, minWidth: 0 },
+  actions: { flexDirection: 'row', alignItems: 'stretch', gap: space[3], marginTop: space[1] },
+  comments: { gap: space[2] },
+  comment: {
+    gap: space[0.5],
+    padding: space[3],
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 10,
+  },
+  commentReject: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.danger,
+    backgroundColor: colors.dangerBg,
+  },
+  rejectReason: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.danger,
+    backgroundColor: colors.dangerBg,
+    borderRadius: 10,
+    padding: space[3],
+  },
+})

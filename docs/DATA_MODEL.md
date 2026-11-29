@@ -220,14 +220,13 @@ Who is on the Bonus Calc list for one financial year. `deleted_at` removes them 
 | deleted_at | DATETIME NULL | Soft delete |
 
 ### `bonus_calc_lines`
-One saved product row for a financial year, employee, month, stockist and product. MRP, PTR, PTS, scheme, packaging and net rate are copied from the product the first time the line is saved and are not rewritten. `bonus_amount` = product sales × that net rate, rounded half up to two decimal places. A missing net rate counts as zero. Total product is not stored; it is opening quantity + new purchase.
+One saved product row for a financial year, employee, month, stockist and product. MRP, PTR, PTS, scheme, packaging and net rate are copied from the product the first time the line is saved and are not rewritten. Sec. Qty, Extra Qty and Closing Stock are optional (NULL when nothing was typed). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed and are not stored.
 
 | Column | Type | Notes |
 | ------ | ---- | ----- |
 | month | TINYINT | 1–12 |
-| opening_qty, new_purchase_qty, product_sales_qty | DECIMAL(12,2) | Not negative |
-| net_rate | DECIMAL(12,2) NULL | Snapshot used for the bonus |
-| bonus_amount | DECIMAL(16,2) | Stored so later price changes do not alter the month |
+| sec_qty, extra_qty, closing_stock | DECIMAL(12,2), nullable | Optional typed month quantities; NULL means blank |
+| net_rate | DECIMAL(12,2) NULL | Snapshot copied onto the line at first save |
 
 ## Imports
 
@@ -236,3 +235,23 @@ One saved product row for a financial year, employee, month, stockist and produc
 
 ### `import_errors`
 `batch_id` FK, `line_number`, `column_name`, `message`.
+
+## Yorilife Team app (YE-24 Phase 0)
+
+Added 29 Nov 2026. Times in these tables are UTC. Deadline calendar dates (`resubmit_until`, and the dates computed in `AppClock`) are India dates.
+
+- `users.sales_employee_id` (unique, nullable) links an ERP user to a Sales Office employee. `users.must_change_password` is set when a one-time password is issued.
+- New role `field_staff`: app login for a sales employee. Permissions: `app.approve` only. Admin and Super Admin also have `app.admin`.
+- `sales_employees.photo_path` stores a file name under `backend/storage/app-photos/` (employee-uploaded photo, no approval).
+- The app's open month is always the previous calendar month. After the 15th lock the month is still returned (read-only) with the employee's figures; it is never replaced by an empty current month.
+- `app_month_entries`: one row per employee + month + stockist + product (same grain as `bonus_calc_lines`). Status `draft` / `submitted` / `approved` / `rejected`. Holds only Sec. Qty and Closing Stock. Flags: `is_late`, `is_escalated`. `resubmit_until` is set on reject (2 days, never past the 15th lock). Office edits after approval are recorded on `office_edited_at` / `office_edited_by` and do not require re-approval.
+- `app_entry_comments`: comments on a submission (manager or employee). A reject reason is also stored on the entry and copied as a comment.
+- `app_notifications`: in-app inbox (`type` is a code, `payload` is JSON).
+- `app_push_tokens`: Expo push token registration. Sending is stubbed in `PushNotificationService`.
+- `app_password_reset_requests`: forgot-password requests for the office / Super Admin to complete (no SMS/email provider yet).
+- `app_profile_change_requests`: pending employee profile field changes, applied only after ERP approval.
+- `app_deadline_events`: idempotency log for reminders and escalations.
+
+On leaving, the employee row is still only soft-deleted. The linked user is disabled, sessions plus API and push tokens are revoked, and the login email is retired to a unique left.{userId}.{employeeId}@yorilife.invalid address so a later employee can reuse the same work email. Rows in the app tables and the user row are kept.
+
+The ield_staff role is not assignable from the Users screen; logins are created only when a sales employee is added or provisioned (or when their email is added later).

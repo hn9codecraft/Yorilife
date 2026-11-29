@@ -163,12 +163,12 @@ Not in Sprint 3 (unchanged): Sales Office, Products, Master Sheet, Sales, Report
 
 ## Sidebar navigation update ✅
 
-The left sidebar follows the approved order: **Dashboard · Products · Sales Management · Sales Office · Application Details · Announcements · System & Audit.** (The Sales Management → Reports subgroup was removed.)
+The left sidebar follows the approved order: **Dashboard · Products · Sales Management · Sales Office · App Administration · Announcements · System & Audit.** (The Sales Management → Reports subgroup was removed.)
 
 - **Dashboard:** now a single link to `/dashboard`. The Headquarters Dashboard placeholder (`/dashboard/headquarters`) was removed and its URL now shows the 404 page.
 - **Sales Management:** sales entry pages only (Reports subgroup removed).
 - **CSV Import:** nested inside Sales Management as well, with routes unchanged. It isn't in the approved top-level list, but its functionality must stay available.
-- **Application Details:** the renamed "Sales Application" group, with the same three pages and routes.
+- **App Administration:** a collapsible sidebar group (formerly Application Details) with no page of its own. It stays visible while empty and shows “No options yet” until options are added. The old sales-entry placeholder pages (Sales Entry Overview, Submission Status, Sales Entry History) and the `/sales-app` and `/app-administration` routes redirect to the dashboard. Approvals, app users, settings and app announcements will be added later.
 - **Announcements:** a new top-level link to `/announcements`, showing the shared placeholder page (no announcements feature exists yet).
 - **CSV Export:** no such menu, route or code exists anywhere in the app, so nothing was removed. The only "Export" is a sample button on the developer-only Design System page.
 - **Unchanged:** authentication, permissions, the backend and the database.
@@ -179,7 +179,7 @@ Verification: lint, build, unit tests, and 38/38 browser tests (12 new sidebar t
 
 | # | Question |
 | - | -------- |
-| N1 | **Application Details:** what should it contain? It currently holds the former Sales Application pages (Sales Entry Overview, Submission Status, Sales Entry History). |
+| N1 | **App Administration** (was Application Details): decided (YE-23). The section is named App Administration and is a collapsible sidebar group with no page of its own. The three sales-entry placeholder pages were removed. New items (approvals, app users, settings, app announcements for the Yorilife Team mobile app) will be added when specified. |
 | N2 | **CSV Import placement:** it now sits inside Sales Management. Should Products also get its own "Import products (CSV)" entry? The import screen only offers "Sales entries" today, and the product import columns aren't defined. |
 | N3 | **Announcements:** what should the feature do (who posts, who sees, delivery)? It is a placeholder until defined. |
 
@@ -204,7 +204,7 @@ In scope:
 6. Sales entries: persistent records, manually entered Sales Final Value, and validation.
 7. Verification: migrations, API documentation, PHPUnit, and Playwright against the running app.
 
-Out of scope until requirements exist: Dashboard, Reports, Announcements, Application Details, Audit, and CSV Import.
+Out of scope until requirements exist: Dashboard, Reports, Announcements, App Administration, Audit, and CSV Import.
 
 Done when: migrations run safely; Sprint 3 auth still works; data is saved and loaded through the API; backend validation and authorization are tested; PHPUnit and Playwright pass; MySQL is actually connected; docs and test results are updated.
 
@@ -236,6 +236,6 @@ Sprint 5 added headquarters contact fields and fictional Sales Office demo data.
 | --- | --- | --- |
 | 6 Dashboard and reports | Blocked | No approved metric definitions. Do not sum a field until the report says which value (achievement, bonus, deduction or final value) and whether totals are required. Headquarters-wise price means sales amount by headquarters, not a price list. Sales rows have no product, so a product-performance report cannot be built from sales entries. |
 | 7 CSV import | Blocked | Scope is Products and Sales only. Still undecided: column templates, duplicate handling, and whether a file is all-or-nothing or partial. The import screen still checks a file in the browser and does not save it. |
-| 8 Announcements and Application Details | Blocked | Routes are placeholders. Recipient rules, announcement fields and application metadata are not specified. |
+| 8 Announcements and App Administration | Announcements built; App Administration still an empty group | Announcements (admin) are built. App Administration is a reserved sidebar group with no pages yet; approvals and other mobile-app screens are not specified yet. |
 | 9 Audit and settings | Done through Phase 3 | Audit logs (hash chain), change history, settings, account lock, authenticator app, device tokens, retention by archiving, and DPDP consent / export / correction / anonymise. |
 | 10 Final QA and deployment | Not started as a release | Automated tests and the production frontend build passed on 28 Oct 2026. There is no production host, backup drill, or deployment sign-off. |

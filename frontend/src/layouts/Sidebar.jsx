@@ -2,14 +2,18 @@ import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import BrandLogo from '../components/BrandLogo.jsx'
 import useAuth from '../auth/useAuth.js'
-import { HOME_PATH, NAV_MENU, getRouteMeta, isGroup } from '../config/navigation.js'
+import { DYNAMIC_PAGES, HOME_PATH, NAV_MENU, getRouteMeta, isGroup, normalisePath } from '../config/navigation.js'
 
-// Drop pages the user can't open, then any group left empty
-// (UI convenience only; the API enforces access).
+// Drop pages the user can't open, then any group left empty unless it opts
+// in with showWhenEmpty (UI convenience only; the API enforces access).
 function visibleEntries(entries, hasPermission) {
   return entries
     .map((entry) => (isGroup(entry) ? { ...entry, items: visibleEntries(entry.items, hasPermission) } : entry))
-    .filter((entry) => (isGroup(entry) ? entry.items.length > 0 : !entry.permission || hasPermission(entry.permission)))
+    .filter((entry) => {
+      if (!isGroup(entry)) return !entry.permission || hasPermission(entry.permission)
+      if (entry.items.length > 0) return true
+      return Boolean(entry.showWhenEmpty) && (!entry.permission || hasPermission(entry.permission))
+    })
 }
 
 /** Nested subgroup ids under a group (one level deep in practice). */
@@ -20,6 +24,12 @@ function nestedGroupIds(group) {
 /** Every expandable group id in the menu tree (top-level + nested). */
 function allGroupIds(entries) {
   return entries.filter(isGroup).flatMap((group) => [group.id, ...nestedGroupIds(group)])
+}
+
+/** Menu leaves with a DYNAMIC_PAGES child stay active on that child route. */
+function navLinkEnd(itemPath) {
+  const base = normalisePath(itemPath)
+  return !DYNAMIC_PAGES.some((page) => normalisePath(page.parent) === base)
 }
 
 /**
@@ -111,12 +121,20 @@ export default function Sidebar({ id, collapsed, inert, onClose, onNavigate, onR
   }
 
   function renderGroupItems(group) {
+    if (group.items.length === 0) {
+      return (
+        <li key={`${group.id}-empty`} className="sidebar-group__empty">
+          <span className="sidebar-group__empty-label">No options yet</span>
+        </li>
+      )
+    }
+
     return group.items.map((entry) =>
       isGroup(entry) ? (
         renderSubgroup(entry)
       ) : (
         <li key={entry.path}>
-          <NavLink end to={entry.path} className="sidebar-link" onClick={onNavigate}>
+          <NavLink end={navLinkEnd(entry.path)} to={entry.path} className="sidebar-link" onClick={onNavigate}>
             {entry.label}
           </NavLink>
         </li>

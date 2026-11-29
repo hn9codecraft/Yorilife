@@ -1,0 +1,209 @@
+import { useCallback, useState } from 'react'
+import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
+import { useTranslation } from 'react-i18next'
+import * as ImagePicker from 'expo-image-picker'
+import { AppButton, AppField, AppText, Card, ErrorBanner, Screen } from '../../src/components/ui.js'
+import { useSession } from '../../src/context/SessionContext.js'
+import { fetchProfile, requestProfileChange, uploadPhoto } from '../../src/api/app.js'
+import { changeAppLanguage } from '../../src/i18n/index.js'
+import { initials } from '../../src/utils/format.js'
+import { colors, radius, space } from '../../src/theme/tokens.js'
+import { useTabBarHeight } from '../../src/theme/layout.js'
+
+export default function ProfileScreen() {
+  const { t } = useTranslation()
+  const tabBarHeight = useTabBarHeight()
+  const { token, user, setLanguage, language, signOut, refreshUser } = useSession()
+  const [profile, setProfile] = useState(user?.employee || null)
+  const [pending, setPending] = useState(null)
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '' })
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const applyProfile = (data) => {
+    const next = data?.profile || null
+    setProfile(next)
+    setPending(data?.pendingRequest || null)
+    setForm({
+      firstName: next?.firstName || '',
+      lastName: next?.lastName || '',
+      phone: next?.phone || '',
+      email: next?.email || '',
+    })
+  }
+
+  const load = useCallback(async (soft = false) => {
+    if (!token) return
+    if (!soft) setLoading(true)
+    setError('')
+    try {
+      applyProfile(await fetchProfile(token))
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [token, t])
+
+  useFocusEffect(useCallback(() => { load() }, [load]))
+
+  const onRequest = async () => {
+    const fields = {}
+    ;['firstName', 'lastName', 'phone', 'email'].forEach((key) => {
+      const current = profile?.[key] || ''
+      if (form[key] !== current) fields[key] = form[key]
+    })
+    if (Object.keys(fields).length === 0) {
+      setError(t('profile.noChanges'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const request = await requestProfileChange(token, fields)
+      setPending(request)
+      setMessage(t('profile.pending'))
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    })
+    if (result.canceled || !result.assets?.[0]) return
+    const asset = result.assets[0]
+    setBusy(true)
+    setError('')
+    try {
+      const file = {
+        uri: asset.uri,
+        name: asset.fileName || 'photo.jpg',
+        mimeType: asset.mimeType || 'image/jpeg',
+      }
+      if (typeof File !== 'undefined' && asset.file) {
+        await uploadPhoto(token, asset.file)
+      } else {
+        await uploadPhoto(token, file)
+      }
+      await load(true)
+      await refreshUser()
+    } catch (err) {
+      setError(err.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onChangeLanguage = async (code) => {
+    await setLanguage(code)
+    changeAppLanguage(code)
+  }
+
+  const onSignOut = () => {
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm(t('profile.signOutConfirm'))) signOut()
+      return
+    }
+    Alert.alert(t('profile.signOut'), t('profile.signOutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.signOut'), style: 'destructive', onPress: () => signOut() },
+    ])
+  }
+
+  const name = profile?.name || user?.name || ''
+
+  return (
+    <Screen>
+      {loading ? (
+        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true) }} tintColor={colors.primary} />}
+        >
+          <ErrorBanner message={error} />
+          <View style={styles.hero}>
+            <View style={styles.avatar}>
+              <AppText heading size="xl" weight="semibold">{initials(name)}</AppText>
+            </View>
+            <AppText heading size="xl" weight="semibold">{name}</AppText>
+            {profile?.employeeCode ? <AppText muted>{profile.employeeCode}</AppText> : null}
+            {profile?.designation ? <AppText muted size="sm">{profile.designation}</AppText> : null}
+            <AppButton title={t('profile.photo')} onPress={onPhoto} variant="outline" loading={busy} />
+            <AppText size="xs" muted>{t('profile.photoHint')}</AppText>
+          </View>
+
+          <Card style={{ gap: space[3] }}>
+            <AppText heading weight="semibold">{t('profile.requestChange')}</AppText>
+            <AppText muted size="sm">{t('profile.requestHelp')}</AppText>
+            {pending ? <AppText color={colors.warningText}>{t('profile.pending')}</AppText> : null}
+            {message ? <AppText color={colors.successText}>{message}</AppText> : null}
+            <AppField label={t('profile.firstName')} value={form.firstName} onChangeText={(value) => setForm((f) => ({ ...f, firstName: value }))} autoCapitalize="words" editable={!pending} />
+            <AppField label={t('profile.lastName')} value={form.lastName} onChangeText={(value) => setForm((f) => ({ ...f, lastName: value }))} autoCapitalize="words" editable={!pending} />
+            <AppField label={t('profile.phone')} value={form.phone} onChangeText={(value) => setForm((f) => ({ ...f, phone: value }))} keyboardType="phone-pad" editable={!pending} />
+            <AppField label={t('profile.email')} value={form.email} onChangeText={(value) => setForm((f) => ({ ...f, email: value }))} keyboardType="email-address" editable={!pending} />
+            {!pending ? <AppButton title={t('profile.sendRequest')} onPress={onRequest} loading={busy} /> : null}
+          </Card>
+
+          <Card style={{ gap: space[3] }}>
+            <AppText heading weight="semibold">{t('profile.language')}</AppText>
+            <View style={styles.langs}>
+              {['en', 'gu', 'hi'].map((code) => (
+                <Pressable
+                  key={code}
+                  onPress={() => onChangeLanguage(code)}
+                  style={[styles.lang, language === code && styles.langActive]}
+                >
+                  <AppText weight="medium">{t(`language.${code}`)}</AppText>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+
+          <AppButton testID="sign-out" title={t('profile.signOut')} onPress={onSignOut} variant="danger" />
+        </ScrollView>
+      )}
+    </Screen>
+  )
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: space[4], gap: space[4], paddingBottom: space[12] },
+  hero: { alignItems: 'center', gap: space[2] },
+  avatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: colors.primary50,
+    borderWidth: 1,
+    borderColor: colors.primary200,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langs: { flexDirection: 'row', gap: space[2] },
+  lang: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingVertical: space[3],
+    alignItems: 'center',
+    backgroundColor: colors.surfaceMuted,
+  },
+  langActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary50,
+  },
+})

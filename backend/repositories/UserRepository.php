@@ -13,7 +13,7 @@ use PDO;
  */
 final class UserRepository
 {
-    private const PUBLIC_COLUMNS = 'u.id, u.name, u.email, u.status, u.auth_epoch, u.last_login_at, u.created_at, u.updated_at,
+    private const PUBLIC_COLUMNS = 'u.id, u.name, u.email, u.status, u.must_change_password, u.sales_employee_id, u.auth_epoch, u.last_login_at, u.created_at, u.updated_at,
         r.id AS role_id, r.slug AS role_slug, r.name AS role_name';
 
     private function pdo(): PDO
@@ -90,10 +90,43 @@ final class UserRepository
         return (int) $this->pdo()->lastInsertId();
     }
 
+    public function createAppUser(string $name, string $email, string $passwordHash, int $roleId, int $salesEmployeeId): int
+    {
+        $stmt = $this->pdo()->prepare('INSERT INTO users (name, email, password_hash, role_id, status, sales_employee_id, must_change_password) VALUES (?, ?, ?, ?, ?, ?, 1)');
+        $stmt->execute([$name, $email, $passwordHash, $roleId, 'active', $salesEmployeeId]);
+
+        return (int) $this->pdo()->lastInsertId();
+    }
+
+    public function findBySalesEmployeeId(int $employeeId): ?array
+    {
+        $stmt = $this->pdo()->prepare('SELECT ' . self::PUBLIC_COLUMNS . ' FROM users u JOIN roles r ON r.id = u.role_id WHERE u.sales_employee_id = ?');
+        $stmt->execute([$employeeId]);
+
+        return $stmt->fetch() ?: null;
+    }
+
+    public function findByEmail(string $email): ?array
+    {
+        $stmt = $this->pdo()->prepare('SELECT ' . self::PUBLIC_COLUMNS . ' FROM users u JOIN roles r ON r.id = u.role_id WHERE u.email = ?');
+        $stmt->execute([$email]);
+
+        return $stmt->fetch() ?: null;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function listActiveByRole(string $roleSlug): array
+    {
+        $stmt = $this->pdo()->prepare('SELECT ' . self::PUBLIC_COLUMNS . ' FROM users u JOIN roles r ON r.id = u.role_id WHERE r.slug = ? AND u.status = ? ORDER BY u.id');
+        $stmt->execute([$roleSlug, 'active']);
+
+        return $stmt->fetchAll() ?: [];
+    }
+
     /** @param array<string, mixed> $fields subset of name, email, role_id, status */
     public function update(int $id, array $fields): void
     {
-        $allowed = array_intersect_key($fields, array_flip(['name', 'email', 'role_id', 'status']));
+        $allowed = array_intersect_key($fields, array_flip(['name', 'email', 'role_id', 'status', 'sales_employee_id', 'must_change_password']));
         if ($allowed === []) {
             return;
         }

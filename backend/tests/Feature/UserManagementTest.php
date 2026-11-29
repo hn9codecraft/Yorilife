@@ -157,7 +157,7 @@ final class UserManagementTest extends FeatureTestCase
         $roles = $this->signedInAs('admin')->request('GET', '/api/roles')['body']['data']['roles'];
         $assignable = array_column($roles, 'assignable', 'slug');
 
-        self::assertSame(['super_admin' => false, 'admin' => false, 'sales_manager' => true, 'sales_user' => true], $assignable);
+        self::assertSame(['super_admin' => false, 'admin' => false, 'sales_manager' => true, 'sales_user' => true, 'field_staff' => false], $assignable);
     }
 
     public function testMutationsWithoutCsrfTokenAreRejected(): void

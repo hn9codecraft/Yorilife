@@ -1,0 +1,79 @@
+import { request } from './client.js'
+
+export function fetchMonth(token) {
+  return request('/api/mobile/v1/month', { token }).then((data) => data.month ?? data)
+}
+
+export function fetchStockists(token) {
+  return request('/api/mobile/v1/stockists', { token }).then((data) => data.stockists ?? [])
+}
+
+export function fetchProducts(token, stockistId) {
+  return request(`/api/mobile/v1/stockists/${stockistId}/products`, { token })
+}
+
+export function saveDraft(token, body) {
+  return request('/api/mobile/v1/entries', { method: 'PUT', token, body }).then((data) => data.entry ?? data)
+}
+
+export function submitEntry(token, body) {
+  return request('/api/mobile/v1/entries/submit', { method: 'POST', token, body }).then((data) => data.entry ?? data)
+}
+
+export function fetchComments(token, entryId) {
+  return request(`/api/mobile/v1/entries/${entryId}/comments`, { token }).then((data) => data.comments ?? [])
+}
+
+export function addComment(token, entryId, body) {
+  return request(`/api/mobile/v1/entries/${entryId}/comments`, {
+    method: 'POST',
+    token,
+    body: { body },
+  }).then((data) => data.comments ?? data)
+}
+
+export function fetchNotifications(token, { unread = false, limit = 50 } = {}) {
+  const query = new URLSearchParams()
+  if (unread) query.set('unread', '1')
+  if (limit) query.set('limit', String(limit))
+  const suffix = query.toString() ? `?${query}` : ''
+  return request(`/api/mobile/v1/notifications${suffix}`, { token }).then((data) => data.notifications ?? [])
+}
+
+export function fetchAnnouncements(token) {
+  return request('/api/mobile/v1/announcements', { token }).then((data) => data.announcements ?? [])
+}
+
+export function fetchAnnouncement(token, id) {
+  return request(`/api/mobile/v1/announcements/${id}`, { token }).then((data) => data.announcement ?? data)
+}
+
+export function fetchProfile(token) {
+  return request('/api/mobile/v1/profile', { token })
+}
+
+export function requestProfileChange(token, fields) {
+  return request('/api/mobile/v1/profile/change-requests', {
+    method: 'POST',
+    token,
+    body: fields,
+  }).then((data) => data.request ?? data)
+}
+
+export function uploadPhoto(token, file) {
+  const form = new FormData()
+  if (PlatformFile(file)) {
+    form.append('photo', file)
+  }
+  return request('/api/mobile/v1/profile/photo', { method: 'POST', token, formData: form })
+}
+
+function PlatformFile(file) {
+  if (!file) return null
+  if (typeof File !== 'undefined' && file instanceof File) return file
+  return {
+    uri: file.uri,
+    name: file.name || 'photo.jpg',
+    type: file.mimeType || file.type || 'image/jpeg',
+  }
+}

@@ -68,6 +68,11 @@ final class Authorization
     /** Super Admin may assign any role; others only roles ranked below their own. */
     public static function canAssignRole(array $actor, string $roleSlug): bool
     {
+        // Field Staff logins are created from a sales employee, not the Users screen.
+        if ($roleSlug === 'field_staff') {
+            return false;
+        }
+
         return self::isKnownRole($roleSlug)
             && ($actor['role_slug'] === 'super_admin' || self::rank($actor['role_slug']) > self::rank($roleSlug));
     }
