@@ -18,7 +18,7 @@ $router->post('/api/users', [UserController::class, 'store'], [$auth, AuthMiddle
 - Services own validation and authorization. Repositories own SQL (prepared statements; `EMULATE_PREPARES` stays false).
 - Throw `HttpException` for expected failures. Unknown JSON fields are rejected. Presenters whitelist response fields (never `password_hash`).
 - Envelope: `{ "success": true, "data": {} }` or `{ "success": false, "error": { "code", "message", "details?" } }`. Validation is 422 with `details.fields`.
-- State-changing requests require JSON and `X-CSRF-Token`. Rank rule: a user manages only roles ranked below their own, and cannot change their own role or status.
+- State-changing session requests require JSON and `X-CSRF-Token`. Bearer-token routes under `/api/mobile/v1` do not use CSRF. Rank rule: a user manages only roles ranked below their own, and cannot change their own role or status.
 - New schema is a new file in `database/migrations/` (name order, forward-only). `DATETIME` is UTC. Soft-delete business rows with `deleted_at`; do not physically delete them.
 - Config comes from `.env` only. `display_errors` stays off. Database errors returned to clients are `database_unavailable`.
 

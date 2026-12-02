@@ -1,6 +1,6 @@
 # Yorilife ERP — Proposed Data Model
 
-> **Status:** authentication tables (Sprint 3) and the business tables below (Sprint 4) are **implemented** by `backend/database/migrations/`. Imports are still a proposal.
+> **Status (2 Dec 2026):** authentication tables (Sprint 3), the business tables (Sprint 4 onward), product rates, Bonus Calc, the Sales Office employee list, imports and the Yorilife Team app tables are all **implemented** by `backend/database/migrations/` (42 files, latest `2026_11_29_000042`). Sections below marked "Update 2 Dec 2026" were added to match the code.
 > The web app loads and saves the same record shapes through `/api/erp` and the resource endpoints. Ids are strings in JSON.
 > Open questions that are still not built are listed in [SPRINT_PLAN.md](SPRINT_PLAN.md).
 
@@ -150,6 +150,29 @@ A group category cannot be deleted while an active product category belongs to i
 ### `product_terms` (pivot)
 `product_id` FK, `term_id` FK (kind tag or badge), primary key (`product_id`, `term_id`).
 
+### Products rebuild (update 2 Dec 2026)
+
+The Products menu is now Category, Product and Rate Changes. Older tables stay in the database.
+
+- `product_types` and `product_groups` (migration `000029`): names are unique among records that are not deleted (`active_name`); soft delete keeps the row.
+- `product_category_tables`, `product_category_columns`, `product_category_items` and `product_category_item_values` (`000033`–`000035`): extra category tables the admin adds (for example "Therapy"). Each table has named text columns and items; the first column's value is the item's label, cached in `product_category_items.name`. Tables, columns and items are soft-deleted, and an item or table cannot be deleted while a product that is not deleted uses it.
+- `products.introduced_from` (`000038`, DATE NOT NULL, always the 1st of a month): the month a product exists from. Bonus Calc offers a product only from that month, and its opening rate starts there.
+
+### `product_rates`
+Added 28 Nov 2026 (`000037`). Rows are never edited or deleted. Each row is the full set of rates a product uses from the first day of `effective_from` until a later row starts.
+
+| Column | Type | Notes |
+| ------ | ---- | ----- |
+| product_id | FK → products NOT NULL | |
+| effective_from | DATE NOT NULL | Always the 1st of a month (CHECK) |
+| mrp, ptr, pts, net_rate | DECIMAL(14,2) NULL | Not negative |
+| scheme, scheme_buy_qty, scheme_free_qty | VARCHAR(50) / INT UNSIGNED NULL | Same meaning as on `products` |
+| reason | VARCHAR(500) NOT NULL | 5–500 characters, required from the app |
+| is_opening | TINYINT(1) | 1 for the row created by the migration (or when a product is introduced) |
+| changed_by | FK → users NULL | Only a Super Admin can add a rate (`products.rates.manage`) |
+
+The rate for a month is the row with the latest `effective_from` on or before that month, and the highest `id` among rows of that month. A second row for the same product and month (allowed only while that month is current or upcoming) replaces the earlier one, which stays visible as "Replaced". A rate cannot start in a completed month. Saved `bonus_calc_lines` keep the rates they were saved with.
+
 ### `product_changes`
 Append-only audit trail for products.
 
@@ -192,6 +215,8 @@ Inclusion changes for a year. Scheme changes are stored once in `product_changes
 
 ## Sales
 
+> **Update 2 Dec 2026:** Sales Entry was removed from the menu after PR #14. The `sales_entries` rows were backed up and cleared, and no API reads or writes the table now. The empty table is kept. Dropping it ("Phase B") needs the owner's approval. `sales_entries.location_headquarters_id` (migration `000028`) points at the State / Headquarter List.
+
 ### `sales_entries`
 | Column | Type | Notes |
 | ------ | ---- | ----- |
@@ -205,6 +230,22 @@ Inclusion changes for a year. Scheme changes are stored once in `product_changes
 | entered_by | FK → users NULL | Administrator-only entry once roles exist |
 
 Whether there can be more than one entry per stockist per month (a unique key on `stockist_id` + `sales_month`) is still to be confirmed.
+
+## Sales Office employees (update 2 Dec 2026)
+
+`sales_employees` (migrations `000025`, `000026`, `000040`) is the live employee model. The older `managers` and `manager_states` tables, `/api/managers` and the Hierarchy page still exist and must not be removed without approval.
+
+| Column | Type | Notes |
+| ------ | ---- | ----- |
+| name, first_name, last_name | VARCHAR | `name` keeps the full name. Every employee field is optional |
+| employee_code, phone, email | VARCHAR | Unique among active (not deleted) rows through generated `active_*` columns. Email is stored lower-case |
+| designation | VARCHAR(10) NULL | `GM`, `ZSM`, `DSM`, `RBM`, `DBM`, `ABM`, `BO` (highest to lowest) |
+| photo_path | VARCHAR NULL | File name under `backend/storage/app-photos/` |
+| deleted_at | DATETIME NULL | Soft delete. Stockists are unassigned and manager links cleared |
+
+`sales_employee_states` and `sales_employee_headquarters` hold the many states and headquarters of one employee. The older `location_id` and `location_headquarters_id` columns stay but are no longer written.
+
+Stockists (migration `000027`, `000031`, `000032`) gained `assigned_employee_id` (one assignee, no dates), `location_headquarters_id`, and licence numbers with valid-up-to dates: Drug, Food, FSSAI, and 20B and 21B (each with a number and a date). The older Drug Licence "valid up to" date still exists; whether to keep it is undecided. `stockists.headquarters_id` is optional now.
 
 ## Bonus Calc
 
@@ -220,7 +261,7 @@ Who is on the Bonus Calc list for one financial year. `deleted_at` removes them 
 | deleted_at | DATETIME NULL | Soft delete |
 
 ### `bonus_calc_lines`
-One saved product row for a financial year, employee, month, stockist and product. MRP, PTR, PTS, scheme, packaging and net rate are copied from the product the first time the line is saved and are not rewritten. Sec. Qty, Extra Qty and Closing Stock are optional (NULL when nothing was typed). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed and are not stored.
+One saved product row for a financial year, employee, month, stockist and product. MRP, PTR, PTS, scheme, packaging and net rate are copied from the product the first time the line is saved and are not rewritten. Sec. Qty, Extra Qty and Closing Stock are optional (NULL when nothing was typed). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed and are not stored. The formulas are: Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS; Extra Value = Extra Qty × PTS; Closing Stock Value = Closing Stock × PTS; Sec. Sales Value = Sec. Total Value − Extra Value (a blank Extra counts as 0, so the result can be negative). The columns `opening_qty`, `new_purchase_qty`, `product_sales_qty` and `bonus_amount` were dropped on 29 Nov 2026 (migration `000039`) after a backup.
 
 | Column | Type | Notes |
 | ------ | ---- | ----- |
@@ -251,7 +292,8 @@ Added 29 Nov 2026. Times in these tables are UTC. Deadline calendar dates (`resu
 - `app_password_reset_requests`: forgot-password requests for the office / Super Admin to complete (no SMS/email provider yet).
 - `app_profile_change_requests`: pending employee profile field changes, applied only after ERP approval.
 - `app_deadline_events`: idempotency log for reminders and escalations.
+- `app_one_time_secrets` (`000042`): the encrypted one-time password of a mobile login, one row per user (`user_id` PK, `ciphertext`). It is shown to a Super Admin only while `must_change_password` is set, and each reveal is audited. The key is in `backend/storage/app-otp.key` (git-ignored, not in `.env`). The ciphertext and the key must never appear in docs, logs or commits.
 
 On leaving, the employee row is still only soft-deleted. The linked user is disabled, sessions plus API and push tokens are revoked, and the login email is retired to a unique left.{userId}.{employeeId}@yorilife.invalid address so a later employee can reuse the same work email. Rows in the app tables and the user row are kept.
 
-The ield_staff role is not assignable from the Users screen; logins are created only when a sales employee is added or provisioned (or when their email is added later).
+The `field_staff` role is not assignable from the Users screen; logins are created only when a sales employee is added or provisioned (or when their email is added later).

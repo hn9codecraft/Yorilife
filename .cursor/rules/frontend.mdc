@@ -11,7 +11,7 @@ JavaScript only. New ERP pages go through `src/config/navigation.js` (`NAV_MENU`
 - Wrap pages in `PageShell`. Call the API with `api()` from `src/api/client.js` (cookie + `X-CSRF-Token`). It returns `data` or throws `ApiError`.
 - Gate menus with `permission` on the nav item and `RequirePermission`. The API must enforce the same permission; hiding UI is not security.
 - Every route except `/login` is behind `RequireAuth`. Return paths go through `safeRedirect`.
-- Business screens use `{ state, actions }` from `useErpData()`. `ErpDataProvider` loads `GET /api/erp` and the actions call the PHP API. Sales Final Value is typed in, never calculated. Soft-delete only where the screen already deletes (`deletedAt`).
+- Business screens use `{ state, actions }` from `useErpData()`. `ErpDataProvider` loads `GET /api/erp` and the actions call the PHP API. Bonus Calc formulas live in `src/utils/bonus.js`; computed values are never saved. Soft-delete only where the screen already deletes (`deletedAt`).
 
 ## Styles
 
