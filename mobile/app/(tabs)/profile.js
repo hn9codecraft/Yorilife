@@ -6,6 +6,8 @@ import * as ImagePicker from 'expo-image-picker'
 import { AppButton, AppField, AppText, Card, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
 import { fetchProfile, requestProfileChange, uploadPhoto } from '../../src/api/app.js'
+import { fetchDevices, logoutDevice } from '../../src/api/auth.js'
+import { isAuthFailure } from '../../src/api/errors.js'
 import { changeAppLanguage } from '../../src/i18n/index.js'
 import { initials } from '../../src/utils/format.js'
 import { colors, radius, space } from '../../src/theme/tokens.js'
@@ -14,7 +16,7 @@ import { useTabBarHeight } from '../../src/theme/layout.js'
 export default function ProfileScreen() {
   const { t } = useTranslation()
   const tabBarHeight = useTabBarHeight()
-  const { token, user, setLanguage, language, signOut, refreshUser } = useSession()
+  const { token, user, setLanguage, language, signOut, refreshUser, expireAndHold } = useSession()
   const [profile, setProfile] = useState(user?.employee || null)
   const [pending, setPending] = useState(null)
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '' })
@@ -23,6 +25,8 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [devices, setDevices] = useState([])
+  const [deviceMessage, setDeviceMessage] = useState('')
 
   const applyProfile = (data) => {
     const next = data?.profile || null
@@ -41,14 +45,23 @@ export default function ProfileScreen() {
     if (!soft) setLoading(true)
     setError('')
     try {
-      applyProfile(await fetchProfile(token))
+      const [profileData, deviceRows] = await Promise.all([
+        fetchProfile(token),
+        fetchDevices(token).catch(() => []),
+      ])
+      applyProfile(profileData)
+      setDevices(Array.isArray(deviceRows) ? deviceRows : [])
     } catch (err) {
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
       setError(err.message || t('common.network'))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t])
+  }, [token, t, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
 
@@ -110,6 +123,30 @@ export default function ProfileScreen() {
     changeAppLanguage(code)
   }
 
+  const onSignOutDevice = async (device) => {
+    if (!device?.id || busy) return
+    setBusy(true)
+    setDeviceMessage('')
+    setError('')
+    try {
+      if (device.current) {
+        await signOut()
+        return
+      }
+      await logoutDevice(token, device.id)
+      setDevices((rows) => rows.filter((row) => row.id !== device.id))
+      setDeviceMessage(t('profile.deviceSignedOut'))
+    } catch (err) {
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
+      setError(err.message || t('common.network'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const onSignOut = () => {
     if (Platform.OS === 'web') {
       if (globalThis.confirm(t('profile.signOutConfirm'))) signOut()
@@ -157,6 +194,27 @@ export default function ProfileScreen() {
           </Card>
 
           <Card style={{ gap: space[3] }}>
+            <AppText heading weight="semibold">{t('profile.devices')}</AppText>
+            <AppText muted size="sm">{t('profile.devicesHelp')}</AppText>
+            {deviceMessage ? <AppText color={colors.successText}>{deviceMessage}</AppText> : null}
+            {devices.length === 0 ? <AppText muted size="sm">{t('profile.noDevices')}</AppText> : null}
+            {devices.map((device) => (
+              <View key={device.id} style={styles.deviceRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText weight="medium">{device.name || t('profile.thisDevice')}</AppText>
+                  <AppText muted size="xs">{device.current ? t('profile.thisDevice') : t('profile.otherDevice')}</AppText>
+                </View>
+                <AppButton
+                  title={device.current ? t('profile.signOut') : t('profile.signOutDevice')}
+                  onPress={() => onSignOutDevice(device)}
+                  variant={device.current ? 'danger' : 'outline'}
+                  loading={busy}
+                />
+              </View>
+            ))}
+          </Card>
+
+          <Card style={{ gap: space[3] }}>
             <AppText heading weight="semibold">{t('profile.language')}</AppText>
             <View style={styles.langs}>
               {['en', 'gu', 'hi'].map((code) => (
@@ -192,6 +250,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  deviceRow: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   langs: { flexDirection: 'row', gap: space[2] },
   lang: {
     flex: 1,

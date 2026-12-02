@@ -249,7 +249,50 @@ final class AppAuthService
                 'designation' => $employee['designation'] ?? null,
                 'hasPhoto' => !empty($employee['photo_path']),
             ],
+            'managesTeam' => $this->managesTeam($employee),
         ];
+    }
+
+    /**
+     * Active device tokens for this login. The plaintext token is never returned.
+     *
+     * @param array<string, mixed> $user
+     * @return list<array<string, mixed>>
+     */
+    public function devices(array $user, ?int $currentTokenId): array
+    {
+        $now = UtcTime::now();
+        $devices = [];
+        foreach ((new ApiTokenService())->list($user) as $row) {
+            if (($row['revokedAt'] ?? null) !== null) {
+                continue;
+            }
+            $expires = isset($row['expiresAt']) && is_string($row['expiresAt']) ? $row['expiresAt'] : '';
+            if ($expires !== '' && $expires <= UtcTime::iso($now)) {
+                continue;
+            }
+            $devices[] = [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+                'lastUsedAt' => $row['lastUsedAt'] ?? null,
+                'createdAt' => $row['createdAt'] ?? null,
+                'expiresAt' => $row['expiresAt'] ?? null,
+                'current' => $currentTokenId !== null && (int) $row['id'] === $currentTokenId,
+            ];
+        }
+
+        return $devices;
+    }
+
+    /** @param array<string, mixed> $employee */
+    private function managesTeam(array $employee): bool
+    {
+        $employeeId = (int) ($employee['id'] ?? 0);
+        if ($employeeId < 1) {
+            return false;
+        }
+
+        return (new AppApprover())->downwardTeamIds($employeeId) !== [];
     }
 
     private function deviceName(mixed $raw): string

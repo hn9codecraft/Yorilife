@@ -16,14 +16,14 @@ docs/       ARCHITECTURE.md, DATA_MODEL.md, SPRINT_PLAN.md, API_MOBILE.md — re
 
 ## Status (2 Dec 2026)
 
-Phase 1 is built on `main` and is not yet released. Do not rebuild the finished modules; extend them.
+Phase 2 (submit and approval) is on this branch and is not yet released. Do not rebuild the finished modules; extend them.
 
 - **Sales Office:** the live model is `sales_employees` (designations GM > ZSM > DSM > RBM > DBM > ABM > BO), headquarters, states and stockists. The older `managers` tables and the Hierarchy page still exist; do not remove them without approval.
 - **Products:** Category, Product and Rate Changes. Rates live in `product_rates` and take effect on the 1st of a month. Only a Super Admin adds a rate, with a 5–500 character reason. A rate set in the same month replaces the earlier one.
 - **Bonus Calc** (Sales Management): one `bonus_calc_lines` row is financial year + employee + month + stockist + product. Editable: Sec. Qty, Extra Qty, Closing Stock. Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS. Extra Value = Extra Qty × PTS. Closing Stock Value = Closing Stock × PTS. Sec. Sales Value = Sec. Total Value − Extra Value. Computed values are never stored.
 - **Entry lock:** the previous month is editable until the 15th of the current month (`MonthClock::ENTRY_CUTOFF_DAY`). After that a save returns HTTP 409, for everyone including Super Admin.
 - **Dashboard, Announcements, App Administration, Data Import, Audit, Settings and Privacy** are built. Dashboard cards: Active Stockists (Sec. Qty > 0), Total Product, Active Sales Employee, Total Sales Value (= Sec. Sales Value), Sales Qty (= Sec. Qty) and Closing Stock Value. Dashboard formulas and App Administration rules are in `docs/SPRINT_PLAN.md`; follow them and do not invent new ones.
-- **Mobile app:** employees enter Sec. Qty and Closing Stock for the previous month (submit days 1–5, approve days 6–10, ERP edit until the 15th). Approval is by the immediate manager or Super Admin. Extra Qty and rates are office-only. API: `docs/API_MOBILE.md`.
+- **Mobile app:** employees submit Sec. Qty and Closing Stock per product for the previous month (days 1–5). The immediate manager, or Super Admin if none, approves in the ERP on days 6–10. From day 11 unapproved items escalate to Super Admin. The ERP can edit until the 15th. A rejection reopens only that product for 2 days, capped by the 15th. Approved figures are written to Bonus Calc; Extra Qty never comes from the app. Managers can view their team read-only in the app and comment. API: `docs/API_MOBILE.md`.
 - **Removed:** Sales Entry (the empty `sales_entries` table is kept; dropping it needs the owner's approval) and the Sales Management Reports menu. Reports are not built.
 - **Hierarchy order** reads from the top: 3rd line manager, 2nd line manager, 1st line manager, headquarters, stockists. State is one of the 28 states or 8 union territories in `backend/config/states.php` (`Delhi`).
 - **Permissions:** `users.*`, `sales_office.*`, `catalogue.*`, `products.*` (`products.rates.manage` is Super Admin only), `sales.view` / `sales.manage` (Bonus Calc), `announcements.*`, `app.approve`, `app.admin`. Roles: super_admin (100), admin (80), sales_manager (50), field_staff (20, `app.approve` only), sales_user (10). Permissions are a code map in `backend/config/permissions.php`, not a table.
@@ -35,7 +35,7 @@ Phase 1 is built on `main` and is not yet released. Do not rebuild the finished 
 - Mobile: `npm start` in `mobile/` (see `mobile/README.md`).
 - Databases: `yorilife_erp` (dev) and `yorilife_erp_test` (tests only). Tests refuse any database whose name does not end in `_test` and wipe test users. Never point tests at `yorilife_erp`.
 - Migrations: `php bin/migrate.php` (forward-only SQL in `backend/database/migrations/`, 42 files, latest `2026_11_29_000042`). No down migrations. First Super Admin: `php bin/create-admin.php` (no default password).
-- Tests: 187 PHPUnit, 131 frontend unit tests, Playwright e2e (a few older specs are known to fail; see `docs/SPRINT_PLAN.md`).
+- Tests: 193 PHPUnit, 132 frontend unit tests, mobile entry-guard tests (`cd mobile && npm test`), Playwright e2e (a few older specs are known to fail; see `docs/SPRINT_PLAN.md`).
 
 ## Do not
 

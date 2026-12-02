@@ -28,6 +28,11 @@ final class MobileAuthController
         JsonResponse::success(['apiToken' => (new AppAuthService())->logoutDevice($request->user ?? [], $request->json())]);
     }
 
+    public function devices(Request $request): void
+    {
+        JsonResponse::success(['devices' => (new AppAuthService())->devices($request->user ?? [], $request->apiTokenId)]);
+    }
+
     public function me(Request $request): void
     {
         JsonResponse::success(['user' => (new AppAuthService())->me($request->user ?? [], $request->employee ?? [])]);

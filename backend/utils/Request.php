@@ -27,6 +27,9 @@ final class Request
     /** Linked sales employee (set by MobileMiddleware on app routes). */
     public ?array $employee = null;
 
+    /** Bearer token row id when this request authenticated with a device token. */
+    public ?int $apiTokenId = null;
+
     private ?array $json = null;
 
     public function __construct(

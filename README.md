@@ -10,7 +10,7 @@ Yorilife/
 └── docs/       Sprint plan, architecture, data model, mobile API
 ```
 
-Current status (2 Dec 2026): **Phase 1 is built on `main` and is not yet released to production.** The mobile app is at Phase 1 (works on Expo web and Expo Go).
+Current status (2 Dec 2026): **Phase 2 (submit and approval) is in review and is not yet released.** The app works on Expo web and Expo Go.
 - **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Roles are Super Admin, Admin, Sales Manager, Field Staff (mobile app login) and Sales User. Super Admins and Admins can manage users.
 - **Web ERP screens (sidebar):**
   - **Dashboard:** live figures with Financial year, Month, State, HQ and Employee filters, a monthly trend, top-10 lists, record counts and licence-expiry alerts. Dark mode is the default theme.
@@ -21,7 +21,7 @@ Current status (2 Dec 2026): **Phase 1 is built on `main` and is not yet release
   - **App Administration:** App Approvals, Profile Requests, Password Resets and App Users for the Yorilife Team app.
   - **Announcements** and **System & Audit** (users, audit logs, change history, settings, privacy).
 - **Month lock:** the previous month can be edited in the ERP until the 15th of the current month. After that it is locked for everyone, Super Admin included.
-- **Mobile app:** employees send Sec. Qty and Closing Stock per stockist and product. They submit on days 1–5, managers approve on days 6–10, and the ERP can edit until the 15th. Approved figures go into Bonus Calc. See [mobile/README.md](mobile/README.md) and [docs/API_MOBILE.md](docs/API_MOBILE.md).
+- **Mobile app:** employees submit Sec. Qty and Closing Stock per product. Days 1–5 are for submit, days 6–10 for the immediate manager (or Super Admin), and the ERP can edit until the 15th. Approved figures land in Bonus Calc. Extra Qty stays office-only. A rejection reopens only that product for 2 days. Managers have a read-only Team tab and can comment. See [mobile/README.md](mobile/README.md) and [docs/API_MOBILE.md](docs/API_MOBILE.md).
 - **Where the details are:**
   - architecture and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md);
   - status and open decisions: [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md);
@@ -107,11 +107,12 @@ For Apache, point the document root at `backend/public/`; the included `.htacces
 
 | Command | What it runs | Needs |
 | ------- | ------------ | ----- |
-| `cd backend && php vendor/bin/phpunit` | 187 unit and API tests (auth, sessions, CSRF, RBAC, users, business modules, Bonus Calc, rates, announcements, dashboard, mobile API) against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
+| `cd backend && php vendor/bin/phpunit` | 193 unit and API tests (auth, sessions, CSRF, RBAC, users, business modules, Bonus Calc, rates, announcements, dashboard, mobile submit and approval) against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
 | `cd frontend && npm run lint` | oxlint | — |
 | `cd frontend && npm run build` | Production build | — |
-| `cd frontend && npm run test:unit` | 131 Node unit tests (safe redirects, parsers, Bonus Calc formulas and other helpers) | — |
-| `cd frontend && npm run test:e2e` | Browser tests in Chrome (login, route protection, users, hierarchy, products and rates, Bonus Calc, dashboard, announcements, App Administration, imports, viewport widths). Starts an isolated API (:8098, test DB) and Vite (:5174). A few older specs are known to fail (hierarchy, regression, sidebar, products, employees); see [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
+| `cd frontend && npm run test:unit` | 132 Node unit tests (safe redirects, parsers, Bonus Calc formulas and the approval-sheet values) | — |
+| `cd mobile && npm test` | Node tests for the app's submit and session error guards | — |
+| `cd frontend && npm run test:e2e` | Browser tests in Chrome (login, route protection, users, hierarchy, products and rates, Bonus Calc, dashboard, announcements, App Administration including an approval, imports, viewport widths). Starts an isolated API (:8098, test DB) and Vite (:5174). A few older specs are known to fail (hierarchy, regression, sidebar, products, employees); see [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
 
 The test suites **wipe users in the test database** before each test. They refuse to run unless the database name ends in `_test`, and they never touch `yorilife_erp`.
 

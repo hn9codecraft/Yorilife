@@ -11,7 +11,7 @@ import { colors, space } from '../src/theme/tokens.js'
 
 export default function LoginScreen() {
   const { t } = useTranslation()
-  const { signIn } = useSession()
+  const { signIn, sessionNote } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -50,6 +50,8 @@ export default function LoginScreen() {
             <AppText heading size="2xl" weight="semibold">{t('login.title')}</AppText>
             <AppText muted>{t('login.subtitle')}</AppText>
           </View>
+          {sessionNote === 'save' ? <ErrorBanner message={t('session.resignInSave')} /> : null}
+          {sessionNote === 'ended' ? <ErrorBanner message={t('session.resignIn')} /> : null}
           <ErrorBanner message={formError} />
           <AppField
             testID="login-email"

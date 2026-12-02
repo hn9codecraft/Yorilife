@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Repositories\AppEntryRepository;
 use App\Repositories\BonusCalcRepository;
+use App\Repositories\SalesEmployeeRepository;
 use App\Utils\HttpException;
+use PDOException;
 
 /**
  * Draft, submit, approve and reject of Sec. Qty + Closing Stock at the
@@ -20,6 +22,7 @@ final class AppSubmissionService
         private readonly BonusCalcRepository $bonus = new BonusCalcRepository(),
         private readonly AppApprover $approvers = new AppApprover(),
         private readonly AppNotificationService $notifications = new AppNotificationService(),
+        private readonly SalesEmployeeRepository $employees = new SalesEmployeeRepository(),
     ) {
     }
 
@@ -71,39 +74,48 @@ final class AppSubmissionService
     {
         $open = AppClock::openMonth();
         $parsed = $this->parseLine($input);
-        $current = $this->entries->findSlot($open['financialYear'], (int) $employee['id'], $open['month'], $parsed['stockistId'], $parsed['productId']);
-        $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
-        $now = UtcTime::now();
-        if ($current === null) {
-            $id = $this->entries->insert([
-                'financial_year' => $open['financialYear'],
-                'month' => $open['month'],
-                'sales_employee_id' => (int) $employee['id'],
-                'stockist_id' => $parsed['stockistId'],
-                'product_id' => $parsed['productId'],
-                'sec_qty' => $parsed['secQty'],
-                'closing_stock' => $parsed['closingStock'],
-                'status' => 'draft',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        } else {
-            $id = (int) $current['id'];
-            $fields = [
-                'sec_qty' => $parsed['secQty'] ?? $this->qty($current['sec_qty'] ?? null),
-                'closing_stock' => $parsed['closingStock'] ?? $this->qty($current['closing_stock'] ?? null),
-                'updated_at' => $now,
-            ];
-            if ($current['status'] === 'rejected') {
-                // Stay rejected until they submit again.
-                $fields['status'] = 'rejected';
-            } elseif ($current['status'] === 'draft') {
-                $fields['status'] = 'draft';
-            }
-            $this->entries->update($id, $fields);
-        }
+        $row = $this->withSlot(
+            $open['financialYear'],
+            (int) $employee['id'],
+            $open['month'],
+            $parsed['stockistId'],
+            $parsed['productId'],
+            function (?array $current) use ($employee, $open, $parsed): array {
+                $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
+                $now = UtcTime::now();
+                if ($current === null) {
+                    try {
+                        $id = $this->entries->insert([
+                            'financial_year' => $open['financialYear'],
+                            'month' => $open['month'],
+                            'sales_employee_id' => (int) $employee['id'],
+                            'stockist_id' => $parsed['stockistId'],
+                            'product_id' => $parsed['productId'],
+                            'sec_qty' => $parsed['secQty'],
+                            'closing_stock' => $parsed['closingStock'],
+                            'status' => 'draft',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    } catch (PDOException $e) {
+                        if ((int) ($e->errorInfo[1] ?? 0) !== 1062) {
+                            throw $e;
+                        }
+                        $current = $this->lockedSlot($open, (int) $employee['id'], $parsed);
+                        $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
+                        $id = (int) $current['id'];
+                        $this->entries->update($id, $this->draftFields($current, $parsed, $now));
+                    }
+                } else {
+                    $id = (int) $current['id'];
+                    $this->entries->update($id, $this->draftFields($current, $parsed, $now));
+                }
 
-        return $this->presentEntry($this->entries->find($id) ?? throw HttpException::notFound('Entry not found.'), $open);
+                return $this->entries->find($id) ?? throw HttpException::notFound('Entry not found.');
+            },
+        );
+
+        return $this->presentEntry($row, $open);
     }
 
     /**
@@ -115,73 +127,191 @@ final class AppSubmissionService
     {
         $open = AppClock::openMonth();
         $parsed = $this->parseLine($input, true);
-        $current = $this->entries->findSlot($open['financialYear'], (int) $employee['id'], $open['month'], $parsed['stockistId'], $parsed['productId']);
-        $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
-        $sec = $parsed['secQty'] ?? $this->qty($current['sec_qty'] ?? null);
-        $closing = $parsed['closingStock'] ?? $this->qty($current['closing_stock'] ?? null);
-        if ($sec === null || $closing === null) {
-            $qtyErrors = [];
-            if ($sec === null) {
-                $qtyErrors['secQty'] = 'Enter Sec. Qty to submit.';
-            }
-            if ($closing === null) {
-                $qtyErrors['closingStock'] = 'Enter Closing Stock to submit.';
-            }
-            throw HttpException::validation($qtyErrors);
-        }
-        $now = UtcTime::now();
-        $late = !AppClock::canEmployeeSubmit($open['monthStart']) && ($current['status'] ?? '') === 'rejected';
-        // Rejected resubmits inside the 2-day window are not late; missed day-5 first submits are blocked earlier.
-        $fields = [
-            'sec_qty' => $sec,
-            'closing_stock' => $closing,
-            'status' => 'submitted',
-            'submitted_at' => $now,
-            'submitted_by' => (int) $user['id'],
-            'rejected_at' => null,
-            'rejected_by' => null,
-            'reject_reason' => null,
-            'updated_at' => $now,
-        ];
-        if ($current === null) {
-            $id = $this->entries->insert($fields + [
-                'financial_year' => $open['financialYear'],
-                'month' => $open['month'],
-                'sales_employee_id' => (int) $employee['id'],
-                'stockist_id' => $parsed['stockistId'],
-                'product_id' => $parsed['productId'],
-                'is_late' => 0,
-                'is_escalated' => 0,
-                'created_at' => $now,
-            ]);
-        } else {
-            $id = (int) $current['id'];
-            $this->entries->update($id, $fields);
-        }
-        $entry = $this->entries->find($id) ?? throw HttpException::notFound('Entry not found.');
-        $approver = $this->approvers->resolve((int) $employee['id']);
-        $this->notifications->notifyMany(
-            array_map(static fn (array $row): int => (int) $row['id'], $approver['users']),
-            'entry_submitted',
-            [
-                'entryId' => $id,
-                'salesEmployeeId' => (int) $employee['id'],
-                'stockistId' => $parsed['stockistId'],
-                'productId' => $parsed['productId'],
-                'financialYear' => $open['financialYear'],
-                'month' => $open['month'],
-            ],
+        $outcome = $this->withSlot(
+            $open['financialYear'],
+            (int) $employee['id'],
+            $open['month'],
+            $parsed['stockistId'],
+            $parsed['productId'],
+            function (?array $current) use ($user, $employee, $open, $parsed): array {
+                if (MonthClock::isEntryLocked($open['financialYear'], $open['month'])) {
+                    throw new HttpException(409, 'month_locked', 'This month is locked.');
+                }
+                $sec = $parsed['secQty'] ?? ($current === null ? null : $this->qty($current['sec_qty'] ?? null));
+                $closing = $parsed['closingStock'] ?? ($current === null ? null : $this->qty($current['closing_stock'] ?? null));
+                if ($current !== null && ($current['status'] ?? '') === 'submitted') {
+                    if ($this->sameQty($sec, $this->qty($current['sec_qty'] ?? null)) && $this->sameQty($closing, $this->qty($current['closing_stock'] ?? null))) {
+                        return ['entry' => $current, 'fresh' => false];
+                    }
+                    throw new HttpException(409, 'already_submitted', 'This product has already been submitted.');
+                }
+                $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
+                if ($sec === null || $closing === null) {
+                    $qtyErrors = [];
+                    if ($sec === null) {
+                        $qtyErrors['secQty'] = 'Enter Sec. Qty to submit.';
+                    }
+                    if ($closing === null) {
+                        $qtyErrors['closingStock'] = 'Enter Closing Stock to submit.';
+                    }
+                    throw HttpException::validation($qtyErrors);
+                }
+                $now = UtcTime::now();
+                $fields = [
+                    'sec_qty' => $sec,
+                    'closing_stock' => $closing,
+                    'status' => 'submitted',
+                    'submitted_at' => $now,
+                    'submitted_by' => (int) $user['id'],
+                    'rejected_at' => null,
+                    'rejected_by' => null,
+                    'reject_reason' => null,
+                    'updated_at' => $now,
+                ];
+                if ($current === null) {
+                    try {
+                        $id = $this->entries->insert($fields + [
+                            'financial_year' => $open['financialYear'],
+                            'month' => $open['month'],
+                            'sales_employee_id' => (int) $employee['id'],
+                            'stockist_id' => $parsed['stockistId'],
+                            'product_id' => $parsed['productId'],
+                            'is_late' => 0,
+                            'is_escalated' => 0,
+                            'created_at' => $now,
+                        ]);
+                    } catch (PDOException $e) {
+                        if ((int) ($e->errorInfo[1] ?? 0) !== 1062) {
+                            throw $e;
+                        }
+                        $current = $this->lockedSlot($open, (int) $employee['id'], $parsed);
+                        if (($current['status'] ?? '') === 'submitted') {
+                            if ($this->sameQty($sec, $this->qty($current['sec_qty'] ?? null)) && $this->sameQty($closing, $this->qty($current['closing_stock'] ?? null))) {
+                                return ['entry' => $current, 'fresh' => false];
+                            }
+                            throw new HttpException(409, 'already_submitted', 'This product has already been submitted.');
+                        }
+                        $this->assertCanEdit($employee, $current, $open, $parsed['stockistId'], $parsed['productId']);
+                        $id = (int) $current['id'];
+                        $this->entries->update($id, $fields);
+                    }
+                } else {
+                    $id = (int) $current['id'];
+                    $this->entries->update($id, $fields);
+                }
+                $entry = $this->entries->find($id) ?? throw HttpException::notFound('Entry not found.');
+
+                return ['entry' => $entry, 'fresh' => true];
+            },
         );
-        AuditLogger::record([
-            'module' => 'app',
-            'action' => 'submit',
-            'targetType' => 'app_month_entry',
-            'targetId' => $id,
-            'details' => ['stockistId' => $parsed['stockistId'], 'productId' => $parsed['productId']],
-        ]);
-        unset($late);
+        $entry = $outcome['entry'];
+        if ($outcome['fresh']) {
+            $approver = $this->approvers->resolve((int) $employee['id']);
+            $this->notifications->notifyMany(
+                array_map(static fn (array $row): int => (int) $row['id'], $approver['users']),
+                'entry_submitted',
+                [
+                    'entryId' => (int) $entry['id'],
+                    'salesEmployeeId' => (int) $employee['id'],
+                    'stockistId' => $parsed['stockistId'],
+                    'productId' => $parsed['productId'],
+                    'financialYear' => $open['financialYear'],
+                    'month' => $open['month'],
+                ],
+            );
+            AuditLogger::record([
+                'module' => 'app',
+                'action' => 'submit',
+                'targetType' => 'app_month_entry',
+                'targetId' => (int) $entry['id'],
+                'details' => ['stockistId' => $parsed['stockistId'], 'productId' => $parsed['productId']],
+            ]);
+        }
 
         return $this->presentEntry($entry, $open);
+    }
+
+    /**
+     * Downward team for the signed-in manager, open month only.
+     * An employee with no reports gets an empty list. Numbers are not included here.
+     *
+     * @param array<string, mixed> $actor
+     * @return array<string, mixed>
+     */
+    public function team(array $actor): array
+    {
+        $open = AppClock::openMonth();
+        $actorEmployeeId = isset($actor['sales_employee_id']) ? (int) $actor['sales_employee_id'] : 0;
+        $ids = $actorEmployeeId > 0 ? $this->approvers->downwardTeamIds($actorEmployeeId) : [];
+        $products = $this->entries->activeProductsForMonth($open['monthStart']);
+        $members = [];
+        foreach ($ids as $id) {
+            $employee = $this->employees->find($id);
+            if ($employee === null) {
+                continue;
+            }
+            $members[] = $this->presentTeamEmployee($employee) + $this->statusCounts($id, $open, $products);
+        }
+        usort($members, static fn (array $a, array $b): int => strcasecmp((string) $a['name'], (string) $b['name']));
+
+        return [
+            'month' => AppClock::monthPayload(),
+            'members' => $members,
+        ];
+    }
+
+    /**
+     * Read-only stockists and products for one person on the caller's team.
+     * canEdit is always false: a manager never changes the employee's numbers.
+     *
+     * @param array<string, mixed> $actor
+     * @return array<string, mixed>
+     */
+    public function teamMember(array $actor, int $employeeId): array
+    {
+        $actorEmployeeId = isset($actor['sales_employee_id']) ? (int) $actor['sales_employee_id'] : 0;
+        if ($actorEmployeeId === $employeeId) {
+            throw HttpException::forbidden('Open your own entries from the Entry tab.', 'own_entry');
+        }
+        if (!$this->approvers->canViewTeamMember($actor, $employeeId)) {
+            throw HttpException::forbidden('You can only view your team.', 'not_team');
+        }
+        $employee = $this->employees->find($employeeId) ?? throw HttpException::notFound('Employee not found.');
+        $open = AppClock::openMonth();
+        $products = $this->withRates($this->entries->activeProductsForMonth($open['monthStart']), $open);
+        $entries = [];
+        foreach ($this->entries->forEmployeeMonth($open['financialYear'], $employeeId, $open['month']) as $row) {
+            $entries[(int) $row['stockist_id'] . ':' . (int) $row['product_id']] = $row;
+        }
+        $groups = [];
+        foreach ($this->entries->assignedStockists($employeeId) as $stockist) {
+            $items = [];
+            foreach ($products as $product) {
+                $entry = $entries[(int) $stockist['id'] . ':' . (int) $product['id']] ?? null;
+                $item = $this->presentProduct($product, $entry, $open);
+                $item['canEdit'] = false;
+                if (is_array($item['entry']) && $item['entry'] !== []) {
+                    $item['entry']['canEdit'] = false;
+                    $item['comments'] = $this->presentComments((int) $item['entry']['id'])['comments'];
+                } else {
+                    $item['comments'] = [];
+                }
+                $items[] = $item;
+            }
+            $groups[] = [
+                'id' => (int) $stockist['id'],
+                'name' => $stockist['name'],
+                'code' => $stockist['code'] ?? null,
+                'products' => $items,
+            ];
+        }
+
+        return [
+            'month' => AppClock::monthPayload(),
+            'employee' => $this->presentTeamEmployee($employee),
+            'readOnly' => true,
+            'stockists' => $groups,
+        ];
     }
 
     /**
@@ -393,6 +523,125 @@ final class AppSubmissionService
                 'month' => $month,
             ]);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $open
+     * @param array{stockistId: int, productId: int, secQty: ?string, closingStock: ?string} $parsed
+     * @return array<string, mixed>
+     */
+    private function lockedSlot(array $open, int $employeeId, array $parsed): array
+    {
+        return $this->entries->findSlotForUpdate(
+            $open['financialYear'],
+            $employeeId,
+            $open['month'],
+            $parsed['stockistId'],
+            $parsed['productId'],
+        ) ?? throw HttpException::notFound('Entry not found.');
+    }
+
+    /**
+     * @param array<string, mixed>|null $current
+     * @param array{stockistId: int, productId: int, secQty: ?string, closingStock: ?string} $parsed
+     * @return array<string, mixed>
+     */
+    private function draftFields(?array $current, array $parsed, string $now): array
+    {
+        $fields = [
+            'sec_qty' => $parsed['secQty'] ?? $this->qty($current['sec_qty'] ?? null),
+            'closing_stock' => $parsed['closingStock'] ?? $this->qty($current['closing_stock'] ?? null),
+            'updated_at' => $now,
+        ];
+        $status = $current['status'] ?? 'draft';
+        if ($status === 'rejected' || $status === 'draft') {
+            $fields['status'] = $status;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param callable(?array<string, mixed>): mixed $work
+     */
+    private function withSlot(string $year, int $employeeId, int $month, int $stockistId, int $productId, callable $work): mixed
+    {
+        $run = function () use ($year, $employeeId, $month, $stockistId, $productId, $work): mixed {
+            $current = $this->entries->findSlotForUpdate($year, $employeeId, $month, $stockistId, $productId);
+
+            return $work($current);
+        };
+        try {
+            return $this->entries->transaction($run);
+        } catch (PDOException $e) {
+            $code = (int) ($e->errorInfo[1] ?? 0);
+            if ($code === 1213 || $code === 1205) {
+                return $this->entries->transaction($run);
+            }
+            throw $e;
+        }
+    }
+
+    private function sameQty(?string $left, ?string $right): bool
+    {
+        return $this->canonQty($left) === $this->canonQty($right);
+    }
+
+    private function canonQty(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (preg_match('/^\d+(\.\d{1,2})?$/', $value) !== 1) {
+            return $value;
+        }
+
+        return number_format((float) $value, 2, '.', '');
+    }
+
+    /**
+     * @param array<string, mixed> $employee
+     * @return array{id: int, name: ?string, employeeCode: mixed, designation: mixed}
+     */
+    private function presentTeamEmployee(array $employee): array
+    {
+        $name = SalesEmployeeService::fullName(
+            isset($employee['first_name']) ? (string) $employee['first_name'] : null,
+            isset($employee['last_name']) ? (string) $employee['last_name'] : null,
+        );
+
+        return [
+            'id' => (int) $employee['id'],
+            'name' => $name ?? ($employee['name'] ?? null),
+            'employeeCode' => $employee['employee_code'] ?? null,
+            'designation' => $employee['designation'] ?? null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $open
+     * @param list<array<string, mixed>> $products
+     * @return array{stockistCount: int, counts: array{missing: int, draft: int, submitted: int, approved: int, rejected: int}}
+     */
+    private function statusCounts(int $employeeId, array $open, array $products): array
+    {
+        $stockists = $this->entries->assignedStockists($employeeId);
+        $entries = [];
+        foreach ($this->entries->forEmployeeMonth($open['financialYear'], $employeeId, $open['month']) as $row) {
+            $entries[(int) $row['stockist_id'] . ':' . (int) $row['product_id']] = (string) $row['status'];
+        }
+        $counts = ['missing' => 0, 'draft' => 0, 'submitted' => 0, 'approved' => 0, 'rejected' => 0];
+        foreach ($stockists as $stockist) {
+            foreach ($products as $product) {
+                $status = $entries[(int) $stockist['id'] . ':' . (int) $product['id']] ?? 'missing';
+                if (!isset($counts[$status])) {
+                    $status = 'missing';
+                }
+                $counts[$status]++;
+            }
+        }
+
+        return ['stockistCount' => count($stockists), 'counts' => $counts];
     }
 
     /**

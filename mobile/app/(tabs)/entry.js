@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +14,7 @@ import {
 } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
 import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
+import { errorKey, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
 import { formatDate, formatMoney } from '../../src/utils/format.js'
 import { colors, space } from '../../src/theme/tokens.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
@@ -21,9 +22,15 @@ import { useTabBarHeight } from '../../src/theme/layout.js'
 /** Rates are available on the product but hidden unless this flag is on. */
 const SHOW_ENTRY_RATES = false
 
+function explain(err, t) {
+  const key = errorKey(err)
+  if (key) return t(key)
+  return err?.message || t('common.network')
+}
+
 export default function EntryScreen() {
   const { t, i18n } = useTranslation()
-  const { token } = useSession()
+  const { token, expireAndHold } = useSession()
   const language = i18n.resolvedLanguage || 'en'
   const tabBarHeight = useTabBarHeight()
   const [month, setMonth] = useState(null)
@@ -47,12 +54,16 @@ export default function EntryScreen() {
         products: sortProducts(packs[index]?.products ?? []),
       })))
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
+      setError(explain(err, t))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t])
+  }, [token, t, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
 
@@ -126,16 +137,21 @@ function sortProducts(products) {
 
 function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
   const testKey = `${stockistCode || stockistId}-${product.code || product.id}`
-  const { t } = useTranslation()
+  const draftKey = `${stockistId}-${product.id}`
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage || 'en'
+  const { expireAndHold, takeDraft } = useSession()
+  const held = useState(() => takeDraft(draftKey))[0]
   const entry = product.entry
   const canEdit = Boolean(product.canEdit)
   const status = entry?.status || 'missing'
-  const [editing, setEditing] = useState(false)
-  const [secQty, setSecQty] = useState(entry?.secQty ?? '')
-  const [closingStock, setClosingStock] = useState(entry?.closingStock ?? '')
+  const [editing, setEditing] = useState(Boolean(held))
+  const [secQty, setSecQty] = useState(held?.secQty ?? entry?.secQty ?? '')
+  const [closingStock, setClosingStock] = useState(held?.closingStock ?? entry?.closingStock ?? '')
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(held?.error || '')
   const [busy, setBusy] = useState(false)
+  const flight = useRef(false)
   const [comments, setComments] = useState([])
   const [commentsReady, setCommentsReady] = useState(!entry?.id)
 
@@ -167,51 +183,75 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
     setClosingStock(nextEntry.closingStock ?? '')
   }
 
+  const holdAndExpire = async (type, body) => {
+    await expireAndHold({
+      key: draftKey,
+      secQty,
+      closingStock,
+      retry: { type, key: draftKey, body },
+    })
+  }
+
   const onSave = async () => {
-    if (!canEdit) return
+    if (!canEdit || flight.current) return
+    flight.current = true
     setBusy(true)
     setError('')
     setMessage('')
+    const body = {
+      stockistId,
+      productId: product.id,
+      secQty: secQty === '' ? null : secQty,
+      closingStock: closingStock === '' ? null : closingStock,
+    }
     try {
-      const next = await saveDraft(token, {
-        stockistId,
-        productId: product.id,
-        secQty: secQty === '' ? null : secQty,
-        closingStock: closingStock === '' ? null : closingStock,
-      })
+      const next = await saveDraft(token, body)
       applyEntry(next)
       setEditing(false)
       setMessage(t('entry.saved'))
       if (next.id) loadComments(next.id)
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await holdAndExpire('save', body)
+        return
+      }
+      setError(explain(err, t))
     } finally {
+      flight.current = false
       setBusy(false)
     }
   }
 
   const onSubmit = async () => {
-    if (secQty === '' || closingStock === '') {
+    if (flight.current) return
+    if (submitBlockReason(secQty, closingStock)) {
       setError(t('entry.bothRequired'))
       return
     }
+    flight.current = true
     setBusy(true)
     setError('')
     setMessage('')
+    const body = {
+      stockistId,
+      productId: product.id,
+      secQty,
+      closingStock,
+    }
     try {
-      const next = await submitEntry(token, {
-        stockistId,
-        productId: product.id,
-        secQty,
-        closingStock,
-      })
+      const next = await submitEntry(token, body)
       applyEntry(next, { canEdit: false })
       setEditing(false)
       setMessage(t('entry.submitted'))
       if (next.id) loadComments(next.id)
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await holdAndExpire('submit', body)
+        return
+      }
+      setError(explain(err, t))
     } finally {
+      flight.current = false
       setBusy(false)
     }
   }
@@ -264,6 +304,9 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
 
       {error ? <AppText size="sm" color={colors.dangerText}>{error}</AppText> : null}
       {message ? <AppText size="sm" color={colors.successText}>{message}</AppText> : null}
+      {entry?.resubmitUntil && canEdit ? (
+        <AppText size="sm" color={colors.warningText}>{t('entry.resubmitBy', { date: formatDate(entry.resubmitUntil, language) })}</AppText>
+      ) : null}
 
       {showStandaloneReason ? (
         <View style={styles.rejectReason}>

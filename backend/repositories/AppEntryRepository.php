@@ -25,6 +25,20 @@ final class AppEntryRepository extends Repository
         );
     }
 
+    /**
+     * Lock the slot row for the rest of the current transaction.
+     * A missing row still takes the unique-key gap lock, so two submits cannot both insert.
+     */
+    public function findSlotForUpdate(string $year, int $employeeId, int $month, int $stockistId, int $productId): ?array
+    {
+        return $this->one(
+            'SELECT ' . self::COLUMNS . ' FROM app_month_entries e
+             WHERE e.financial_year = ? AND e.sales_employee_id = ? AND e.month = ? AND e.stockist_id = ? AND e.product_id = ?
+             FOR UPDATE',
+            [$year, $employeeId, $month, $stockistId, $productId],
+        );
+    }
+
     /** @return list<array<string, mixed>> */
     public function forEmployeeMonth(string $year, int $employeeId, int $month, ?int $stockistId = null): array
     {

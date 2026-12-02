@@ -1,5 +1,14 @@
 # Yorilife ERP — Sprint Plan
 
+## Where the project stands (December 2026)
+
+Sprints 1–5 below are done. Later work that is also done, and is the source of truth when an older paragraph still says "placeholder":
+
+- **Bonus Calc** stores Sec. Qty, Extra Qty and Closing Stock. Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS. Extra Value = Extra Qty × PTS. Sec. Sales Value = Sec. Total Value − Extra Value. Those three money figures are computed, not stored.
+- **Product rates** and the **15th entry lock** are in force. After the 15th of the following month a month is locked for everyone, including Super Admin.
+- **Dashboard, Announcements and App Administration** are real screens. Reports are still not specified. Do not invent report formulas.
+- **Yorilife Team Phase 2** connects the phone app to App Approvals. The employee submits Sec. Qty and Closing Stock per product on days 1–5 of the next month. The immediate manager (nearest filled designation above), or Super Admin if none, approves or rejects on days 6–10. From day 11 unapproved items escalate to Super Admin. ERP can still edit Bonus Calc until the 15th. A rejection reopens only that product for 2 days, capped by the 15th. Extra Qty never comes from the app. Approved Sec. Qty and Closing Stock are written onto `bonus_calc_lines` and do not replace Extra Qty. Managers see their team read-only in the app and can comment; a comment notifies the employee. No new migration was required: the loop uses `app_month_entries` (migration `000041`) and the existing Bonus Calc tables.
+
 ## Sprint 1 — Project setup & design foundation ✅
 
 **Goal:** a clean, extensible foundation. No business modules.
@@ -277,6 +286,6 @@ The original sprint numbers below are kept for history. Status as at 2 Dec 2026.
 | --- | --- | --- |
 | 6 Dashboard and reports | Dashboard built; Reports not built | The Dashboard has approved definitions (see "Phase 1 build"). The Sales Management Reports menu was removed. The Sales Entry rows were cleared and the page was removed. No report is specified yet. |
 | 7 CSV import | Excel import built; Bonus Calc CSV update pending | Data Import (Excel, with backup and rollback) covers the Sales Office lists. Importing Bonus Calc quantities needs an update after the legacy columns were removed. |
-| 8 Announcements and App Administration | Built | Announcements (admin) and App Administration (four pages) are built. The Yorilife Team app reads announcements through `/api/mobile/v1`. |
+| 8 Announcements and App Administration | Built | Announcements (admin) and App Administration (four pages) are built. Yorilife Team Phase 2 submits Sec. Qty and Closing Stock from the phone and writes approved figures into Bonus Calc. Extra Qty stays office-only. |
 | 9 Audit and settings | Done through Phase 3 | Audit logs (hash chain), change history, settings, account lock, authenticator app, device tokens, retention by archiving, and DPDP consent / export / correction / anonymise. |
-| 10 Final QA and deployment | Not started as a release | There is no production host, backup drill, or deployment sign-off. Mobile Phases 2–4 (a tested submit and approval loop, push notifications, store release) are still to do. |
+| 10 Final QA and deployment | Not started as a release | There is no production host, backup drill, or deployment sign-off. The submit and approval loop is in this change. Push notifications and the store release are still to do. |

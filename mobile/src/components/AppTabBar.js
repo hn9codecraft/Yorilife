@@ -8,6 +8,7 @@ import { useTabBarLayout } from '../theme/layout.js'
 const ICONS = {
   index: 'home-outline',
   entry: 'create-outline',
+  team: 'people-outline',
   announcement: 'megaphone-outline',
   profile: 'person-outline',
 }
@@ -15,6 +16,7 @@ const ICONS = {
 const TEST_IDS = {
   index: 'tab-home',
   entry: 'tab-entry',
+  team: 'tab-team',
   announcement: 'tab-announcement',
   profile: 'tab-profile',
 }
@@ -22,6 +24,7 @@ const TEST_IDS = {
 const HREF = {
   index: '/(tabs)',
   entry: '/(tabs)/entry',
+  team: '/(tabs)/team',
   announcement: '/(tabs)/announcement',
   profile: '/(tabs)/profile',
 }
@@ -38,8 +41,9 @@ export function AppTabBar({ state, descriptors }) {
       style={[styles.bar, { height, paddingBottom, paddingTop }]}
     >
       {state.routes.map((route, index) => {
-        const focused = state.index === index
         const { options } = descriptors[route.key]
+        if (options.href === null) return null
+        const focused = state.index === index
         const color = focused ? colors.primary : colors.textSubtle
         const label = options.title ?? route.name
         const onPress = () => {
