@@ -7,10 +7,12 @@ import { AppText, Card, ErrorBanner, Screen } from '../../../src/components/ui.j
 import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchAnnouncement } from '../../../src/api/app.js'
 import { formatDate } from '../../../src/utils/format.js'
-import { colors, space } from '../../../src/theme/tokens.js'
+import { space } from '../../../src/theme/tokens.js'
+import { useTheme } from '../../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../../src/theme/layout.js'
 
 export default function AnnouncementDetailScreen() {
+  const { colors } = useTheme()
   const { id } = useLocalSearchParams()
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()

@@ -6,13 +6,15 @@ import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../..
 import { useSession } from '../../src/context/SessionContext.js'
 import { fetchMonth, fetchNotifications, fetchStockists } from '../../src/api/app.js'
 import { formatDate } from '../../src/utils/format.js'
-import { colors, radius, space } from '../../src/theme/tokens.js'
+import { space } from '../../src/theme/tokens.js'
+import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
-import { notificationCopy } from '../../src/notifications/copy.js'
+import { presentNotification } from '../../src/notifications/copy.js'
 import { NotificationBellButton } from './notifications.js'
 
 export default function HomeScreen() {
+  const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token, user } = useSession()
@@ -105,7 +107,7 @@ export default function HomeScreen() {
           {notifications.length === 0 ? (
             <EmptyState message={t('home.noNotifications')} />
           ) : notifications.map((item) => {
-            const copy = notificationCopy(item)
+            const copy = presentNotification(item, language)
             return (
               <Pressable key={item.id} onPress={() => open(item)} accessibilityRole="button">
                 <Card style={{ gap: space[1] }}>
@@ -122,8 +124,9 @@ export default function HomeScreen() {
 }
 
 function Deadline({ label, value }) {
+  const { colors } = useTheme()
   return (
-    <View style={styles.deadline}>
+    <View style={[styles.deadline, { borderTopColor: colors.border }]}>
       <AppText size="xs" muted>{label}</AppText>
       <AppText size="sm" weight="medium">{value}</AppText>
     </View>
@@ -140,7 +143,6 @@ const styles = StyleSheet.create({
     gap: space[3],
     paddingVertical: space[1],
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
   stats: { flexDirection: 'row', gap: space[3] },
   stat: { flex: 1, alignItems: 'flex-start', gap: space[1] },

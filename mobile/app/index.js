@@ -1,9 +1,10 @@
 import { Redirect } from 'expo-router'
 import { ActivityIndicator, View } from 'react-native'
 import { useSession } from '../src/context/SessionContext.js'
-import { colors } from '../src/theme/tokens.js'
+import { useTheme } from '../src/theme/ThemeContext.js'
 
 export default function Index() {
+  const { colors } = useTheme()
   const { ready, language, token, mustChangePassword } = useSession()
   if (!ready) {
     return (

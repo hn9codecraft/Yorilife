@@ -4,12 +4,14 @@ import { Link } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppButton, AppField, AppText, BrandMark, ErrorBanner, Screen } from '../src/components/ui.js'
+import { AppButton, AppField, AppText, BrandMark, Card, ErrorBanner, Screen } from '../src/components/ui.js'
 import { useSession } from '../src/context/SessionContext.js'
 import { ApiError } from '../src/api/client.js'
-import { colors, space } from '../src/theme/tokens.js'
+import { space } from '../src/theme/tokens.js'
+import { useTheme } from '../src/theme/ThemeContext.js'
 
 export default function LoginScreen() {
+  const { colors } = useTheme()
   const { t } = useTranslation()
   const { signIn, sessionNote } = useSession()
   const [email, setEmail] = useState('')
@@ -45,10 +47,11 @@ export default function LoginScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+          <Card style={styles.panel}>
           <BrandMark />
           <View style={styles.copy}>
             <AppText heading size="2xl" weight="semibold">{t('login.title')}</AppText>
-            <AppText muted>{t('login.subtitle')}</AppText>
+            <AppText muted style={{ textAlign: 'center' }}>{t('login.subtitle')}</AppText>
           </View>
           {sessionNote === 'save' ? <ErrorBanner message={t('session.resignInSave')} /> : null}
           {sessionNote === 'ended' ? <ErrorBanner message={t('session.resignIn')} /> : null}
@@ -85,6 +88,7 @@ export default function LoginScreen() {
               <AppText color={colors.link} weight="medium" style={{ textAlign: 'center' }}>{t('login.forgot')}</AppText>
             </Pressable>
           </Link>
+          </Card>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Screen>
@@ -98,5 +102,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space[4],
   },
+  panel: { gap: space[4] },
   copy: { gap: space[2], alignItems: 'center' },
 })

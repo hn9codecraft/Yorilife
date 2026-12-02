@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { AppText, useLang } from './ui.js'
-import { colors, familyFor } from '../theme/tokens.js'
+import { familyFor } from '../theme/tokens.js'
+import { useTheme } from '../theme/ThemeContext.js'
 import { useTabBarLayout } from '../theme/layout.js'
 
 const ICONS = {
@@ -30,6 +31,7 @@ const HREF = {
 }
 
 export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
+  const { colors } = useTheme()
   const language = useLang()
   const router = useRouter()
   const { height, paddingBottom, paddingTop } = useTabBarLayout()
@@ -38,13 +40,20 @@ export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
   return (
     <View
       testID="tab-bar"
-      style={[styles.bar, { height, paddingBottom, paddingTop }]}
+      style={[styles.bar, {
+        height,
+        paddingBottom,
+        paddingTop,
+        backgroundColor: colors.glass,
+        borderTopColor: colors.glassBorder,
+        ...(Platform.OS === 'web' ? { backdropFilter: 'blur(16px)' } : null),
+      }]}
     >
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key]
         if (options.href === null || route.name === 'notifications') return null
         const focused = state.index === index
-        const color = focused ? colors.primary : colors.textSubtle
+        const color = focused ? colors.link : colors.navMuted
         const label = options.title ?? route.name
         const onPress = () => {
           if (focused) return
@@ -63,7 +72,7 @@ export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
             <View>
               <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
               {route.name === 'index' && unreadCount > 0 ? (
-                <View style={styles.badge} accessibilityLabel={`${unreadCount}`}>
+                <View style={[styles.badge, { backgroundColor: colors.danger }]} accessibilityLabel={`${unreadCount}`}>
                   <AppText size="xs" weight="semibold" color={colors.textInverse}>
                     {unreadCount > 9 ? '9+' : String(unreadCount)}
                   </AppText>
@@ -90,9 +99,7 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    backgroundColor: colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
     overflow: 'visible',
   },
   item: {
@@ -110,12 +117,11 @@ const styles = StyleSheet.create({
     height: 16,
     paddingHorizontal: 3,
     borderRadius: 8,
-    backgroundColor: colors.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    lineHeight: 14,
+    lineHeight: 16,
     marginTop: 0,
     marginBottom: 0,
     paddingTop: 0,

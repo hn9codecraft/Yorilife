@@ -6,10 +6,12 @@ import { AppText, Card, EmptyState, ErrorBanner, Screen } from '../../../src/com
 import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchAnnouncements } from '../../../src/api/app.js'
 import { formatDate } from '../../../src/utils/format.js'
-import { colors, radius, space } from '../../../src/theme/tokens.js'
+import { radius, space } from '../../../src/theme/tokens.js'
+import { useTheme } from '../../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../../src/theme/layout.js'
 
 export default function AnnouncementScreen() {
+  const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token } = useSession()
@@ -59,7 +61,7 @@ export default function AnnouncementScreen() {
                 <View style={styles.row}>
                   <AppText heading weight="semibold" style={{ flex: 1 }}>{item.title}</AppText>
                   {item.pinned ? (
-                    <View style={styles.pin}>
+                    <View style={[styles.pin, { backgroundColor: colors.warningBg }]}>
                       <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
                     </View>
                   ) : null}
@@ -80,7 +82,6 @@ const styles = StyleSheet.create({
   content: { padding: space[4], gap: space[3], paddingBottom: space[12] },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
   pin: {
-    backgroundColor: colors.warningBg,
     borderRadius: radius.pill,
     paddingHorizontal: space[2],
     paddingVertical: space[0.5],

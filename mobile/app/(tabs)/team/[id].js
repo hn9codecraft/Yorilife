@@ -15,7 +15,8 @@ import {
 import { useSession } from '../../../src/context/SessionContext.js'
 import { addComment, fetchComments, fetchTeamMember } from '../../../src/api/app.js'
 import { errorKey, isAuthFailure } from '../../../src/api/errors.js'
-import { colors, space } from '../../../src/theme/tokens.js'
+import { space } from '../../../src/theme/tokens.js'
+import { useTheme } from '../../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../../src/theme/layout.js'
 
 function explain(err, t) {
@@ -25,6 +26,7 @@ function explain(err, t) {
 }
 
 export default function TeamMemberScreen() {
+  const { colors } = useTheme()
   const { id } = useLocalSearchParams()
   const employeeId = Array.isArray(id) ? id[0] : id
   const { t } = useTranslation()
@@ -99,6 +101,7 @@ export default function TeamMemberScreen() {
 }
 
 function TeamProduct({ product, token, onChanged }) {
+  const { colors } = useTheme()
   const { t } = useTranslation()
   const entry = product.entry
   const status = entry?.status || 'missing'
@@ -145,7 +148,7 @@ function TeamProduct({ product, token, onChanged }) {
         <View style={{ gap: space[2] }}>
           <AppText size="sm" weight="semibold">{t('entry.comments')}</AppText>
           {comments.map((row) => (
-            <View key={row.id} style={styles.comment}>
+            <View key={row.id} style={[styles.comment, { backgroundColor: colors.surfaceMuted }]}>
               <AppText size="sm" weight="medium">{row.authorName}</AppText>
               <AppText size="sm">{row.body}</AppText>
             </View>
@@ -180,7 +183,6 @@ const styles = StyleSheet.create({
   comment: {
     gap: space[0.5],
     padding: space[3],
-    backgroundColor: colors.surfaceMuted,
     borderRadius: 10,
   },
 })

@@ -16,7 +16,8 @@ import { useSession } from '../../src/context/SessionContext.js'
 import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
 import { errorKey, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
 import { formatDate, formatMoney } from '../../src/utils/format.js'
-import { colors, space } from '../../src/theme/tokens.js'
+import { space } from '../../src/theme/tokens.js'
+import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 
 /** Rates are available on the product but hidden unless this flag is on. */
@@ -29,6 +30,7 @@ function explain(err, t) {
 }
 
 export default function EntryScreen() {
+  const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const { token, expireAndHold } = useSession()
   const language = i18n.resolvedLanguage || 'en'
@@ -136,6 +138,7 @@ function sortProducts(products) {
 }
 
 function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
+  const { colors } = useTheme()
   const testKey = `${stockistCode || stockistId}-${product.code || product.id}`
   const draftKey = `${stockistId}-${product.id}`
   const { t, i18n } = useTranslation()
@@ -309,7 +312,7 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
       ) : null}
 
       {showStandaloneReason ? (
-        <View style={styles.rejectReason}>
+        <View style={[styles.rejectReason, { borderLeftColor: colors.danger, backgroundColor: colors.dangerBg }]}>
           <AppText size="sm" color={colors.dangerText}>{rejectReason}</AppText>
         </View>
       ) : null}
@@ -320,7 +323,7 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
           {comments.map((row) => {
             const isReject = Boolean(rejectReason) && String(row.body || '').trim() === rejectReason
             return (
-              <View key={row.id} style={[styles.comment, isReject ? styles.commentReject : null]}>
+              <View key={row.id} style={[styles.comment, { backgroundColor: colors.surfaceMuted }, isReject ? { borderLeftWidth: 3, borderLeftColor: colors.danger, backgroundColor: colors.dangerBg } : null]}>
                 <AppText size="sm" weight="medium">{row.authorName}</AppText>
                 <AppText size="sm">{row.body}</AppText>
               </View>
@@ -380,18 +383,10 @@ const styles = StyleSheet.create({
   comment: {
     gap: space[0.5],
     padding: space[3],
-    backgroundColor: colors.surfaceMuted,
     borderRadius: 10,
-  },
-  commentReject: {
-    borderLeftWidth: 3,
-    borderLeftColor: colors.danger,
-    backgroundColor: colors.dangerBg,
   },
   rejectReason: {
     borderLeftWidth: 3,
-    borderLeftColor: colors.danger,
-    backgroundColor: colors.dangerBg,
     borderRadius: 10,
     padding: space[3],
   },

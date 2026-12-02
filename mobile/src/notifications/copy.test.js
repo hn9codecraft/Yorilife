@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import en from '../i18n/en.js'
 import gu from '../i18n/gu.js'
 import hi from '../i18n/hi.js'
-import { badgeLabel, notificationCopy, notificationRoute } from './copy.js'
+import { badgeLabel, notificationCopy, notificationRoute, presentNotification } from './copy.js'
 
 const REQUIRED = [
   'entry_approved',
@@ -42,6 +42,16 @@ describe('notification centre', () => {
     })
     assert.equal(notificationCopy({ type: 'month_locked', payload: { locked: false } }).key, 'notify.month_lock_due')
     assert.equal(notificationCopy({ type: 'announcement_published', payload: { title: 'Collection' } }).values.title, 'Collection')
+  })
+
+  it('shows the resubmit date as a localised calendar date', () => {
+    const shown = presentNotification({ type: 'entry_rejected', payload: { resubmitUntil: '2026-12-09' } }, 'en')
+    assert.equal(shown.key, 'notify.entry_rejected_until')
+    assert.equal(shown.values.date, '9 Dec 2026')
+    const gujarati = presentNotification({ type: 'entry_rejected', payload: { resubmitUntil: '2026-12-09' } }, 'gu')
+    assert.notEqual(gujarati.values.date, '2026-12-09')
+    const hindi = presentNotification({ type: 'entry_rejected', payload: { resubmitUntil: '2026-12-09' } }, 'hi')
+    assert.notEqual(hindi.values.date, '2026-12-09')
   })
 
   it('has the same notice sentences in English, Gujarati and Hindi', () => {

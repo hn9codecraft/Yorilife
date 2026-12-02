@@ -7,7 +7,8 @@ import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchTeam } from '../../../src/api/app.js'
 import { errorKey, isAuthFailure } from '../../../src/api/errors.js'
 import { formatDate } from '../../../src/utils/format.js'
-import { colors, space } from '../../../src/theme/tokens.js'
+import { space } from '../../../src/theme/tokens.js'
+import { useTheme } from '../../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../../src/theme/layout.js'
 
 function explain(err, t) {
@@ -17,6 +18,7 @@ function explain(err, t) {
 }
 
 export default function TeamScreen() {
+  const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage || 'en'
   const { token, expireAndHold } = useSession()
