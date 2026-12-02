@@ -54,7 +54,7 @@ export default function AnnouncementScreen() {
             <Pressable
               key={item.id}
               testID={`announcement-${item.id}`}
-              onPress={() => router.push(`/announcement/${item.id}`)}
+              onPress={() => router.push(`/(tabs)/announcement/${item.id}`)}
               accessibilityRole="button"
             >
               <Card style={{ gap: space[2] }}>

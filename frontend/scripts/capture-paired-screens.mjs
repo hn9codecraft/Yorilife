@@ -52,13 +52,14 @@ async function erpContext(theme) {
   })
   await context.addInitScript((mode) => {
     localStorage.setItem('yorilife.theme', mode)
+    localStorage.setItem('yorilife.sidebarCollapsed', 'false')
     document.documentElement.setAttribute('data-bs-theme', mode)
   }, theme)
   return context
 }
 
-async function save(page, name) {
-  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true })
+async function save(page, name, { fullPage = true } = {}) {
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
   console.log(name)
 }
 
@@ -158,8 +159,11 @@ for (const theme of ['light', 'dark']) {
   await page.getByTestId('tab-announcement').click()
   await page.getByText('YE26 Submit October figures by 5 November').first().waitFor()
   await save(page, `app-announcements-${theme}`)
-  await page.getByText('YE26 Submit October figures by 5 November').first().click()
-  await page.getByText('Please enter Sec. Qty and Closing Stock for October').first().waitFor()
+  await page.locator('[data-testid^="announcement-"]').first().click()
+  const detail = page.getByTestId('announcement-detail')
+  await detail.waitFor({ timeout: 20000 })
+  await detail.getByText('Pinned', { exact: true }).waitFor()
+  await detail.getByText('Please enter Sec. Qty and Closing Stock for October').waitFor()
   await save(page, `app-announcement-detail-${theme}`)
   await page.goBack()
 
@@ -204,6 +208,7 @@ for (const theme of ['light', 'dark']) {
   await page.getByLabel('Password', { exact: true }).fill(OWNER)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL('**/dashboard')
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).waitFor()
 
   await page.goto(`${ERP}/dashboard?fy=2026-27&month=10&employee=`)
   // Employee id is filled after the options load.
@@ -213,34 +218,37 @@ for (const theme of ['light', 'dark']) {
   await employeeBox.fill('Meera')
   await page.getByRole('option', { name: /Meera Shah/ }).click()
   await page.getByText('Meera Shah').first().waitFor({ timeout: 15000 })
-  await save(page, `erp-dashboard-${theme}`)
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).waitFor()
+  await save(page, `erp-dashboard-${theme}`, { fullPage: false })
 
   await page.goto(`${ERP}/app-administration/approvals`)
   await page.getByText('Meera Shah').first().click()
   await page.getByText('Yori Capsule').first().waitFor()
-  await page.getByText('5.00').first().waitFor()
-  await save(page, `erp-approvals-${theme}`)
+  const approvedQty = page.getByText('5.00').first()
+  await approvedQty.waitFor()
+  await approvedQty.scrollIntoViewIfNeeded()
+  await save(page, `erp-approvals-${theme}`, { fullPage: false })
 
   const bonusUrl = page.url().replace('/app-administration/approvals/', '/sales/bonus-calc/')
   await page.goto(bonusUrl)
   await page.getByText('Yori Capsule').first().waitFor()
   await page.getByText('5.00').first().waitFor()
   await page.getByText('2.00').first().waitFor()
-  await save(page, `erp-bonus-calc-${theme}`)
+  await save(page, `erp-bonus-calc-${theme}`, { fullPage: false })
 
   await page.goto(`${ERP}/announcements/list`)
   await page.getByText('YE26 Submit October figures by 5 November').first().click()
   await page.getByText('Please enter Sec. Qty and Closing Stock for October').first().waitFor()
-  await save(page, `erp-announcement-${theme}`)
+  await save(page, `erp-announcement-${theme}`, { fullPage: false })
 
   await page.goto(`${ERP}/app-administration/app-users`)
   await page.getByText('ye26.mobile@example.test').waitFor()
-  await save(page, `erp-app-users-${theme}`)
+  await save(page, `erp-app-users-${theme}`, { fullPage: false })
 
   await page.goto(`${ERP}/app-administration/profile-requests`)
   await page.getByText('9876543210').waitFor()
   await page.getByText('Meera Shah').first().waitFor()
-  await save(page, `erp-profile-requests-${theme}`)
+  await save(page, `erp-profile-requests-${theme}`, { fullPage: false })
   await context.close()
 }
 

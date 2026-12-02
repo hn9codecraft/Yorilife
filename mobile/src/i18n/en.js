@@ -140,6 +140,7 @@ export default {
     title: 'Announcements',
     empty: 'No announcements right now.',
     pinned: 'Pinned',
+    missing: 'This announcement could not be opened.',
   },
   profile: {
     title: 'Profile',

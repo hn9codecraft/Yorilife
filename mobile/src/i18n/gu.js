@@ -140,6 +140,7 @@ export default {
     title: 'જાહેરાતો',
     empty: 'અત્યારે કોઈ જાહેરાત નથી.',
     pinned: 'પિન કરેલ',
+    missing: 'આ જાહેરાત ખોલી શકાઈ નહીં.',
   },
   profile: {
     title: 'પ્રોફાઇલ',

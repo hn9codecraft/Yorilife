@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppText, Card, ErrorBanner, Screen } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchAnnouncement } from '../../../src/api/app.js'
+import { announcementId } from '../../../src/announcements/route.js'
 import { formatDate } from '../../../src/utils/format.js'
 import { space } from '../../../src/theme/tokens.js'
 import { useTheme } from '../../../src/theme/ThemeContext.js'
@@ -14,6 +15,7 @@ import { useTabBarHeight } from '../../../src/theme/layout.js'
 export default function AnnouncementDetailScreen() {
   const { colors } = useTheme()
   const { id } = useLocalSearchParams()
+  const noticeId = announcementId(id)
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token } = useSession()
@@ -23,17 +25,22 @@ export default function AnnouncementDetailScreen() {
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
-    if (!token || !id) return
+    if (!token || !noticeId) {
+      setLoading(false)
+      setError(t('announcement.missing'))
+      return
+    }
     setLoading(true)
     setError('')
     try {
-      setItem(await fetchAnnouncement(token, id))
+      setItem(await fetchAnnouncement(token, noticeId))
     } catch (err) {
+      setItem(null)
       setError(err.message || t('common.network'))
     } finally {
       setLoading(false)
     }
-  }, [token, id, t])
+  }, [token, noticeId, t])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
 
@@ -46,7 +53,10 @@ export default function AnnouncementDetailScreen() {
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}>
             <ErrorBanner message={error} onRetry={load} />
             {item ? (
-              <Card style={{ gap: space[3] }}>
+              <Card testID="announcement-detail" style={{ gap: space[3] }}>
+                {item.pinned ? (
+                  <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
+                ) : null}
                 <AppText heading size="xl" weight="semibold">{item.title}</AppText>
                 <AppText size="xs" muted>{formatDate(item.publishedAt, language)}</AppText>
                 <AppText>{item.bodyText || item.excerpt || ''}</AppText>

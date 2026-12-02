@@ -69,11 +69,11 @@ Result is **pass** when an automated test asserts it. The fix is the commit that
 | Languages | Compare English, Gujarati, and Hindi key trees. | Same keys, including the new home and photo sentences. | Pass — `keys.test.js` |
 | Photo file rules | JPEG under 5 MB, a GIF, a JPEG over 5 MB. | Accept, reject type, reject size. | Pass — `photo.test.js` |
 | Entry window copy | Days 1–5, a rejected product that can still be edited, nothing editable, locked. | Submit, between, read-only, locked. | Pass — `window.test.js` |
-| ERP screens in the browser | Sign in and walk announcements, approvals, auth, Bonus Calc, dashboard, employees, import, products, rates, search, sidebar, theme, users. | Pages render, light and dark, 1024 and 1280 on the approval screens. | 72 passed. `products.spec.js` export check failed: after searching `yc-1` the table's single empty-state row was counted, and Export stayed disabled. Users management timed out once under load and passed on its own. |
+| ERP screens in the browser | Sign in and walk announcements, approvals, auth, Bonus Calc, dashboard, employees, import, products, rates, search, sidebar, theme, users. | Pages render. The product-list export check searches SKU `YC-10` and waits for that product row, so the empty-state row cannot satisfy it. | Pass — Playwright, 73 tests. |
 
 ## Paired screenshots
 
-One fixture in `yorilife_erp_test`, clock 3 Nov 2026 so October 2026 is the open month. Employee Meera Shah (`BO-YE26`), manager Kiran Patel, stockists Jay Medico (`YE26-STK1`) and City Pharma (`YE26-STK2`). Products Yori Tablet, Yori Syrup, and Yori Capsule. Files are in `/opt/cursor/artifacts/qa-pairs/`. Each name below has a `-light` and a `-dark` file.
+One fixture in `yorilife_erp_test`, clock 3 Nov 2026 so October 2026 is the open month. Employee Meera Shah (`BO-YE26`), manager Kiran Patel, stockists Jay Medico (`YE26-STK1`) and City Pharma (`YE26-STK2`). Products Yori Tablet, Yori Syrup, and Yori Capsule. Files are in `/opt/cursor/artifacts/qa-pairs/`. Each name below has a `-light` and a `-dark` file. The announcement detail shows the pinned title, date, and body. Sign-in fields use a rounded theme-coloured focus border. Light and dark device shots are the same signed-in session (this browser and Office tablet). ERP shots are the 1280 viewport with the sidebar open; a full-page capture had dropped that fixed sidebar and painted the logo over the search. The collapsed rail does not cover the search, so the web theme was not changed.
 
 | App screen | ERP screen | Values that match |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ One fixture in `yorilife_erp_test`, clock 3 Nov 2026 so October 2026 is the open
 | `app-entry-rejected` | `erp-approvals` | City Pharma, Yori Tablet, Rejected, Sec. Qty 4.00, Closing Stock 2.00. Comment from Kiran Patel: "Please recount closing stock for City Pharma." Resubmit until 5 Nov 2026. |
 | `app-team` | `erp-approvals` | Meera Shah, October, counts 1 submitted, 1 rejected, 1 approved, 2 draft. |
 | `app-notifications` | `erp-announcement` and `erp-approvals` | Notice "YE26 Submit October figures by 5 November" and the rejection comment. |
-| `app-announcements` and `app-announcement-detail` | `erp-announcement` | Title "YE26 Submit October figures by 5 November", body asking for October Sec. Qty and Closing Stock, published 2 Nov 2026. |
+| `app-announcements` and `app-announcement-detail` | `erp-announcement` | Title "YE26 Submit October figures by 5 November", pinned, body asking for October Sec. Qty and Closing Stock, published 2 Nov 2026. |
 | `app-profile` | `erp-app-users` and `erp-profile-requests` | Meera Shah, BO-YE26, ye26.mobile@example.test. Pending phone change 9000000022 → 9876543210. |
 | `app-devices` | `erp-app-users` | The same app login, with this browser plus the seeded "Office tablet". |
 | `app-push-mute` | No ERP screen | Entries push is off. Announcements, Profile, Account, and Reminders stay on. The in-app list still has the four notices. |

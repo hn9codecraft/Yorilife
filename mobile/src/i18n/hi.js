@@ -140,6 +140,7 @@ export default {
     title: 'घोषणाएँ',
     empty: 'अभी कोई घोषणा नहीं है.',
     pinned: 'पिन की गई',
+    missing: 'यह घोषणा नहीं खुल सकी.',
   },
   profile: {
     title: 'प्रोफ़ाइल',

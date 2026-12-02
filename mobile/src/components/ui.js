@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from 'react-i18next'
@@ -102,6 +102,11 @@ function useUiStyles() {
       color: colors.text,
       fontSize: fontSize.lg,
       paddingVertical: space[3],
+      ...(Platform.OS === 'web' ? { outlineStyle: 'none', outlineWidth: 0 } : null),
+    },
+    inputFocused: {
+      borderColor: colors.primary,
+      borderWidth: 2,
     },
     badge: {
       flexDirection: 'row',
@@ -290,14 +295,17 @@ export function AppField({
 }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
+  const [focused, setFocused] = useState(false)
   return (
     <View style={styles.field}>
       {label ? <AppText size="sm" weight="medium" muted style={styles.fieldLabel}>{label}</AppText> : null}
-      <View style={[styles.inputWrap, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
+      <View style={[styles.inputWrap, focused && !error ? styles.inputFocused : null, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
         <TextInput
           testID={testID}
           value={value}
           onChangeText={onChangeText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder={placeholder}
           placeholderTextColor={colors.placeholder}
           secureTextEntry={secureTextEntry}
