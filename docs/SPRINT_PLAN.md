@@ -177,8 +177,8 @@ The left sidebar follows the approved order: **Dashboard · Products · Sales Ma
 - **Dashboard:** now a single link to `/dashboard`. The Headquarters Dashboard placeholder (`/dashboard/headquarters`) was removed and its URL now shows the 404 page.
 - **Sales Management:** sales entry pages only (Reports subgroup removed).
 - **CSV Import:** nested inside Sales Management as well, with routes unchanged. It isn't in the approved top-level list, but its functionality must stay available.
-- **App Administration:** a collapsible sidebar group (formerly Application Details) with no page of its own. It stays visible while empty and shows “No options yet” until options are added. The old sales-entry placeholder pages (Sales Entry Overview, Submission Status, Sales Entry History) and the `/sales-app` and `/app-administration` routes redirect to the dashboard. Approvals, app users, settings and app announcements will be added later.
-- **Announcements:** a new top-level link to `/announcements`, showing the shared placeholder page (no announcements feature exists yet).
+- **App Administration:** a collapsible sidebar group (formerly Application Details) with no page of its own. It stays visible while empty and shows “No options yet” until options are added. The old sales-entry placeholder pages (Sales Entry Overview, Submission Status, Sales Entry History) and the `/sales-app` and `/app-administration` routes redirect to the dashboard. Approvals, app users, settings and app announcements will be added later. *Update 2 Dec 2026: App Administration now has four pages (App Approvals, Profile Requests, Password Resets, App Users); see "Phase 1 build" below.*
+- **Announcements:** a new top-level link to `/announcements`, showing the shared placeholder page (no announcements feature existed yet). *Update 2 Dec 2026: Announcements are built (All Announcements, New Announcement, Templates, Employees).*
 - **CSV Export:** no such menu, route or code exists anywhere in the app, so nothing was removed. The only "Export" is a sample button on the developer-only Design System page.
 - **Unchanged:** authentication, permissions, the backend and the database.
 
@@ -190,7 +190,7 @@ Verification: lint, build, unit tests, and 38/38 browser tests (12 new sidebar t
 | - | -------- |
 | N1 | **App Administration** (was Application Details): decided (YE-23). The section is named App Administration and is a collapsible sidebar group with no page of its own. The three sales-entry placeholder pages were removed. New items (approvals, app users, settings, app announcements for the Yorilife Team mobile app) will be added when specified. |
 | N2 | **CSV Import placement:** it now sits inside Sales Management. Should Products also get its own "Import products (CSV)" entry? The import screen only offers "Sales entries" today, and the product import columns aren't defined. |
-| N3 | **Announcements:** what should the feature do (who posts, who sees, delivery)? It is a placeholder until defined. |
+| N3 | **Announcements:** what should the feature do (who posts, who sees, delivery)? Answered and built (draft, schedule, publish, pin, recall, tracking). Delivery to phones now uses the Yorilife Team app. |
 
 ## Sprint 4 — Database and persistent business data ✅
 
@@ -213,7 +213,7 @@ In scope:
 6. Sales entries: persistent records, manually entered Sales Final Value, and validation.
 7. Verification: migrations, API documentation, PHPUnit, and Playwright against the running app.
 
-Out of scope until requirements exist: Dashboard, Reports, Announcements, App Administration, Audit, and CSV Import.
+Out of scope until requirements exist: Dashboard, Reports, Announcements, App Administration, Audit, and CSV Import. *Update 2 Dec 2026: all of these except Reports were built later; see "Phase 1 build".*
 
 Done when: migrations run safely; Sprint 3 auth still works; data is saved and loaded through the API; backend validation and authorization are tested; PHPUnit and Playwright pass; MySQL is actually connected; docs and test results are updated.
 
@@ -231,20 +231,61 @@ Added on 29 Oct 2026:
 
 ## Product management — year commercials and product scheme
 
+> **Superseded on 14 Nov 2026 (Products rebuild).** The Products menu is now **Category, Product and Rate Changes**. Rates come from `product_rates` (see "Phase 1 build" below), not from the Master Product Sheet. The Master Product Sheet has no menu page any more; its tables and `/api/master-sheet/*` endpoints still exist and have not been removed. The text below is kept as history.
+
 The product menu is Product List, Master Product Sheet, Deleted Products and Product Change History. Group category and product category stay on the product. A product category belongs to one group category; categories that have no group are left unmapped.
 
 Strip pack, MRP, PTR and PTS, and Included / Excluded, are stored on `master_sheet_entries` for one financial year. Included / Excluded means eligibility for that year’s Extra Bonus / Incentive Scheme. A new sheet row starts as Not set. The scheme is the product’s current value. `10+5` still records buy and free quantities. Year-wise scheme columns are no longer written. Where every stored year scheme for a product is the same, that value is copied onto the product. Where years disagree, the product scheme is left empty and the year values stay for review. Scheme changes are one `product_changes` row and are what the Master Sheet Info button shows.
 
 Update Products adds missing active products for the selected year and does not replace prices. Scan and Update lists missing products and inserts only after the admin confirms a selection.
 
+## Phase 1 build — 14 to 29 Nov 2026 ✅
+
+Delivered by PR #9–#22; `main` is at `30b342a` (PR #22, merged 29 Nov 2026, 16:52 IST). Migrations run up to `2026_11_29_000042`.
+
+- **Sales Office (14 Nov):** Employee List (`sales_employees`, designations GM > ZSM > DSM > RBM > DBM > ABM > BO), Headquarter List, State List, and stockists with one assigned employee and licences. Licences: Drug, Food and FSSAI numbers with valid-up-to dates, and 20B and 21B each with a number and a date (migrations `000031`, `000032`). The older `managers` tables, `/api/managers` and the Hierarchy page still exist and are not to be removed yet.
+- **Products rebuild (14–24 Nov):** menu Category, Product, Rate Changes. Product Type and Product Group masters, extra category tables with their own text columns (migrations `000029`, `000033`–`000035`), and an "introduced from" month on each product (`000038`).
+- **Product rates (28 Nov):** table `product_rates` (`000037`). Only a **Super Admin** can add a rate, with a reason of 5–500 characters. A new rate starts on the 1st of the current or a later month and applies to the whole ERP. Any of MRP, PTR, PTS, Scheme and Net Rate can change. A rate set in the same month replaces the earlier one, which stays visible as "Replaced". Rates cannot be edited from the product form. Permission `products.rates.manage`.
+- **Bonus Calc (14 Nov, formulas 28–29 Nov):** Sales Management → Bonus Calc, a financial-year employee list that opens a month sheet (`sales.view` to open, `sales.manage` to edit). One `bonus_calc_lines` row is financial year + employee + month + stockist + product. Editable: Sec. Qty, Extra Qty and Closing Stock (`000036`). MRP, PTR, PTS, Scheme and Net Rate are copied onto the line when it is first saved. Values are computed, never stored:
+  - Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS (scheme `20+10`: total 30, first number 20);
+  - Extra Value = Extra Qty × PTS;
+  - Closing Stock Value = Closing Stock × PTS;
+  - Sec. Sales Value = Sec. Total Value − Extra Value (a blank Extra counts as 0; the result can be negative).
+  The old Opening, New purchase, Product sales, Total product and Bonus amount columns were removed on 29 Nov (`000039`) after a backup. The Financial Year is fixed at 2026-27 for now.
+- **Entry lock (28 Nov):** the previous month is editable in the ERP from the 1st to the 15th of the current month (`MonthClock::ENTRY_CUTOFF_DAY`). After the 15th it is locked for everyone, Super Admin included; a save returns HTTP 409.
+- **Sales Entry removed (14 Nov):** the `sales_entries` rows were backed up and cleared, and the page left the Sales Management menu. The empty table stays. Dropping it ("Phase B") needs the owner's approval.
+- **Dashboard (28–29 Nov):** live data with Financial year, Month, State, HQ and Employee filters; monthly trend; Top 10 lists; record counts; licence-expiry alerts for 20B, 21B, Food and FSSAI (Expired red, within 30 days amber, 31–60 days blue, 61–90 days teal). Cards: Active Stockists (Sec. Qty > 0 in the period), Total Product, Active Sales Employee (on the Bonus Calc list), Total Sales Value (= Sec. Sales Value), Sales Qty (= Sec. Qty) and Closing Stock Value. "Active" means not deleted, and deleted records are never counted. Dark mode is the default theme. The Administration, Unassigned Stockists and Missing Bonus sections were removed.
+- **Yorilife Team mobile app (29 Nov, migrations `000040`–`000042`):** React Native + Expo, English / Gujarati / Hindi, dark mode. Each employee has their own login and sees only their own stockists. They send Sec. Qty and Closing Stock per product and stockist for the previous month (Extra Qty and rates are office-only).
+  - Timing: submit on days 1–5, approve on days 6–10, ERP edit until the 15th, then locked.
+  - Approval: the employee's immediate manager, or the Super Admin when there is none. A reject reopens only that product for 2 days (capped by the 15th). Approved values go into `bonus_calc_lines`.
+  - Reminders on day 3 and day 5, a missed-submit notice to Super Admin, and escalation of unapproved items from day 11. These run from `php bin/app-deadlines.php`, which is not yet scheduled anywhere.
+  - Accounts are created when an employee is added; the office sees a one-time password once and the employee must change it at first login. No OTP or 2FA for the app. API: [API_MOBILE.md](API_MOBILE.md).
+- **App Administration (ERP, 29 Nov):** App Approvals (list and detail with approve, reject, comment, bulk actions), Profile Requests, Password Resets and App Users (Super Admin can reveal a one-time password; it is audited and masked by default). Permissions `app.approve` and `app.admin`.
+- **Verification at the PR #22 merge:** PHPUnit 187 tests and frontend unit tests 131, oxlint clean. Older Playwright failures were found in areas this work did not touch: `hierarchy.spec` (3), `regression.spec` (2), `sidebar.spec` (1), `products.spec` (2), `employees.spec` (1) and a flaky expired-session test.
+
+### Open items (2 Dec 2026)
+
+| # | Item |
+| - | ---- |
+| O1 | **Rates freeze:** a Bonus Calc line keeps the rates it was saved with, even if the rate book changes later. The business has not confirmed this. |
+| O2 | **Drug Licence "valid up to":** the older single Drug Licence date still exists beside 20B and 21B. Keep or remove is undecided. |
+| O3 | **Next financial year:** the year is fixed at 2026-27; how a new one is added is undecided. |
+| O4 | **Phase B:** dropping the empty `sales_entries` table needs the owner's approval. |
+| O5 | **Employee lifecycle (YE-20):** login closing on leave, successor and transfers need the owner's answers. |
+| O6 | **Bonus Calc CSV import** needs an update after the legacy columns were removed. |
+| O7 | **Mobile release (Phase 4):** needs a production server, a domain with HTTPS, company Apple Developer and Google Play accounts, and EAS builds. The stores will not accept an app without an HTTPS API. |
+| O8 | **Before go-live:** rehearse migrations `000025`–`000042` on a staging copy, schedule `app-deadlines.php` (daily, about 06:00 IST), `announcements-tick.php` and `archive-retention.php`, and remove dummy and test data from the main database. |
+| O9 | **Engineering hygiene:** there is no CI workflow and `main` has no branch protection. The known Playwright failures above are not fixed. |
+| O10 | **Phone login** (mobile) still needs to be checked on a real phone. |
+
 ## Later sprints
 
-Sprint 5 added headquarters contact fields and fictional Sales Office demo data. The manager and stockist APIs were already in place.
+The original sprint numbers below are kept for history. Status as at 2 Dec 2026.
 
 | Sprint | Status | Notes |
 | --- | --- | --- |
-| 6 Dashboard and reports | Blocked | No approved metric definitions. Do not sum a field until the report says which value (achievement, bonus, deduction or final value) and whether totals are required. Headquarters-wise price means sales amount by headquarters, not a price list. Sales rows have no product, so a product-performance report cannot be built from sales entries. |
-| 7 CSV import | Blocked | Scope is Products and Sales only. Still undecided: column templates, duplicate handling, and whether a file is all-or-nothing or partial. The import screen still checks a file in the browser and does not save it. |
-| 8 Announcements and App Administration | Built | Announcements are built. App Administration has App Approvals, Profile Requests, Password Resets and App Users. Yorilife Team Phase 2 submits figures from the phone and writes approved Sec. Qty and Closing Stock into Bonus Calc. |
+| 6 Dashboard and reports | Dashboard built; Reports not built | The Dashboard has approved definitions (see "Phase 1 build"). The Sales Management Reports menu was removed. The Sales Entry rows were cleared and the page was removed. No report is specified yet. |
+| 7 CSV import | Excel import built; Bonus Calc CSV update pending | Data Import (Excel, with backup and rollback) covers the Sales Office lists. Importing Bonus Calc quantities needs an update after the legacy columns were removed. |
+| 8 Announcements and App Administration | Built | Announcements (admin) and App Administration (four pages) are built. Yorilife Team Phase 2 submits Sec. Qty and Closing Stock from the phone and writes approved figures into Bonus Calc. Extra Qty stays office-only. |
 | 9 Audit and settings | Done through Phase 3 | Audit logs (hash chain), change history, settings, account lock, authenticator app, device tokens, retention by archiving, and DPDP consent / export / correction / anonymise. |
-| 10 Final QA and deployment | Not started as a release | Automated tests and the production frontend build passed on 28 Oct 2026. There is no production host, backup drill, or deployment sign-off. |
+| 10 Final QA and deployment | Not started as a release | There is no production host, backup drill, or deployment sign-off. The submit and approval loop is in this change. Push notifications and the store release are still to do. |

@@ -5,31 +5,42 @@ alwaysApply: true
 
 # Yorilife ERP
 
-Custom ERP for Yorilife Sciences. React web app and a framework-free PHP REST API. They talk only over JSON at `/api`. The API must stay usable by a future mobile app (no React knowledge in PHP).
+Custom ERP for Yorilife Sciences. React web app and a framework-free PHP REST API, plus the Yorilife Team mobile app (`mobile/`, React Native + Expo). They talk only over JSON at `/api`. The API stays usable by the mobile app (no React knowledge in PHP).
 
 ```
 frontend/   React 19, Vite 8, React Router 7, Bootstrap 5.3, JS (no TypeScript)
 backend/    PHP 8.3, PDO, MySQL 8. PSR-4 App\ under controllers, services, middleware, repositories, database, utils
-docs/       ARCHITECTURE.md, DATA_MODEL.md, SPRINT_PLAN.md — read these before changing auth, schema, or business rules
+mobile/     React Native 0.88, Expo SDK 58, Expo Router. Talks only to /api/mobile/v1 with a bearer token
+docs/       ARCHITECTURE.md, DATA_MODEL.md, SPRINT_PLAN.md, API_MOBILE.md — read these before changing auth, schema, or business rules
 ```
 
-## Sprint map
+## Status (2 Dec 2026)
 
-Sprints 1–5 are done. Sprint 4 persists the business modules. Sales Final Value is stored as entered and is never calculated. All signed-in users see all business records. Sales Manager and Sales User are view-only. Only Admin and Super Admin restore catalogue terms and products.
+Phase 2 (submit and approval) is on this branch and is not yet released. Do not rebuild the finished modules; extend them.
 
-Sprint 5 adds headquarters state, address, pincode, and phone, and fictional Sales Office demo data via `php bin/seed-demo.php` (development database `yorilife_erp` only). The chain reads from the top: 3rd line manager, then 2nd line manager, then 1st line manager, then headquarters, then stockists. A 3rd line manager has no parent. Stockists link only to a headquarters. State is one of the 28 states or 8 union territories in `backend/config/states.php` (`Delhi`, not a longer label).
-
-Do not rebuild those modules. Dashboard, Announcements, App Administration, Bonus Calc and the Yorilife Team submit/approval loop are built. Reports are still unspecified. Do not invent report formulas, columns, or workflows. Bonus formulas and the 5/5/15 app windows are in `docs/SPRINT_PLAN.md` and `docs/API_MOBILE.md`. Extra Qty never comes from the app. Sales Final Value on the old sales-entry records is typed in and is never calculated.
+- **Sales Office:** the live model is `sales_employees` (designations GM > ZSM > DSM > RBM > DBM > ABM > BO), headquarters, states and stockists. The older `managers` tables and the Hierarchy page still exist; do not remove them without approval.
+- **Products:** Category, Product and Rate Changes. Rates live in `product_rates` and take effect on the 1st of a month. Only a Super Admin adds a rate, with a 5–500 character reason. A rate set in the same month replaces the earlier one.
+- **Bonus Calc** (Sales Management): one `bonus_calc_lines` row is financial year + employee + month + stockist + product. Editable: Sec. Qty, Extra Qty, Closing Stock. Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS. Extra Value = Extra Qty × PTS. Closing Stock Value = Closing Stock × PTS. Sec. Sales Value = Sec. Total Value − Extra Value. Computed values are never stored.
+- **Entry lock:** the previous month is editable until the 15th of the current month (`MonthClock::ENTRY_CUTOFF_DAY`). After that a save returns HTTP 409, for everyone including Super Admin.
+- **Dashboard, Announcements, App Administration, Data Import, Audit, Settings and Privacy** are built. Dashboard cards: Active Stockists (Sec. Qty > 0), Total Product, Active Sales Employee, Total Sales Value (= Sec. Sales Value), Sales Qty (= Sec. Qty) and Closing Stock Value. Dashboard formulas and App Administration rules are in `docs/SPRINT_PLAN.md`; follow them and do not invent new ones.
+- **Mobile app:** employees submit Sec. Qty and Closing Stock per product for the previous month (days 1–5). The immediate manager, or Super Admin if none, approves in the ERP on days 6–10. From day 11 unapproved items escalate to Super Admin. The ERP can edit until the 15th. A rejection reopens only that product for 2 days, capped by the 15th. Approved figures are written to Bonus Calc; Extra Qty never comes from the app. Managers can view their team read-only in the app and comment. API: `docs/API_MOBILE.md`.
+- **Removed:** Sales Entry (the empty `sales_entries` table is kept; dropping it needs the owner's approval) and the Sales Management Reports menu. Reports are not built.
+- **Hierarchy order** reads from the top: 3rd line manager, 2nd line manager, 1st line manager, headquarters, stockists. State is one of the 28 states or 8 union territories in `backend/config/states.php` (`Delhi`).
+- **Permissions:** `users.*`, `sales_office.*`, `catalogue.*`, `products.*` (`products.rates.manage` is Super Admin only), `sales.view` / `sales.manage` (Bonus Calc), `announcements.*`, `app.approve`, `app.admin`. Roles: super_admin (100), admin (80), sales_manager (50), field_staff (20, `app.approve` only), sales_user (10). Permissions are a code map in `backend/config/permissions.php`, not a table.
 
 ## Local run
 
 - API: `php -S localhost:8000 -t public public/index.php` from `backend/` (or `composer serve`). PHP is often not on PATH; Laragon: `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe`.
 - Web: `npm run dev` in `frontend/` → `http://localhost:5173`. Vite proxies `/api` to `:8000`.
+- Mobile: `npm start` in `mobile/` (see `mobile/README.md`).
 - Databases: `yorilife_erp` (dev) and `yorilife_erp_test` (tests only). Tests refuse any database whose name does not end in `_test` and wipe test users. Never point tests at `yorilife_erp`.
-- Migrations: `php bin/migrate.php` (forward-only SQL in `backend/database/migrations/`). No down migrations. First Super Admin: `php bin/create-admin.php` (no default password).
+- Migrations: `php bin/migrate.php` (forward-only SQL in `backend/database/migrations/`, 42 files, latest `2026_11_29_000042`). No down migrations. First Super Admin: `php bin/create-admin.php` (no default password).
+- Tests: 193 PHPUnit, 132 frontend unit tests, mobile entry-guard tests (`cd mobile && npm test`), Playwright e2e (a few older specs are known to fail; see `docs/SPRINT_PLAN.md`).
 
 ## Do not
 
-- Put secrets, session IDs, password hashes, or CSRF tokens in responses, URLs, logs, or frontend storage.
+- Put secrets, session IDs, password hashes, one-time passwords, or CSRF tokens in responses, URLs, logs, docs, or frontend storage.
+- Commit `.env`, `backups/`, `package-lock.json` changes you did not intend, seed or visual-check helper files, OTP CSV files, or `backend/storage/app-otp.key`.
+- Delete files with `Remove-Item` or similar, run destructive git commands, or push straight to `main`. Work on a branch and open a pull request.
 - Change the official logo file or crop it. Render it only through `BrandLogo.jsx`.
-- Add a permissions table or JWT until that decision is explicit. Web auth stays cookie sessions.
+- Add a permissions table or JWT until that decision is explicit. Web auth stays cookie sessions; the mobile app uses personal bearer tokens.

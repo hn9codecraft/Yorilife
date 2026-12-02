@@ -1,23 +1,34 @@
 # Yorilife ERP
 
-ERP system for **Yorilife Sciences Pvt. Ltd.** — a React web app backed by a PHP REST API that will also serve the future Android/iOS apps.
+ERP system for **Yorilife Sciences Pvt. Ltd.** — a React web app backed by a PHP REST API that also serves the **Yorilife Team** mobile app (Android/iOS).
 
 ```
 Yorilife/
 ├── frontend/   React 19 + Vite 8 + React Router 7 + Bootstrap 5.3 (web ERP)
 ├── backend/    PHP 8.3 REST API (no framework), MySQL via PDO
-└── docs/       Sprint plan, architecture, data model
+├── mobile/     Yorilife Team employee app (React Native 0.88 + Expo SDK 58)
+└── docs/       Sprint plan, architecture, data model, mobile API
 ```
 
-Current status: **Yorilife Team Phase 2 (submit and approval) is in review.** Sprints 1–5, Bonus Calc, product rates, the 15th entry lock, Announcements, and App Administration are already on `main`.
-- **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Super Admins and Admins can manage users. The phone app uses a bearer device token.
-- **Business screens:** Headquarters, managers, stockists, catalogue terms, products, the Master Product Sheet and Bonus Calc are saved in MySQL. App Administration reviews what employees submit in the Yorilife Team app. Announcements (admin) and data import are built.
-- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product. The immediate manager, or Super Admin if there is none, approves or rejects in **App Administration → App Approvals**. Approved figures land on the Bonus Calc line for that stockist, product and month. Extra Qty stays office-only. A manager can view the team in the app and comment; they cannot change the employee's numbers. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
+Current status (2 Dec 2026): **Phase 2 (submit and approval) is in review and is not yet released.** The app works on Expo web and Expo Go.
+- **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Roles are Super Admin, Admin, Sales Manager, Field Staff (mobile app login) and Sales User. Super Admins and Admins can manage users.
+- **Web ERP screens (sidebar):**
+  - **Dashboard:** live figures with Financial year, Month, State, HQ and Employee filters, a monthly trend, top-10 lists, record counts and licence-expiry alerts. Dark mode is the default theme.
+  - **Products:** Category, Product and Rate Changes. Only a Super Admin can add a rate, with a reason, from the 1st of a month.
+  - **Sales Management:** Bonus Calc (financial-year employee list, then a month sheet with Sec. Qty, Extra Qty and Closing Stock). Sales Entry was removed from this menu.
+  - **Sales Office:** Stockist Entry, Employee List, Headquarter List and State List.
+  - **Data Import:** Excel import with backup and rollback.
+  - **App Administration:** App Approvals, Profile Requests, Password Resets and App Users for the Yorilife Team app.
+  - **Announcements** and **System & Audit** (users, audit logs, change history, settings, privacy).
+- **Month lock:** the previous month can be edited in the ERP until the 15th of the current month. After that it is locked for everyone, Super Admin included.
+- **Mobile app:** employees submit Sec. Qty and Closing Stock per product. Days 1–5 are for submit, days 6–10 for the immediate manager (or Super Admin), and the ERP can edit until the 15th. Approved figures land in Bonus Calc. Extra Qty stays office-only. A rejection reopens only that product for 2 days. Managers have a read-only Team tab and can comment. See [mobile/README.md](mobile/README.md) and [docs/API_MOBILE.md](docs/API_MOBILE.md).
 - **Where the details are:**
   - architecture and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md);
   - status and open decisions: [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md);
   - tables: [docs/DATA_MODEL.md](docs/DATA_MODEL.md);
-  - frontend: [frontend/README.md](frontend/README.md).
+  - mobile API: [docs/API_MOBILE.md](docs/API_MOBILE.md);
+  - frontend: [frontend/README.md](frontend/README.md);
+  - mobile app: [mobile/README.md](mobile/README.md).
 
 ## Requirements
 
@@ -52,7 +63,7 @@ On this machine PHP is not on `PATH`. Laragon's binary is at
    composer install
    cp .env.example .env          # set DB_USERNAME / DB_PASSWORD; see comments for session settings
    php bin/migrate.php --status  # shows target database, existing tables, pending migrations
-   php bin/migrate.php           # applies pending migrations (never drops anything)
+   php bin/migrate.php           # applies pending migrations (never drops anything; latest is 2026_11_29_000042)
    ```
 4. **Create the first Super Admin.** This is a one-time step. The command refuses to run if a Super Admin already exists or the email is taken, and it never accepts the password as a command-line argument:
    ```bash
@@ -61,7 +72,7 @@ On this machine PHP is not on `PATH`. Laragon's binary is at
    # On Windows the console shows what you type; alternatively:
    php bin/create-admin.php --email=… --name="…" --password-stdin < password.txt   # then delete the file
    ```
-   No default accounts or passwords exist. Further users are created by an administrator on **System & Audit → Users**.
+   No default accounts or passwords exist. Further users are created by an administrator on **System & Audit → Users**. Mobile app logins are created when a Sales Office employee is added (the office sees a one-time password once).
 5. **Optional demo Sales Office data** (development database only):
    ```bash
    php bin/seed-demo.php
@@ -96,12 +107,12 @@ For Apache, point the document root at `backend/public/`; the included `.htacces
 
 | Command | What it runs | Needs |
 | ------- | ------------ | ----- |
-| `cd backend && php vendor/bin/phpunit` | 193 API and unit tests, including the mobile submit and approval loop, against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
+| `cd backend && php vendor/bin/phpunit` | 193 unit and API tests (auth, sessions, CSRF, RBAC, users, business modules, Bonus Calc, rates, announcements, dashboard, mobile submit and approval) against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
 | `cd frontend && npm run lint` | oxlint | — |
 | `cd frontend && npm run build` | Production build | — |
-| `cd frontend && npm run test:unit` | 132 Node unit tests, including Bonus Calc values on the approval screen | — |
+| `cd frontend && npm run test:unit` | 132 Node unit tests (safe redirects, parsers, Bonus Calc formulas and the approval-sheet values) | — |
 | `cd mobile && npm test` | Node tests for the app's submit and session error guards | — |
-| `cd frontend && npm run test:e2e` | 26 browser tests in Chrome: login, logout, expiry, route protection, user management, Sprint 2 regression, 7 viewport widths. Starts an isolated API (:8098, test DB) and Vite (:5174) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
+| `cd frontend && npm run test:e2e` | Browser tests in Chrome (login, route protection, users, hierarchy, products and rates, Bonus Calc, dashboard, announcements, App Administration including an approval, imports, viewport widths). Starts an isolated API (:8098, test DB) and Vite (:5174). A few older specs are known to fail (hierarchy, regression, sidebar, products, employees); see [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
 
 The test suites **wipe users in the test database** before each test. They refuse to run unless the database name ends in `_test`, and they never touch `yorilife_erp`.
 
@@ -110,6 +121,10 @@ On this machine:
 cd frontend
 PHP_BIN="C:/laragon/bin/php/php-8.3.30-Win32-vs16-x64/php.exe" npm run test:e2e
 ```
+
+## Scheduled jobs (production)
+
+Run `php bin/app-deadlines.php` from `backend/` once a day, around 06:00 IST (Windows Task Scheduler or cron). It sends the day-3 and day-5 reminders, tells Super Admin about missed submissions, and escalates unapproved items from day 11. `php bin/announcements-tick.php` publishes scheduled announcements and expires old ones; run it every minute, one run at a time. Neither job is set up yet on a production host.
 
 ## Troubleshooting `/api/health/database`
 

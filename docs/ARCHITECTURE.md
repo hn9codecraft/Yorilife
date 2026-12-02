@@ -3,7 +3,7 @@
 ## Overview
 
 ```
- React web app (frontend/)          Android / iOS apps (future)
+ React web app (frontend/)          Yorilife Team app (mobile/, Android / iOS)
           │  JSON over HTTPS                 │
           └──────────────┬───────────────────┘
                          ▼
@@ -13,7 +13,7 @@
                        MySQL
 ```
 
-The frontend and backend are independent projects that communicate only over the REST API. The backend has no knowledge of React, so the same endpoints will serve the mobile apps.
+The frontend and backend are independent projects that communicate only over the REST API. The backend has no knowledge of React. The Yorilife Team mobile app uses the same API under `/api/mobile/v1` with a personal bearer token (no session cookie, no CSRF header). See [API_MOBILE.md](API_MOBILE.md).
 
 ## Frontend
 
@@ -57,13 +57,12 @@ Naming: Bootstrap class names are kept as-is. Custom blocks use BEM-style names 
 
 The rem part keeps browser zoom working, and media queries never set font sizes.
 
-### Preview data layer (temporary)
+### Data layer
 
-Until the database design ([DATA_MODEL.md](DATA_MODEL.md)) is approved, the business screens read and write an in-memory store:
-- `ErpDataProvider` holds `{ state, actions }`;
-- `erpReducer` is the pure reducer, implementing soft delete and history.
-
-Data lasts for one browser tab and is never sent to the API. To switch to the API, replace the action implementations with `fetch` calls to the PHP backend and load `state` from it. Pages and components don't need to change. Business rules that are not confirmed (final-value formula, report totals, permissions) are deliberately absent from this layer.
+Since Sprint 4 the business screens read and write MySQL through the API:
+- `ErpDataProvider` holds `{ state, actions }`. It loads `GET /api/erp` and its actions call the PHP API, so a record survives refresh and re-login.
+- Newer screens (Dashboard, Bonus Calc, Rate Changes, Announcements, App Administration) call their own endpoints with `api()` from `src/api/client.js`.
+- Business formulas that the screens show live in one helper, `src/utils/bonus.js` (Bonus Calc). The server never stores the computed values.
 
 ### Navigation model
 
@@ -102,17 +101,23 @@ No framework. A small, conventional structure that a framework could replace lat
 backend/
 ├── public/            Web root — index.php (front controller) + .htaccess
 ├── bootstrap.php      Autoload, .env, error handling, DB config
-├── bin/               CLI: migrate.php, create-admin.php
+├── bin/               CLI: migrate.php, create-admin.php, seed-demo.php, app-deadlines.php (daily),
+│                      announcements-tick.php (every minute), archive-retention.php,
+│                      provision-app-logins.php, import-app-otps.php
 ├── config/            app.php, database.php, auth.php (sessions, throttling, password rules),
 │                      permissions.php (role → permission map)
 ├── routes/api.php     Route table (+ per-route guards)
-├── controllers/       HTTP layer: Health, Auth, User (App\Controllers)
-├── services/          AuthService, UserService, Authorization, PasswordHasher, UserValidator, UserPresenter
-├── middleware/        Cors, Origin, Auth (authenticated + can) (App\Middleware)
-├── repositories/      SQL per table: User, Role, LoginAttempt (App\Repositories)
+├── controllers/       HTTP layer (App\Controllers): Health, Auth, User, SalesOffice, SalesEmployee, Product,
+│                      ProductRate, ProductCategory, BonusCalc, Dashboard, Announcement, Import, AuditLog,
+│                      Settings, Privacy, AppAdmin, MobileAuth, MobileApp and others
+├── services/          AuthService, UserService, Authorization, PasswordHasher, DashboardService,
+│                      ProductRateService, MonthClock (entry lock), AppClock (mobile deadlines),
+│                      PushNotificationService (stub), and one service per module
+├── middleware/        Cors, Origin, Auth (authenticated + can), Mobile (employee bearer token) (App\Middleware)
+├── repositories/      SQL per table or module (App\Repositories)
 ├── database/          PDO factory, Migrator, migrations/*.sql
 ├── utils/             Env, Router, Request, HttpException, JsonResponse, Session
-├── storage/           sessions (git-ignored, not web-accessible)
+├── storage/           sessions, imports, app-photos, app-otp.key (all git-ignored, not web-accessible)
 └── tests/             PHPUnit: Unit + Feature (real HTTP against a test server)
 ```
 
@@ -126,6 +131,7 @@ backend/
 - **Forward-only:** there are no down/drop steps.
 - **`--status` is read-only:** it shows the target database, its existing tables and any pending files.
 - **MySQL commits DDL immediately:** a failing file stops the run and stays unrecorded, so it can be fixed and re-run.
+- **Current state:** 42 files, the latest is `2026_11_29_000042_app_one_time_secrets`. Take a backup and rehearse on a staging copy before running them on a real database.
 
 Fictional Sales Office demo rows are loaded with `php bin/seed-demo.php` from `backend/`. The chain is Shyam (`ER-M3-001`), four 2nd line managers, four 1st line managers under Shubham, two headquarters under Aarav Mehta (`HQ 1` with three stockists and `HQ 2` with two), and no offices under Ali, Mohit, or Raj. `GET /api/erp` includes that tree as `hierarchy`. The seeder updates the current demo codes and deletes only older `DEMO-HQ`, `DEMO-M`, and `DEMO-STK` rows that are no longer in that set, including sales rows that belong only to a removed demo stockist. It refuses `APP_ENV=production` and any database name ending in `_test`. A second run updates the same rows and creates none.
 
@@ -138,7 +144,7 @@ The browser always talks to one origin: in development Vite proxies `/api`, and 
 - **Instant revocation:** signing out, disabling an account or changing a role takes effect on the very next request.
 - **No tokens in JavaScript:** nothing is kept in `localStorage`.
 
-A future mobile app sends `Authorization: Bearer` with a personal device token (see below). It does not use the session cookie or a CSRF token. Web sign-in stays a cookie session.
+The Yorilife Team mobile app sends `Authorization: Bearer` with a personal device token (see below). It does not use the session cookie or a CSRF token. Web sign-in stays a cookie session.
 
 ### Endpoints
 
@@ -167,6 +173,18 @@ A future mobile app sends `Authorization: Bearer` with a personal device token (
 | `GET /api/master-sheet/{year}/scan` | `master_sheet.update` | Lists active products missing from that year. Does not insert |
 | `POST /api/master-sheet/{year}/add-products` | `master_sheet.update` | Adds only the selected missing products. Inclusion starts unset |
 | `POST /api/master-sheet/{year}/update-products` | `master_sheet.update` | Adds every missing active product. Does not change existing year rows |
+| `GET /api/dashboard` | signed in | One live summary read from the module tables on every request (no cache). Returns only the sections the caller may see. Filters: financial year, month, state, headquarters, employee |
+| `GET/POST /api/sales-employees`, `PATCH /api/sales-employees/{id}`, `POST …/{id}/delete` | view / `sales_office.manage` | Sales Office employee list. Delete is a soft delete that unassigns stockists |
+| `POST /api/sales-employees/{id}/app-login` | signed in (checked in the service) | Creates or re-issues the employee's mobile login with a one-time password |
+| `GET /api/product-categories`, `POST/PATCH/delete …/api/product-types`, `…/api/product-groups`, `…/api/product-category-tables`, `…/api/product-category-items` | `catalogue.view` / `catalogue.manage` | Product types, product groups and extra category tables with their own columns |
+| `GET /api/product-rates`, `GET /api/products/{id}/rates` | `products.view` | Central Rate Changes list and one product's rate history |
+| `GET /api/products/{id}/rates/preview`, `POST /api/products/{id}/rates` | `products.rates.manage` (Super Admin) | Preview and add a rate effective from the 1st of a month, with a reason of 5–500 characters. A rate in the same month replaces the earlier one |
+| `GET /api/bonus-calc`, `GET/PUT /api/bonus-calc/{financialYear}/{employeeId}/{month}` | `sales.view` / `sales.manage` | Financial-year employee list and one month sheet. A save into a locked month (after the 15th) returns 409 |
+| `POST /api/bonus-calc/rows`, `PATCH …/rows/{id}`, `POST …/rows/{id}/delete`, `POST …/rows/delete` | `sales.manage` | Add or remove employees on the Bonus Calc list |
+| `GET/POST /api/announcements`, `GET/PUT …/{id}`, `POST …/{id}/delete|copy|publish|unschedule|pin|recall`, `…/tracking`, `…/attachments`, `GET/POST /api/announcement-templates` | `announcements.view` / `.manage` / `.publish` / `.reports` | Announcements: draft, schedule, publish, pin, recall, tracking and templates |
+| `GET /api/app/admin/queue`, `/overview`, `/employees/{id}/months/{year}/{month}`, entry approve / reject / bulk actions and comments | `app.approve` | App Approvals. A manager sees only their downward team |
+| `GET /api/app/admin/users`, `POST …/users/{id}/reveal-otp`, `GET …/profile-requests`, `GET …/reset-requests` and their approve / reject / complete actions | `app.admin` | App Users, Profile Requests and Password Resets. Revealing a one-time password is audited |
+| `/api/mobile/v1/*` (login, month, stockists, entries, notifications, announcements, profile) | bearer token (`MobileMiddleware`) | The Yorilife Team API. Full list in [API_MOBILE.md](API_MOBILE.md) |
 
 Errors use the standard envelope:
 - **401** `unauthenticated` / `session_expired` / `invalid_credentials`;
@@ -211,14 +229,17 @@ Errors use the standard envelope:
 
 ### Roles and permissions (`config/permissions.php`, `services/Authorization.php`)
 
-One role per user (`users.role_id`). Roles are rows in `roles`; their permissions are a small map in code. A permissions table is deliberately not built yet, because the only permissions that exist are for user management.
+One role per user (`users.role_id`). Roles are rows in `roles`; their permissions are a small map in code. A permissions table is deliberately not built yet.
 
-| Role | Rank | Permissions (Sprint 3) |
-| ---- | ---- | ---------------------- |
-| Super Admin | 100 | all (`users.view/create/update/change_status/assign_role`) |
-| Admin | 80 | all user-management permissions, limited by rank |
-| Sales Manager | 50 | none yet (can use the app shell) |
-| Sales User | 10 | none yet (can use the app shell) |
+| Role | Rank | Permissions |
+| ---- | ---- | ----------- |
+| Super Admin | 100 | all, including `products.rates.manage` (only this role can add a product rate) |
+| Admin | 80 | all business permissions (including `app.admin`), user management limited by rank |
+| Sales Manager | 50 | view of the business screens, plus `sales.manage` (edit Bonus Calc) |
+| Field Staff | 20 | `app.approve` only. This is the mobile app login of a sales employee. It is not assignable from the Users screen |
+| Sales User | 10 | view only, including Bonus Calc (`sales.view`) |
+
+Permission groups: `users.*`, `sales_office.*`, `catalogue.*`, `products.*`, `financial_years.manage`, `master_sheet.*`, `sales.view` / `sales.manage`, `imports.manage`, `announcements.*`, `audit.view`, `settings.*`, `privacy.manage`, `app.approve` and `app.admin`. The exact map is `backend/config/permissions.php`.
 
 Rules, enforced on the server for every request:
 - **Permission per operation.**
@@ -239,7 +260,7 @@ The frontend hides menu items and buttons the user can't use. That's convenience
   - `/login` is outside the shell.
   - `safeRedirect` only allows in-app paths, which prevents open redirects.
   - `RequirePermission` shows a "no access" page for items with a `permission` in `navigation.js`.
-- **Preview data reset:** the in-memory preview store is re-created per signed-in user.
+- **Data reset on sign-in:** the in-memory copy of the business data is re-created for each signed-in user.
 
 ### Data import (Excel), history and rollback
 
@@ -254,7 +275,7 @@ Super Admin and Admin (`imports.manage`) import every Sales Office list from one
 
 ### API conventions
 
-- Base path `/api`. Resource-oriented URLs; versioning (`/api/v1`) to be decided before the mobile app ships.
+- Base path `/api`. Resource-oriented URLs. The ERP endpoints are unversioned. The mobile API is versioned as `/api/mobile/v1`.
 - Response envelope:
 
   ```json
