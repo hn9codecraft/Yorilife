@@ -9,9 +9,10 @@ Yorilife/
 └── docs/       Sprint plan, architecture, data model
 ```
 
-Current status: **Sprint 4 (persistent business data) is complete.**
-- **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Super Admins and Admins can manage users.
-- **Business screens:** Headquarters, managers, stockists, catalogue terms, products, the Master Product Sheet and sales entries are saved in MySQL. App Administration is a reserved sidebar group for the Yorilife Team mobile app (options will be added later). Announcements (admin) and CSV Import are built; the Sales Management Reports menu was removed.
+Current status: **Yorilife Team Phase 2 (submit and approval) is in review.** Sprints 1–5, Bonus Calc, product rates, the 15th entry lock, Announcements, and App Administration are already on `main`.
+- **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Super Admins and Admins can manage users. The phone app uses a bearer device token.
+- **Business screens:** Headquarters, managers, stockists, catalogue terms, products, the Master Product Sheet and Bonus Calc are saved in MySQL. App Administration reviews what employees submit in the Yorilife Team app. Announcements (admin) and data import are built.
+- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product. The immediate manager, or Super Admin if there is none, approves or rejects in **App Administration → App Approvals**. Approved figures land on the Bonus Calc line for that stockist, product and month. Extra Qty stays office-only. A manager can view the team in the app and comment; they cannot change the employee's numbers. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
 - **Where the details are:**
   - architecture and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md);
   - status and open decisions: [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md);
@@ -95,10 +96,11 @@ For Apache, point the document root at `backend/public/`; the included `.htacces
 
 | Command | What it runs | Needs |
 | ------- | ------------ | ----- |
-| `cd backend && php vendor/bin/phpunit` | 44 unit and API tests (auth, sessions, CSRF, throttling, RBAC, user management) against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
+| `cd backend && php vendor/bin/phpunit` | 193 API and unit tests, including the mobile submit and approval loop, against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
 | `cd frontend && npm run lint` | oxlint | — |
 | `cd frontend && npm run build` | Production build | — |
-| `cd frontend && npm run test:unit` | Node unit tests (safe redirects, CSV parser) | — |
+| `cd frontend && npm run test:unit` | 132 Node unit tests, including Bonus Calc values on the approval screen | — |
+| `cd mobile && npm test` | Node tests for the app's submit and session error guards | — |
 | `cd frontend && npm run test:e2e` | 26 browser tests in Chrome: login, logout, expiry, route protection, user management, Sprint 2 regression, 7 viewport widths. Starts an isolated API (:8098, test DB) and Vite (:5174) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
 
 The test suites **wipe users in the test database** before each test. They refuse to run unless the database name ends in `_test`, and they never touch `yorilife_erp`.

@@ -8,6 +8,7 @@ use App\Database\Database;
 use App\Services\AppAccountService;
 use App\Services\AppClock;
 use App\Services\AppDeadlineService;
+use App\Services\BonusCalcMath;
 use App\Services\MonthClock;
 use App\Services\PasswordHasher;
 use Tests\Support\ApiClient;
@@ -296,6 +297,366 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame(1, (int) $flag->fetchColumn());
     }
 
+    public function testImmediateManagerApprovesIntoBonusCalcAndKeepsExtraQty(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $fx['client']->today = '2026-12-03';
+        $submittedA = $this->submitProduct($fx, $fx['productId'], '10', '4');
+        $submittedB = $this->submitProduct($fx, $fx['productIdB'], '6', '1');
+        self::assertSame('submitted', $submittedA['status']);
+
+        $pdo = Database::connection();
+        $pdo->prepare(
+            'INSERT INTO bonus_calc_rows (financial_year, sales_employee_id, created_at, updated_at) VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute(['2026-27', $fx['employeeId']]);
+        $pdo->prepare(
+            'INSERT INTO bonus_calc_lines (financial_year, sales_employee_id, month, stockist_id, product_id, product_name, pts, scheme, sec_qty, extra_qty, closing_stock, created_at, updated_at)
+             VALUES (?, ?, 11, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute(['2026-27', $fx['employeeId'], $fx['stockistId'], $fx['productId'], 'Yori Tablet', '70.00', '1+0', '1.00', '2.50', '1.00']);
+
+        $manager = $this->fieldErp($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $tooEarly = $manager->request('POST', '/api/app/admin/entries/' . $submittedA['id'] . '/approve', []);
+        self::assertSame(409, $tooEarly['status'], $tooEarly['raw']);
+
+        $peer = $fx['admin']->request('POST', '/api/sales-employees', [
+            'firstName' => 'Asha',
+            'lastName' => 'Rao',
+            'email' => 'asha.rao@example.test',
+            'employeeCode' => 'BO-200',
+            'designation' => 'BO',
+        ]);
+        self::assertSame(201, $peer['status'], $peer['raw']);
+        $peerErp = $this->fieldErp('asha.rao@example.test', $peer['body']['data']['employee']['oneTimePassword'], 'Peer-Field-Pass-26', '2026-12-07');
+        $denied = $peerErp->request('POST', '/api/app/admin/entries/' . $submittedA['id'] . '/approve', []);
+        self::assertError($denied, 403, 'not_approver');
+
+        $manager->today = '2026-12-07';
+        MonthClock::$fixedToday = '2026-12-07';
+        $bulk = $manager->request('POST', '/api/app/admin/entries/bulk-approve', [
+            'ids' => [$submittedA['id'], $submittedB['id']],
+        ]);
+        self::assertSame(200, $bulk['status'], $bulk['raw']);
+        self::assertCount(2, $bulk['body']['data']['approved'] ?? []);
+        self::assertSame([], $bulk['body']['data']['failed'] ?? null);
+
+        $line = $pdo->prepare('SELECT sec_qty, extra_qty, closing_stock, pts, scheme FROM bonus_calc_lines WHERE sales_employee_id = ? AND product_id = ? AND month = 11');
+        $line->execute([$fx['employeeId'], $fx['productId']]);
+        $row = $line->fetch();
+        self::assertNotFalse($row);
+        self::assertSame('10.00', $row['sec_qty']);
+        self::assertSame('4.00', $row['closing_stock']);
+        self::assertSame('2.50', $row['extra_qty']);
+        self::assertSame('525.00', BonusCalcMath::sumSignedCents([
+            BonusCalcMath::secSalesCents($row['sec_qty'], $row['scheme'], $row['pts'], $row['extra_qty']),
+        ]));
+
+        $line->execute([$fx['employeeId'], $fx['productIdB']]);
+        $other = $line->fetch();
+        self::assertNotFalse($other);
+        self::assertSame('6.00', $other['sec_qty']);
+        self::assertNull($other['extra_qty']);
+        self::assertSame('420.00', BonusCalcMath::sumSignedCents([
+            BonusCalcMath::secSalesCents($other['sec_qty'], $other['scheme'], $other['pts'], $other['extra_qty']),
+        ]));
+
+        $seen = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $seen['status'], $seen['raw']);
+        $match = null;
+        foreach ($seen['body']['data']['products'] as $product) {
+            if ((int) $product['id'] === (int) $fx['productId']) {
+                $match = $product;
+            }
+        }
+        self::assertSame('approved', $match['entry']['status'] ?? null);
+        self::assertFalse($match['canEdit'] ?? true);
+    }
+
+    public function testSuperAdminApprovesAfterDayTenAndTheFifteenthLocksEveryone(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $submitted = $this->submitProduct($fx, $fx['productId'], '3', '1');
+        $manager = $this->fieldErp($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-12');
+        MonthClock::$fixedToday = '2026-12-12';
+        $blocked = $manager->request('POST', '/api/app/admin/entries/' . $submitted['id'] . '/approve', []);
+        self::assertError($blocked, 403, 'not_approver');
+
+        $fx['admin']->today = '2026-12-12';
+        $approved = $fx['admin']->request('POST', '/api/app/admin/entries/' . $submitted['id'] . '/approve', []);
+        self::assertSame(200, $approved['status'], $approved['raw']);
+        self::assertSame('approved', $approved['body']['data']['entry']['status'] ?? null);
+
+        $fx['client']->today = '2026-12-16';
+        $fx['admin']->today = '2026-12-16';
+        MonthClock::$fixedToday = '2026-12-16';
+        $late = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+            'secQty' => '1',
+            'closingStock' => '1',
+        ], ['Authorization' => 'Bearer ' . $fx['token']], false);
+        self::assertError($late, 409, 'month_locked');
+        $office = $fx['admin']->request('POST', '/api/app/admin/entries/' . $submitted['id'] . '/approve', []);
+        self::assertSame(409, $office['status'], $office['raw']);
+    }
+
+    public function testRejectReopensOnlyUntilTheFifteenth(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $submitted = $this->submitProduct($fx, $fx['productId'], '8', '1');
+        $fx['admin']->today = '2026-12-14';
+        MonthClock::$fixedToday = '2026-12-14';
+        $rejected = $fx['admin']->request('POST', '/api/app/admin/entries/' . $submitted['id'] . '/reject', [
+            'comment' => 'Please recount this one product.',
+        ]);
+        self::assertSame(200, $rejected['status'], $rejected['raw']);
+        self::assertSame('2026-12-15', $rejected['body']['data']['entry']['resubmitUntil'] ?? null);
+
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $fx['client']->today = '2026-12-15';
+        $products = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        $match = null;
+        foreach ($products['body']['data']['products'] as $product) {
+            if ((int) $product['id'] === (int) $fx['productId']) {
+                $match = $product;
+            }
+        }
+        self::assertSame('rejected', $match['entry']['status'] ?? null);
+        self::assertTrue($match['canEdit'] ?? false);
+        $comments = $fx['client']->request('GET', '/api/mobile/v1/entries/' . $submitted['id'] . '/comments', null, $headers, false);
+        self::assertSame(200, $comments['status'], $comments['raw']);
+        self::assertSame('Please recount this one product.', $comments['body']['data']['comments'][0]['body'] ?? null);
+
+        $again = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '9',
+            'closingStock' => '2',
+        ], $headers, false);
+        self::assertSame(200, $again['status'], $again['raw']);
+        $other = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+            'secQty' => '1',
+            'closingStock' => '1',
+        ], $headers, false);
+        self::assertError($other, 409, 'submit_closed');
+
+        $fx['client']->today = '2026-12-16';
+        MonthClock::$fixedToday = '2026-12-16';
+        $locked = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '9',
+            'closingStock' => '2',
+        ], $headers, false);
+        self::assertError($locked, 409, 'month_locked');
+    }
+
+    public function testRepeatSubmitWithTheSameQuantitiesDoesNotNotifyTwice(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $fx['client']->today = '2026-12-03';
+        $first = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '10',
+            'closingStock' => '4',
+        ], $headers, false);
+        self::assertSame(200, $first['status'], $first['raw']);
+        $entryId = (int) $first['body']['data']['entry']['id'];
+        $before = $this->notificationCount($fx['managerUserId'], 'entry_submitted');
+        self::assertSame(1, $before);
+
+        $again = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '10.00',
+            'closingStock' => '4.00',
+        ], $headers, false);
+        self::assertSame(200, $again['status'], $again['raw']);
+        self::assertSame($entryId, (int) ($again['body']['data']['entry']['id'] ?? 0));
+        self::assertSame('submitted', $again['body']['data']['entry']['status'] ?? null);
+        self::assertSame(1, $this->notificationCount($fx['managerUserId'], 'entry_submitted'));
+
+        $changed = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '11',
+            'closingStock' => '4',
+        ], $headers, false);
+        self::assertError($changed, 409, 'already_submitted');
+        self::assertSame(1, $this->notificationCount($fx['managerUserId'], 'entry_submitted'));
+    }
+
+    public function testManagerTeamViewIsReadOnlyAndACommentNotifiesTheEmployee(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $this->submitProduct($fx, $fx['productId'], '7', '2');
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+
+        $team = $manager['client']->request('GET', '/api/mobile/v1/team', null, $manager['headers'], false);
+        self::assertSame(200, $team['status'], $team['raw']);
+        $members = $team['body']['data']['members'] ?? [];
+        self::assertCount(1, $members);
+        self::assertSame($fx['employeeId'], (int) $members[0]['id']);
+        self::assertGreaterThan(0, (int) ($members[0]['counts']['submitted'] ?? 0));
+
+        $own = $fx['client']->request('GET', '/api/mobile/v1/team', null, ['Authorization' => 'Bearer ' . $fx['token']], false);
+        self::assertSame(200, $own['status'], $own['raw']);
+        self::assertSame([], $own['body']['data']['members'] ?? null);
+
+        $detail = $manager['client']->request('GET', '/api/mobile/v1/team/' . $fx['employeeId'], null, $manager['headers'], false);
+        self::assertSame(200, $detail['status'], $detail['raw']);
+        self::assertTrue($detail['body']['data']['readOnly'] ?? false);
+        $product = null;
+        foreach ($detail['body']['data']['stockists'][0]['products'] as $row) {
+            if ((int) $row['id'] === (int) $fx['productId']) {
+                $product = $row;
+            }
+            self::assertFalse($row['canEdit'] ?? true);
+        }
+        self::assertSame('7.00', $product['entry']['secQty'] ?? null);
+        self::assertSame('submitted', $product['entry']['status'] ?? null);
+
+        $edit = $manager['client']->request('PUT', '/api/mobile/v1/entries', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '99',
+            'closingStock' => '99',
+        ], $manager['headers'], false);
+        self::assertError($edit, 422, 'validation_failed');
+        $still = Database::connection()->prepare('SELECT sec_qty FROM app_month_entries WHERE id = ?');
+        $still->execute([(int) $product['entry']['id']]);
+        self::assertSame('7.00', $still->fetchColumn());
+
+        $hidden = $manager['client']->request('GET', '/api/mobile/v1/team/' . $fx['managerId'], null, $manager['headers'], false);
+        self::assertError($hidden, 403, 'own_entry');
+
+        $comment = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $product['entry']['id'] . '/comments', [
+            'body' => 'Please check the closing stock once more.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $comment['status'], $comment['raw']);
+        self::assertSame(1, $this->notificationCount($fx['employeeUserId'], 'entry_comment'));
+        $seen = $fx['client']->request('GET', '/api/mobile/v1/entries/' . $product['entry']['id'] . '/comments', null, ['Authorization' => 'Bearer ' . $fx['token']], false);
+        self::assertSame('Please check the closing stock once more.', $seen['body']['data']['comments'][0]['body'] ?? null);
+    }
+
+    public function testDeviceLogoutRevokesOnlyThatDevice(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $firstHeaders = ['Authorization' => 'Bearer ' . $fx['token']];
+        $second = new ApiClient();
+        $second->today = '2026-12-03';
+        $login = $second->request('POST', '/api/mobile/v1/auth/login', [
+            'email' => 'neha.desai@example.test',
+            'password' => 'Field-Staff-Pass-26',
+            'deviceName' => 'Second Phone',
+        ], [], false);
+        self::assertSame(200, $login['status'], $login['raw']);
+        $secondToken = $login['body']['data']['token'];
+        $secondHeaders = ['Authorization' => 'Bearer ' . $secondToken];
+
+        $devices = $fx['client']->request('GET', '/api/mobile/v1/auth/devices', null, $firstHeaders, false);
+        self::assertSame(200, $devices['status'], $devices['raw']);
+        $rows = $devices['body']['data']['devices'] ?? [];
+        self::assertCount(2, $rows);
+        $otherId = 0;
+        $currentSeen = false;
+        foreach ($rows as $row) {
+            self::assertArrayNotHasKey('prefix', $row);
+            if (!empty($row['current'])) {
+                $currentSeen = true;
+                self::assertSame('Neha Phone', $row['name']);
+            } else {
+                $otherId = (int) $row['id'];
+            }
+        }
+        self::assertTrue($currentSeen);
+        self::assertGreaterThan(0, $otherId);
+
+        $revoked = $fx['client']->request('POST', '/api/mobile/v1/auth/logout-device', [
+            'tokenId' => $otherId,
+        ], $firstHeaders, false);
+        self::assertSame(200, $revoked['status'], $revoked['raw']);
+        $gone = $second->request('GET', '/api/mobile/v1/auth/me', null, $secondHeaders, false);
+        self::assertSame(401, $gone['status'], $gone['raw']);
+        $still = $fx['client']->request('GET', '/api/mobile/v1/auth/me', null, $firstHeaders, false);
+        self::assertSame(200, $still['status'], $still['raw']);
+        self::assertTrue($still['body']['data']['user']['managesTeam'] === false);
+
+        $out = $fx['client']->request('POST', '/api/mobile/v1/auth/logout', [], $firstHeaders, false);
+        self::assertSame(200, $out['status'], $out['raw']);
+        $after = $fx['client']->request('GET', '/api/mobile/v1/auth/me', null, $firstHeaders, false);
+        self::assertSame(401, $after['status'], $after['raw']);
+    }
+
+    /**
+     * @param array<string, mixed> $fx
+     * @return array<string, mixed>
+     */
+    private function submitProduct(array $fx, int $productId, string $secQty, string $closingStock): array
+    {
+        $fx['client']->today = '2026-12-03';
+        $submitted = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $productId,
+            'secQty' => $secQty,
+            'closingStock' => $closingStock,
+        ], ['Authorization' => 'Bearer ' . $fx['token']], false);
+        self::assertSame(200, $submitted['status'], $submitted['raw']);
+
+        return $submitted['body']['data']['entry'];
+    }
+
+    /** @return array{client: ApiClient, headers: array<string, string>, token: string} */
+    private function fieldMobile(string $email, string $otp, string $newPassword, string $today): array
+    {
+        $client = new ApiClient();
+        $client->today = $today;
+        $login = $client->request('POST', '/api/mobile/v1/auth/login', [
+            'email' => $email,
+            'password' => $otp,
+            'deviceName' => 'Field Phone',
+        ], [], false);
+        self::assertSame(200, $login['status'], $login['raw']);
+        $token = $login['body']['data']['token'];
+        $headers = ['Authorization' => 'Bearer ' . $token];
+        $changed = $client->request('POST', '/api/mobile/v1/auth/change-password', [
+            'currentPassword' => $otp,
+            'newPassword' => $newPassword,
+        ], $headers, false);
+        self::assertSame(200, $changed['status'], $changed['raw']);
+
+        return ['client' => $client, 'headers' => $headers, 'token' => $token];
+    }
+
+    private function fieldErp(string $email, string $otp, string $newPassword, string $today): ApiClient
+    {
+        $this->fieldMobile($email, $otp, $newPassword, $today);
+        $erp = new ApiClient();
+        $erp->today = $today;
+        $login = $erp->login($email, $newPassword);
+        self::assertSame(200, $login['status'], $login['raw']);
+
+        return $erp;
+    }
+
+    private function notificationCount(int $userId, string $type): int
+    {
+        $stmt = Database::connection()->prepare('SELECT COUNT(*) FROM app_notifications WHERE user_id = ? AND type = ?');
+        $stmt->execute([$userId, $type]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -313,6 +674,8 @@ final class MobileAppTest extends FeatureTestCase
         ]);
         self::assertSame(201, $manager['status'], $manager['raw']);
         $managerId = (int) $manager['body']['data']['employee']['id'];
+        $managerOtp = $manager['body']['data']['employee']['oneTimePassword'] ?? null;
+        self::assertIsString($managerOtp);
 
         $employee = $admin->request('POST', '/api/sales-employees', [
             'firstName' => 'Neha',
@@ -354,7 +717,11 @@ final class MobileAppTest extends FeatureTestCase
             'token' => $login['body']['data']['token'],
             'managerClient' => $managerClient,
             'employeeId' => $employeeId,
+            'employeeUserId' => (int) $login['body']['data']['user']['id'],
             'managerId' => $managerId,
+            'managerEmail' => 'kiran.patel@example.test',
+            'managerOtp' => $managerOtp,
+            'managerUserId' => (int) Database::connection()->query("SELECT id FROM users WHERE email = 'kiran.patel@example.test'")->fetchColumn(),
             'stockistId' => $stockistId,
             'productId' => $productA,
             'productIdB' => $productB,

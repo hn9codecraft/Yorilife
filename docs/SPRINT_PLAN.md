@@ -1,5 +1,14 @@
 # Yorilife ERP — Sprint Plan
 
+## Where the project stands (December 2026)
+
+Sprints 1–5 below are done. Later work that is also done, and is the source of truth when an older paragraph still says "placeholder":
+
+- **Bonus Calc** stores Sec. Qty, Extra Qty and Closing Stock. Sec. Total Value = (Sec. Qty ÷ scheme total) × scheme first number × PTS. Extra Value = Extra Qty × PTS. Sec. Sales Value = Sec. Total Value − Extra Value. Those three money figures are computed, not stored.
+- **Product rates** and the **15th entry lock** are in force. After the 15th of the following month a month is locked for everyone, including Super Admin.
+- **Dashboard, Announcements and App Administration** are real screens. Reports are still not specified. Do not invent report formulas.
+- **Yorilife Team Phase 2** connects the phone app to App Approvals. The employee submits Sec. Qty and Closing Stock per product on days 1–5 of the next month. The immediate manager (nearest filled designation above), or Super Admin if none, approves or rejects on days 6–10. From day 11 unapproved items escalate to Super Admin. ERP can still edit Bonus Calc until the 15th. A rejection reopens only that product for 2 days, capped by the 15th. Extra Qty never comes from the app. Approved Sec. Qty and Closing Stock are written onto `bonus_calc_lines` and do not replace Extra Qty. Managers see their team read-only in the app and can comment; a comment notifies the employee. No new migration was required: the loop uses `app_month_entries` (migration `000041`) and the existing Bonus Calc tables.
+
 ## Sprint 1 — Project setup & design foundation ✅
 
 **Goal:** a clean, extensible foundation. No business modules.
@@ -236,6 +245,6 @@ Sprint 5 added headquarters contact fields and fictional Sales Office demo data.
 | --- | --- | --- |
 | 6 Dashboard and reports | Blocked | No approved metric definitions. Do not sum a field until the report says which value (achievement, bonus, deduction or final value) and whether totals are required. Headquarters-wise price means sales amount by headquarters, not a price list. Sales rows have no product, so a product-performance report cannot be built from sales entries. |
 | 7 CSV import | Blocked | Scope is Products and Sales only. Still undecided: column templates, duplicate handling, and whether a file is all-or-nothing or partial. The import screen still checks a file in the browser and does not save it. |
-| 8 Announcements and App Administration | Announcements built; App Administration still an empty group | Announcements (admin) are built. App Administration is a reserved sidebar group with no pages yet; approvals and other mobile-app screens are not specified yet. |
+| 8 Announcements and App Administration | Built | Announcements are built. App Administration has App Approvals, Profile Requests, Password Resets and App Users. Yorilife Team Phase 2 submits figures from the phone and writes approved Sec. Qty and Closing Stock into Bonus Calc. |
 | 9 Audit and settings | Done through Phase 3 | Audit logs (hash chain), change history, settings, account lock, authenticator app, device tokens, retention by archiving, and DPDP consent / export / correction / anonymise. |
 | 10 Final QA and deployment | Not started as a release | Automated tests and the production frontend build passed on 28 Oct 2026. There is no production host, backup drill, or deployment sign-off. |

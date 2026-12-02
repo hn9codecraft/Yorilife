@@ -8,6 +8,14 @@ export function fetchStockists(token) {
   return request('/api/mobile/v1/stockists', { token }).then((data) => data.stockists ?? [])
 }
 
+export function fetchTeam(token) {
+  return request('/api/mobile/v1/team', { token })
+}
+
+export function fetchTeamMember(token, employeeId) {
+  return request(`/api/mobile/v1/team/${employeeId}`, { token })
+}
+
 export function fetchProducts(token, stockistId) {
   return request(`/api/mobile/v1/stockists/${stockistId}/products`, { token })
 }

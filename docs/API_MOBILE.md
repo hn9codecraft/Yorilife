@@ -12,7 +12,8 @@ ERP App Administration routes (session + CSRF, for a later UI) are listed at the
 | --- | --- | --- | --- |
 | POST | `/api/mobile/v1/auth/login` | public | `{ email, password, deviceName? }` → `{ token, apiToken, mustChangePassword, user }` |
 | POST | `/api/mobile/v1/auth/logout` | bearer | Revoke the current token |
-| POST | `/api/mobile/v1/auth/logout-device` | bearer | `{ tokenId }` revoke a different device token |
+| GET | `/api/mobile/v1/auth/devices` | bearer | Active devices for this login (`id`, `name`, `current`). No token value or prefix |
+| POST | `/api/mobile/v1/auth/logout-device` | bearer | `{ tokenId }` revoke one device token. Other devices stay signed in |
 | GET | `/api/mobile/v1/auth/me` | bearer | Current user + employee profile |
 | POST | `/api/mobile/v1/auth/change-password` | bearer | `{ currentPassword, newPassword }` (required after a one-time password) |
 | POST | `/api/mobile/v1/auth/forgot-password` | public | `{ email }` always returns `{ accepted: true }`. Creates a request for office / Super Admin; no SMS or email is sent yet |
@@ -29,11 +30,15 @@ The open month is always the **previous calendar month**, including after the 15
 | GET | `/api/mobile/v1/stockists` | Stockists assigned to the signed-in employee |
 | GET | `/api/mobile/v1/stockists/{id}/products` | Active products (rates read-only) plus this employee's figures, status, and `canEdit` |
 | PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty, closingStock }` |
-| POST | `/api/mobile/v1/entries/submit` | Submit one product (both quantities required). After day 5, only a rejected product can be submitted, and only until `resubmitUntil` |
+| POST | `/api/mobile/v1/entries/submit` | Submit one product (both quantities required). After day 5, only a rejected product can be submitted, and only until `resubmitUntil`. Sending the same quantities again for a product that is already submitted returns that entry and does not notify the approver a second time. A different quantity returns 409 `already_submitted` |
+| GET | `/api/mobile/v1/team` | The signed-in manager's downward team for the open month, with status counts. An employee with no reports gets `members: []` |
+| GET | `/api/mobile/v1/team/{employeeId}` | Read-only stockists and products for one team member. `canEdit` is always false. A manager cannot change the employee's Sec. Qty or Closing Stock |
 | GET | `/api/mobile/v1/entries/{id}/comments` | Comments on one product |
 | POST | `/api/mobile/v1/entries/{id}/comments` | `{ body }` — notifies the employee or the approver |
 
 Statuses: `draft`, `submitted`, `approved`, `rejected`. Extra Qty is office-only and is never written from the app.
+
+`GET /api/mobile/v1/auth/me` includes `managesTeam`. The app shows the Team tab only when that is true. A manager's comment on `POST /api/mobile/v1/entries/{id}/comments` notifies the employee (`entry_comment`). The employee sees comments read-only. Approval itself stays in ERP App Administration (days 6–10 for the immediate manager, then Super Admin until the 15th). Approved Sec. Qty and Closing Stock are written to `bonus_calc_lines`. Extra Qty already on that line is left as it is. Sec. Total Value and Sec. Sales Value are not stored; they are computed the same way as Bonus Calc.
 
 ## Notifications, push, announcements, profile
 

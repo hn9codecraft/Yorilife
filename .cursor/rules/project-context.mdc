@@ -19,7 +19,7 @@ Sprints 1–5 are done. Sprint 4 persists the business modules. Sales Final Valu
 
 Sprint 5 adds headquarters state, address, pincode, and phone, and fictional Sales Office demo data via `php bin/seed-demo.php` (development database `yorilife_erp` only). The chain reads from the top: 3rd line manager, then 2nd line manager, then 1st line manager, then headquarters, then stockists. A 3rd line manager has no parent. Stockists link only to a headquarters. State is one of the 28 states or 8 union territories in `backend/config/states.php` (`Delhi`, not a longer label).
 
-Do not rebuild those modules. Dashboard, Reports, Announcements, Application Details, a general audit log, settings, and CSV import are still placeholders. Do not invent their formulas, columns, or workflows. Details are in `docs/SPRINT_PLAN.md`.
+Do not rebuild those modules. Dashboard, Announcements, App Administration, Bonus Calc and the Yorilife Team submit/approval loop are built. Reports are still unspecified. Do not invent report formulas, columns, or workflows. Bonus formulas and the 5/5/15 app windows are in `docs/SPRINT_PLAN.md` and `docs/API_MOBILE.md`. Extra Qty never comes from the app. Sales Final Value on the old sales-entry records is typed in and is never calculated.
 
 ## Local run
 

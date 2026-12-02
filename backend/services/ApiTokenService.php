@@ -155,6 +155,7 @@ final class ApiTokenService
                 'details' => ['prefix' => $row['token_prefix']],
             ]);
         }
+        $user['_api_token_id'] = (int) $row['id'];
 
         return $user;
     }

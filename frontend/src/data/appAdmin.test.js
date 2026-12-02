@@ -37,4 +37,18 @@ describe('app admin helpers', () => {
     assert.equal(values.secSalesLabel, '₹ 560.00')
     assert.doesNotMatch(values.secTotalLabel, /\.\./)
   })
+
+  it('shows the approval-sheet formula and keeps Extra Qty out of Sec. Qty', () => {
+    const values = productValues({
+      extraQty: '10',
+      entry: { secQty: '60', closingStock: '5' },
+      product: { rates: { pts: '32.91', scheme: '20+10' } },
+    })
+    assert.equal(values.secTotal, '1316.40')
+    assert.equal(values.extra, '329.10')
+    assert.equal(values.closing, '164.55')
+    assert.equal(values.secSales, '987.30')
+    assert.equal(values.secTotalLabel, '₹ 1,316.40')
+    assert.equal(values.secSalesLabel, '₹ 987.30')
+  })
 })

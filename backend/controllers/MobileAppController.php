@@ -25,6 +25,17 @@ final class MobileAppController
         JsonResponse::success(['stockists' => (new AppSubmissionService())->stockists($request->employee ?? [])]);
     }
 
+    public function team(Request $request): void
+    {
+        JsonResponse::success((new AppSubmissionService())->team($request->user ?? []));
+    }
+
+    public function teamMember(Request $request): void
+    {
+        $id = Input::pathId($request->params, 'Employee not found.');
+        JsonResponse::success((new AppSubmissionService())->teamMember($request->user ?? [], $id));
+    }
+
     public function products(Request $request): void
     {
         $id = Input::pathId($request->params, 'Stockist not found.');

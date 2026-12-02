@@ -19,6 +19,18 @@ export function logout(token) {
   return request('/api/mobile/v1/auth/logout', { method: 'POST', token })
 }
 
+export function fetchDevices(token) {
+  return request('/api/mobile/v1/auth/devices', { token }).then((data) => data.devices ?? [])
+}
+
+export function logoutDevice(token, tokenId) {
+  return request('/api/mobile/v1/auth/logout-device', {
+    method: 'POST',
+    token,
+    body: { tokenId },
+  })
+}
+
 export function fetchMe(token) {
   return request('/api/mobile/v1/auth/me', { token }).then((data) => data.user ?? data)
 }

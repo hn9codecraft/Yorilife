@@ -1,9 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { changeAppLanguage, deviceLanguage } from '../i18n/index.js'
 import { changePassword as changePasswordRequest, fetchMe, login as loginRequest, logout as logoutRequest } from '../api/auth.js'
+import { saveDraft, submitEntry } from '../api/app.js'
 import { ApiError } from '../api/client.js'
 import { clearToken, loadToken, saveToken } from '../storage/secureStore.js'
 import { loadLanguage, saveLanguage } from '../storage/preferences.js'
+
+async function replayHeld(token, retry) {
+  if (!retry?.body) return null
+  if (retry.type === 'submit') return submitEntry(token, retry.body)
+  if (retry.type === 'save') return saveDraft(token, retry.body)
+  return null
+}
 
 const SessionContext = createContext(null)
 
@@ -14,6 +22,9 @@ export function SessionProvider({ children }) {
   const [token, setTokenState] = useState(null)
   const [user, setUser] = useState(null)
   const [mustChangePassword, setMustChangePassword] = useState(false)
+  const [pendingRetry, setPendingRetry] = useState(null)
+  const [sessionNote, setSessionNote] = useState(null)
+  const draftsRef = useRef({})
 
   useEffect(() => {
     let cancelled = false
@@ -58,10 +69,49 @@ export function SessionProvider({ children }) {
   const signIn = useCallback(async ({ email, password }) => {
     const result = await loginRequest({ email, password })
     await saveToken(result.token)
+    const retry = pendingRetry
+    if (retry) {
+      try {
+        await replayHeld(result.token, retry)
+        if (retry.key) delete draftsRef.current[retry.key]
+      } catch (error) {
+        if (retry.key && draftsRef.current[retry.key]) {
+          draftsRef.current[retry.key] = {
+            ...draftsRef.current[retry.key],
+            error: error instanceof ApiError ? error.message : 'Save failed.',
+          }
+        }
+      }
+      setPendingRetry(null)
+    }
+    setSessionNote(null)
     setTokenState(result.token)
     setUser(result.user)
     setMustChangePassword(Boolean(result.mustChangePassword || result.user?.mustChangePassword))
     return result
+  }, [pendingRetry])
+
+  const expireAndHold = useCallback(async (hold) => {
+    if (hold?.key) {
+      draftsRef.current[hold.key] = {
+        secQty: hold.secQty ?? '',
+        closingStock: hold.closingStock ?? '',
+        error: hold.error || '',
+      }
+    }
+    setPendingRetry(hold?.retry ?? null)
+    setSessionNote(hold?.retry ? 'save' : 'ended')
+    await clearToken()
+    setTokenState(null)
+    setUser(null)
+    setMustChangePassword(false)
+  }, [])
+
+  const takeDraft = useCallback((key) => {
+    const value = draftsRef.current[key]
+    if (!value) return null
+    delete draftsRef.current[key]
+    return value
   }, [])
 
   const signOut = useCallback(async () => {
@@ -75,6 +125,9 @@ export function SessionProvider({ children }) {
     setTokenState(null)
     setUser(null)
     setMustChangePassword(false)
+    setPendingRetry(null)
+    setSessionNote(null)
+    draftsRef.current = {}
   }, [token])
 
   const completePasswordChange = useCallback(async ({ currentPassword, newPassword }) => {
@@ -105,12 +158,16 @@ export function SessionProvider({ children }) {
     token,
     user,
     mustChangePassword,
+    pendingRetry,
+    sessionNote,
     setLanguage,
     signIn,
     signOut,
+    expireAndHold,
+    takeDraft,
     completePasswordChange,
     refreshUser,
-  }), [ready, language, suggestedLanguage, token, user, mustChangePassword, setLanguage, signIn, signOut, completePasswordChange, refreshUser])
+  }), [ready, language, suggestedLanguage, token, user, mustChangePassword, pendingRetry, sessionNote, setLanguage, signIn, signOut, expireAndHold, takeDraft, completePasswordChange, refreshUser])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

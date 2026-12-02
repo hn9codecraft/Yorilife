@@ -4,9 +4,12 @@ import { colors, familyFor, fontSize } from '../../src/theme/tokens.js'
 import { useLang } from '../../src/components/ui.js'
 import { AppTabBar } from '../../src/components/AppTabBar.js'
 import { useTabBarLayout } from '../../src/theme/layout.js'
+import { useSession } from '../../src/context/SessionContext.js'
 
 export default function TabsLayout() {
   const { t } = useTranslation()
+  const { user } = useSession()
+  const managesTeam = Boolean(user?.managesTeam)
   const language = useLang()
   const fontFamily = familyFor(language, 'medium')
   const tabBar = useTabBarLayout()
@@ -49,6 +52,15 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.entry'),
           tabBarTestID: 'tab-entry',
+        }}
+      />
+      <Tabs.Screen
+        name="team"
+        options={{
+          title: t('tabs.team'),
+          headerShown: false,
+          href: managesTeam ? '/(tabs)/team' : null,
+          tabBarTestID: 'tab-team',
         }}
       />
       <Tabs.Screen

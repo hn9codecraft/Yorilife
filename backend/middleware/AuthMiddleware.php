@@ -27,6 +27,8 @@ final class AuthMiddleware
             $bearer = self::bearer($request);
             if ($bearer !== null) {
                 $user = (new ApiTokenService())->authenticate($bearer);
+                $request->apiTokenId = isset($user['_api_token_id']) ? (int) $user['_api_token_id'] : null;
+                unset($user['_api_token_id']);
                 RequestContext::setActor($user);
                 $request->user = $user;
                 $request->csrfToken = '';
