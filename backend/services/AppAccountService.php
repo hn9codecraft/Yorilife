@@ -190,6 +190,13 @@ final class AppAccountService
         $this->users->updatePasswordHash((int) $user['id'], PasswordHasher::hash($password));
         $this->users->update((int) $user['id'], ['must_change_password' => 1, 'status' => 'active']);
         (new AppOtpService())->store((int) $user['id'], $password);
+        try {
+            (new AppNotificationService())->notify((int) $user['id'], 'password_reset_completed', [
+                'salesEmployeeId' => $employeeId,
+            ]);
+        } catch (\Throwable) {
+            // The new password is already stored. The notice can be missed; the password is not put in it.
+        }
         AccessRevoker::revoke((int) $user['id']);
         $this->notifications->revokePushTokensForUser((int) $user['id'], UtcTime::now());
         AuditLogger::record([

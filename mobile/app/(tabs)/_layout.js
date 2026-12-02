@@ -5,18 +5,20 @@ import { useLang } from '../../src/components/ui.js'
 import { AppTabBar } from '../../src/components/AppTabBar.js'
 import { useTabBarLayout } from '../../src/theme/layout.js'
 import { useSession } from '../../src/context/SessionContext.js'
+import { useNotifications } from '../../src/context/NotificationsContext.js'
 
 export default function TabsLayout() {
   const { t } = useTranslation()
   const { user } = useSession()
   const managesTeam = Boolean(user?.managesTeam)
+  const { unreadCount } = useNotifications()
   const language = useLang()
   const fontFamily = familyFor(language, 'medium')
   const tabBar = useTabBarLayout()
 
   return (
     <Tabs
-      tabBar={(props) => <AppTabBar {...props} />}
+      tabBar={(props) => <AppTabBar {...props} unreadCount={unreadCount} />}
       safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
@@ -76,6 +78,13 @@ export default function TabsLayout() {
         options={{
           title: t('tabs.profile'),
           tabBarTestID: 'tab-profile',
+        }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          href: '/notifications',
+          title: t('notify.centre'),
         }}
       />
     </Tabs>

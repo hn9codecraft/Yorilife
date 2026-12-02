@@ -16,6 +16,7 @@
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
+    "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.33",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
@@ -36,7 +37,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --experimental-default-type=module --test src/api/errors.test.js"
+    "test": "node --experimental-default-type=module --test src/api/errors.test.js src/notifications/copy.test.js"
   },
   "private": true
 }

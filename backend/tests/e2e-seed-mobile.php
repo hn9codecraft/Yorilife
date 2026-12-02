@@ -66,6 +66,7 @@ try {
         $userIds = $pdo->query("SELECT id FROM users WHERE sales_employee_id IN ($in) OR email IN ('ye26.mobile@example.test', 'ye26.manager@example.test')")->fetchAll(PDO::FETCH_COLUMN);
         if ($userIds) {
             $uin = implode(',', array_map('intval', $userIds));
+            $pdo->exec("DELETE FROM app_notification_preferences WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_notifications WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_one_time_secrets WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_password_reset_requests WHERE user_id IN ($uin)");
@@ -79,6 +80,7 @@ try {
     $leftoverUsers = $pdo->query("SELECT id FROM users WHERE email IN ('ye26.mobile@example.test', 'ye26.manager@example.test')")->fetchAll(PDO::FETCH_COLUMN);
     if ($leftoverUsers) {
         $uin = implode(',', array_map('intval', $leftoverUsers));
+        $pdo->exec("DELETE FROM app_notification_preferences WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_notifications WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_one_time_secrets WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_password_reset_requests WHERE user_id IN ($uin)");

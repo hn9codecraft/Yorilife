@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as ImagePicker from 'expo-image-picker'
 import { AppButton, AppField, AppText, Card, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
-import { fetchProfile, requestProfileChange, uploadPhoto } from '../../src/api/app.js'
+import { fetchNotificationPreferences, fetchProfile, requestProfileChange, saveNotificationPreference, uploadPhoto } from '../../src/api/app.js'
+import { PUSH_CATEGORIES } from '../../src/notifications/copy.js'
 import { fetchDevices, logoutDevice } from '../../src/api/auth.js'
 import { isAuthFailure } from '../../src/api/errors.js'
 import { changeAppLanguage } from '../../src/i18n/index.js'
@@ -27,6 +28,7 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false)
   const [devices, setDevices] = useState([])
   const [deviceMessage, setDeviceMessage] = useState('')
+  const [preferences, setPreferences] = useState([])
 
   const applyProfile = (data) => {
     const next = data?.profile || null
@@ -45,12 +47,14 @@ export default function ProfileScreen() {
     if (!soft) setLoading(true)
     setError('')
     try {
-      const [profileData, deviceRows] = await Promise.all([
+      const [profileData, deviceRows, preferenceRows] = await Promise.all([
         fetchProfile(token),
         fetchDevices(token).catch(() => []),
+        fetchNotificationPreferences(token).catch(() => []),
       ])
       applyProfile(profileData)
       setDevices(Array.isArray(deviceRows) ? deviceRows : [])
+      setPreferences(Array.isArray(preferenceRows) ? preferenceRows : [])
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -147,6 +151,16 @@ export default function ProfileScreen() {
     }
   }
 
+  const onTogglePush = async (category, pushEnabled) => {
+    setPreferences((rows) => rows.map((row) => (row.category === category ? { ...row, pushEnabled } : row)))
+    try {
+      await saveNotificationPreference(token, category, pushEnabled)
+    } catch (err) {
+      setError(err.message || t('common.network'))
+      load(true)
+    }
+  }
+
   const onSignOut = () => {
     if (Platform.OS === 'web') {
       if (globalThis.confirm(t('profile.signOutConfirm'))) signOut()
@@ -212,6 +226,27 @@ export default function ProfileScreen() {
                 />
               </View>
             ))}
+          </Card>
+
+          <Card style={{ gap: space[3] }}>
+            <AppText heading weight="semibold">{t('profile.pushTitle')}</AppText>
+            <AppText muted size="sm">{t('profile.pushHelp')}</AppText>
+            {PUSH_CATEGORIES.map((category) => {
+              const row = preferences.find((item) => item.category === category)
+              const enabled = row ? row.pushEnabled !== false : true
+              return (
+                <View key={category} style={styles.deviceRow}>
+                  <AppText style={{ flex: 1 }}>{t(`profile.push${category[0].toUpperCase()}${category.slice(1)}`)}</AppText>
+                  <Switch
+                    value={enabled}
+                    onValueChange={(value) => onTogglePush(category, value)}
+                    trackColor={{ false: colors.border, true: colors.primary600 }}
+                    thumbColor={colors.textInverse}
+                    accessibilityLabel={t(`profile.push${category[0].toUpperCase()}${category.slice(1)}`)}
+                  />
+                </View>
+              )
+            })}
           </Card>
 
           <Card style={{ gap: space[3] }}>

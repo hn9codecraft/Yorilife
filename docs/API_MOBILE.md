@@ -1,6 +1,6 @@
 # Yorilife Team mobile API (v1)
 
-Phase 0 backend for the Yorilife Team app. All cutoffs are India Standard Time (Asia/Kolkata). The API returns codes/keys (for example notification `type`) rather than localised sentences; English, Gujarati and Hindi UI copy will live in the app later.
+Phase 3 backend for the Yorilife Team app. All cutoffs are India Standard Time (Asia/Kolkata). The API returns codes/keys (for example notification `type`) rather than localised sentences. The phone app renders English, Gujarati and Hindi. The phone's system tray, when push is configured, uses a short English sentence because the operating system cannot wait for the app's language files.
 
 Base path: `/api/mobile/v1`. Authenticated routes send `Authorization: Bearer ylt_…`. There is no CSRF header on bearer calls. Rate limits apply to login and forgot-password (same lockout window as ERP).
 
@@ -47,15 +47,66 @@ Statuses: `draft`, `submitted`, `approved`, `rejected`. Extra Qty is office-only
 | GET | `/api/mobile/v1/notifications` | `?unread=1&limit=50`. Each item has `type` (code) + `payload` |
 | POST | `/api/mobile/v1/notifications/{id}/read` | Mark one as read |
 | POST | `/api/mobile/v1/notifications/read-all` | Mark all as read |
-| POST | `/api/mobile/v1/push-tokens` | `{ token, platform, deviceName? }` register an Expo push token |
-| DELETE | `/api/mobile/v1/push-tokens` | `{ token }` |
+| POST | `/api/mobile/v1/push-tokens` | `{ token, platform, deviceName? }` register an Expo push token for this device login |
+| DELETE | `/api/mobile/v1/push-tokens` | `{ token }` remove it. Signing out this device also removes the token stored for that login |
+| GET | `/api/mobile/v1/notification-preferences` | Push on/off for each category. A missing row means push is on |
+| PUT | `/api/mobile/v1/notification-preferences` | `{ category, pushEnabled }`. Muting push still stores the in-app row |
 | GET | `/api/mobile/v1/announcements` | Published company-wide announcements, plus any targeted at this ERP user |
 | GET | `/api/mobile/v1/announcements/{id}` | Detail |
 | GET | `/api/mobile/v1/profile` | Profile + any pending change request |
 | POST | `/api/mobile/v1/profile/change-requests` | `{ firstName?, lastName?, phone?, email? }` — applied only after ERP approval |
 | POST | `/api/mobile/v1/profile/photo` | Multipart field `photo` (JPEG or PNG, max 5 MB). Applied immediately |
 
-Notification type codes include: `entry_submitted`, `entry_approved`, `entry_rejected`, `entry_comment`, `office_edit`, `reminder_day3`, `reminder_day5`, `missed_submit`, `entry_escalated`, `entry_escalated_manager`, `login_closed`, `password_reset_requested`, `profile_change_requested`, `profile_change_approved`, `profile_change_rejected`.
+`GET /api/mobile/v1/notifications` also returns `unreadCount` (every unread row, not only the page).
+
+Notification type codes: `entry_submitted`, `entry_approved`, `entry_rejected` (payload includes `resubmitUntil`), `entry_comment`, `office_edit`, `announcement_published`, `reminder_day3`, `reminder_day5`, `missed_submit`, `entry_escalated`, `entry_escalated_manager`, `month_locked`, `login_closed`, `password_reset_requested`, `password_reset_completed`, `profile_change_requested`, `profile_change_approved`, `profile_change_rejected`.
+
+Push categories (mute in Profile): `entries`, `announcements`, `profile`, `account`, `deadlines`.
+
+Who is told:
+
+| Event | Who |
+| --- | --- |
+| Entry approved, rejected, or commented on | The employee. A rejection includes the resubmit date. An employee comment tells the approver |
+| New or scheduled announcement, once it is published | App logins when it is company-wide, plus any ERP user named as a recipient |
+| Profile request approved or rejected | The employee |
+| Password reset completed | The employee. The new password is not in the notice |
+| Day-3 and day-5 reminders | Employees who still have a product to submit, on that India date only |
+| Missed submit | Super Admin, once, for an employee who submitted nothing after day 5 |
+| Escalation | Super Admin, and the manager when there is one, from 00:00 IST on day 11 |
+| Month lock | Each app login and Super Admin, the first daily run on or after the 15th |
+
+A repeated job does not insert the same row again. Deadline events and `app_notifications.dedupe_key` (migration `000043`) both enforce that.
+
+## ERP bell
+
+Session + CSRF, any signed-in ERP user. The list is only office types for that user: `entry_submitted`, `entry_escalated`, `entry_escalated_manager`, `missed_submit`, `profile_change_requested`, `password_reset_requested`, `month_locked`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/notifications` | `?unread=1&limit=20`. Includes `unreadCount` |
+| POST | `/api/notifications/{id}/read` | Mark one read |
+| POST | `/api/notifications/read-all` | Mark the office notices read |
+
+## Expo push
+
+Push is off until `.env` sets `EXPO_PUSH_ENABLED=true`. Optional `EXPO_ACCESS_TOKEN` is Expo's access token (never commit it). The app registers a token only when `EXPO_PUBLIC_EAS_PROJECT_ID` or `extra.eas.projectId` is set. FCM and APNs keys stay in the Expo project, not in this repo.
+
+If push is off, the project id is missing, or Expo rejects the token, the in-app list is still written. A `DeviceNotRegistered` reply revokes that device token.
+
+Expo Go on Android (SDK 53 and later, including this app's SDK 58) cannot receive remote pushes. iOS Expo Go can, once a project id is set. An Android development build (`eas build --profile development`) can receive pushes without a store listing. Store accounts are not required for that.
+
+## Scheduler
+
+```
+php bin/app-deadlines.php
+php bin/announcements-tick.php
+php bin/archive-retention.php
+```
+
+`app-deadlines.php` once a day around 06:00 IST. `announcements-tick.php` every minute. `archive-retention.php` once a day; it refuses a database whose name ends in `_test` and only sets `archived_at` where it is still null.
+
+Windows Task Scheduler and cron lines are in the root README. This repository does not install either one.
 
 ## ERP (session) routes for App Administration
 
@@ -73,14 +124,6 @@ Permission `app.approve` (field staff, Admin, Super Admin) or `app.admin` (Admin
 | GET | `/api/app/admin/reset-requests` | Pending forgot-password requests |
 | POST | `/api/app/admin/reset-requests/{id}/complete` | Issues a new one-time password (returned once) |
 | POST | `/api/sales-employees/{id}/app-login` | Create or reset the employee's app login; returns `{ oneTimePassword, userId }` |
-
-## Scheduler
-
-```
-php bin/app-deadlines.php
-```
-
-Run once a day in the India morning (for example 06:00 IST). Sends day-3 and day-5 reminders, notifies Super Admin of missed day-5 submissions, and escalates unapproved items from 00:00 IST on day 11.
 
 # YE-25 App Administration (ERP)
 

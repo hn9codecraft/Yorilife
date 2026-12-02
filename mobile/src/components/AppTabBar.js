@@ -29,7 +29,7 @@ const HREF = {
   profile: '/(tabs)/profile',
 }
 
-export function AppTabBar({ state, descriptors }) {
+export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
   const language = useLang()
   const router = useRouter()
   const { height, paddingBottom, paddingTop } = useTabBarLayout()
@@ -42,7 +42,7 @@ export function AppTabBar({ state, descriptors }) {
     >
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key]
-        if (options.href === null) return null
+        if (options.href === null || route.name === 'notifications') return null
         const focused = state.index === index
         const color = focused ? colors.primary : colors.textSubtle
         const label = options.title ?? route.name
@@ -60,7 +60,16 @@ export function AppTabBar({ state, descriptors }) {
             onPress={onPress}
             style={styles.item}
           >
-            <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
+            <View>
+              <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
+              {route.name === 'index' && unreadCount > 0 ? (
+                <View style={styles.badge} accessibilityLabel={`${unreadCount}`}>
+                  <AppText size="xs" weight="semibold" color={colors.textInverse}>
+                    {unreadCount > 9 ? '9+' : String(unreadCount)}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
             <AppText
               size="xs"
               weight="medium"
@@ -92,6 +101,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
     minWidth: 0,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     lineHeight: 14,

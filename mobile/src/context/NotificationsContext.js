@@ -1,0 +1,52 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'expo-router'
+import { fetchNotifications, markNotificationRead } from '../api/app.js'
+import { useSession } from './SessionContext.js'
+import { notificationRoute } from '../notifications/copy.js'
+
+const NotificationsContext = createContext(null)
+
+export function NotificationsProvider({ children }) {
+  const { token } = useSession()
+  const router = useRouter()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  const refresh = useCallback(async () => {
+    if (!token) {
+      setUnreadCount(0)
+      return
+    }
+    try {
+      const data = await fetchNotifications(token, { limit: 1 })
+      setUnreadCount(data.unreadCount)
+    } catch {
+      // Keep the last count when the network fails. The list screen can retry.
+    }
+  }, [token])
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  const open = useCallback(async (item) => {
+    if (token && item?.id && !item.read) {
+      try {
+        await markNotificationRead(token, item.id)
+      } catch {
+        // Opening the screen still works if marking read fails.
+      }
+      setUnreadCount((count) => Math.max(0, count - 1))
+    }
+    router.push(notificationRoute(item))
+  }, [token, router])
+
+  const value = useMemo(() => ({ unreadCount, refresh, open, setUnreadCount }), [unreadCount, refresh, open])
+
+  return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
+}
+
+export function useNotifications() {
+  const value = useContext(NotificationsContext)
+  if (!value) throw new Error('useNotifications must be used inside NotificationsProvider')
+  return value
+}

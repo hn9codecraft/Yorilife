@@ -27,6 +27,7 @@ use App\Controllers\SalesOfficeController;
 use App\Controllers\SearchController;
 use App\Controllers\SettingsController;
 use App\Controllers\UserController;
+use App\Controllers\NotificationController;
 use App\Controllers\MobileAuthController;
 use App\Controllers\MobileAppController;
 use App\Controllers\AppAdminController;
@@ -251,9 +252,15 @@ $router->put('/api/mobile/v1/entries', [MobileAppController::class, 'saveDraft']
 $router->post('/api/mobile/v1/entries/submit', [MobileAppController::class, 'submit'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'comments'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'addComment'], [$auth, $mobile]);
+$router->get('/api/notifications', [NotificationController::class, 'index'], [$auth]);
+$router->post('/api/notifications/read-all', [NotificationController::class, 'readAll'], [$auth]);
+$router->post('/api/notifications/{id}/read', [NotificationController::class, 'read'], [$auth]);
+
 $router->get('/api/mobile/v1/notifications', [MobileAppController::class, 'notifications'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/notifications/read-all', [MobileAppController::class, 'readAllNotifications'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/notifications/{id}/read', [MobileAppController::class, 'readNotification'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/notification-preferences', [MobileAppController::class, 'notificationPreferences'], [$auth, $mobile]);
+$router->put('/api/mobile/v1/notification-preferences', [MobileAppController::class, 'saveNotificationPreference'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/push-tokens', [MobileAppController::class, 'registerPushToken'], [$auth, $mobile]);
 $router->delete('/api/mobile/v1/push-tokens', [MobileAppController::class, 'forgetPushToken'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/announcements', [MobileAppController::class, 'announcements'], [$auth, $mobile]);

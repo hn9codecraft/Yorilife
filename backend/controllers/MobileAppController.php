@@ -66,7 +66,12 @@ final class MobileAppController
 
     public function notifications(Request $request): void
     {
-        JsonResponse::success(['notifications' => (new AppNotificationService())->list($request->user ?? [], $_GET)]);
+        $service = new AppNotificationService();
+        $user = $request->user ?? [];
+        JsonResponse::success([
+            'notifications' => $service->list($user, $_GET),
+            'unreadCount' => $service->unreadCount($user),
+        ]);
     }
 
     public function readNotification(Request $request): void
@@ -80,9 +85,23 @@ final class MobileAppController
         JsonResponse::success((new AppNotificationService())->markAllRead($request->user ?? []));
     }
 
+    public function notificationPreferences(Request $request): void
+    {
+        JsonResponse::success(['preferences' => (new AppNotificationService())->preferences($request->user ?? [])]);
+    }
+
+    public function saveNotificationPreference(Request $request): void
+    {
+        JsonResponse::success((new AppNotificationService())->savePreference($request->user ?? [], $request->json()));
+    }
+
     public function registerPushToken(Request $request): void
     {
-        JsonResponse::success((new AppNotificationService())->registerPushToken($request->user ?? [], $request->json()));
+        JsonResponse::success((new AppNotificationService())->registerPushToken(
+            $request->user ?? [],
+            $request->json(),
+            $request->apiTokenId,
+        ));
     }
 
     public function forgetPushToken(Request $request): void

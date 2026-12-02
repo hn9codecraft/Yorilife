@@ -45,7 +45,38 @@ export function fetchNotifications(token, { unread = false, limit = 50 } = {}) {
   if (unread) query.set('unread', '1')
   if (limit) query.set('limit', String(limit))
   const suffix = query.toString() ? `?${query}` : ''
-  return request(`/api/mobile/v1/notifications${suffix}`, { token }).then((data) => data.notifications ?? [])
+  return request(`/api/mobile/v1/notifications${suffix}`, { token }).then((data) => ({
+    notifications: data.notifications ?? [],
+    unreadCount: Number(data.unreadCount) || 0,
+  }))
+}
+
+export function markNotificationRead(token, id) {
+  return request(`/api/mobile/v1/notifications/${id}/read`, { method: 'POST', token, body: {} })
+}
+
+export function markAllNotificationsRead(token) {
+  return request('/api/mobile/v1/notifications/read-all', { method: 'POST', token, body: {} })
+}
+
+export function fetchNotificationPreferences(token) {
+  return request('/api/mobile/v1/notification-preferences', { token }).then((data) => data.preferences ?? [])
+}
+
+export function saveNotificationPreference(token, category, pushEnabled) {
+  return request('/api/mobile/v1/notification-preferences', {
+    method: 'PUT',
+    token,
+    body: { category, pushEnabled },
+  })
+}
+
+export function registerPushToken(token, body) {
+  return request('/api/mobile/v1/push-tokens', { method: 'POST', token, body })
+}
+
+export function forgetPushToken(token, pushToken) {
+  return request('/api/mobile/v1/push-tokens', { method: 'DELETE', token, body: { token: pushToken } })
 }
 
 export function fetchAnnouncements(token) {

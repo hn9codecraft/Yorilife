@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useLayoutEffect, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
@@ -8,12 +8,17 @@ import { fetchMonth, fetchNotifications, fetchStockists } from '../../src/api/ap
 import { formatDate } from '../../src/utils/format.js'
 import { colors, radius, space } from '../../src/theme/tokens.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
+import { useNotifications } from '../../src/context/NotificationsContext.js'
+import { notificationCopy } from '../../src/notifications/copy.js'
+import { NotificationBellButton } from './notifications.js'
 
 export default function HomeScreen() {
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token, user } = useSession()
   const router = useRouter()
+  const navigation = useNavigation()
+  const { open, unreadCount, refresh } = useNotifications()
   const language = i18n.resolvedLanguage || 'en'
   const [month, setMonth] = useState(null)
   const [stockists, setStockists] = useState([])
@@ -34,16 +39,21 @@ export default function HomeScreen() {
       ])
       setMonth(monthData)
       setStockists(stockistData)
-      setNotifications(notificationData)
+      setNotifications(notificationData.notifications)
+      refresh()
     } catch (err) {
       setError(err.message || t('common.network'))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t])
+  }, [token, t, refresh])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerRight: () => <NotificationBellButton /> })
+  }, [navigation, unreadCount])
 
   const name = user?.employee?.name || user?.name || ''
   const statusMessage = month?.locked
@@ -84,20 +94,27 @@ export default function HomeScreen() {
               <AppText muted size="sm">{t('home.stockists')}</AppText>
             </Card>
             <Card style={styles.stat}>
-              <AppText size="3xl" weight="semibold" color={colors.info}>{notifications.length}</AppText>
+              <AppText size="3xl" weight="semibold" color={colors.info}>{unreadCount}</AppText>
               <AppText muted size="sm">{t('home.notifications')}</AppText>
             </Card>
           </View>
 
-          <AppText heading size="lg" weight="semibold">{t('home.notifications')}</AppText>
+          <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button">
+            <AppText heading size="lg" weight="semibold">{t('home.notifications')}</AppText>
+          </Pressable>
           {notifications.length === 0 ? (
             <EmptyState message={t('home.noNotifications')} />
-          ) : notifications.map((item) => (
-            <Card key={item.id} style={{ gap: space[1] }}>
-              <AppText weight="medium">{t(`notify.${item.type}`, { defaultValue: item.type })}</AppText>
-              {item.createdAt ? <AppText size="xs" muted>{formatDate(item.createdAt, language)}</AppText> : null}
-            </Card>
-          ))}
+          ) : notifications.map((item) => {
+            const copy = notificationCopy(item)
+            return (
+              <Pressable key={item.id} onPress={() => open(item)} accessibilityRole="button">
+                <Card style={{ gap: space[1] }}>
+                  <AppText weight="medium">{t(copy.key, { ...copy.values, defaultValue: item.type })}</AppText>
+                  {item.createdAt ? <AppText size="xs" muted>{formatDate(item.createdAt, language)}</AppText> : null}
+                </Card>
+              </Pressable>
+            )
+          })}
         </ScrollView>
       )}
     </Screen>

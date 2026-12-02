@@ -23,6 +23,7 @@ import {
   NotoSansDevanagari_700Bold,
 } from '@expo-google-fonts/noto-sans-devanagari'
 import { SessionProvider, useSession } from '../src/context/SessionContext.js'
+import { NotificationsProvider } from '../src/context/NotificationsContext.js'
 import { colors } from '../src/theme/tokens.js'
 import '../src/i18n/index.js'
 
@@ -70,13 +71,15 @@ function Gate() {
   }, [ready, language, token, mustChangePassword, segments, router])
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
-        animation: 'fade',
-      }}
-    />
+    <NotificationsProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+          animation: 'fade',
+        }}
+      />
+    </NotificationsProvider>
   )
 }
 
