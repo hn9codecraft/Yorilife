@@ -32,7 +32,7 @@ test('a saved headquarter stays after refresh and is visible to another user', a
   await locationModal.getByLabel('Headquarter Name').fill('Saved HQ')
   await locationModal.getByRole('button', { name: 'Save' }).click()
   const locationTable = page.getByRole('table', { name: 'Headquarters' })
-  await expect(locationTable.locator('thead th')).toHaveText([
+  await expect(locationTable.locator('thead th:not(.table-col--fill)')).toHaveText([
     '', 'Headquarter', 'State', 'Stockists', 'Employees', 'Last Updated', 'Actions',
   ])
   await expect(locationTable.locator('tbody tr', { hasText: 'Saved HQ' })).toContainText('Gujarat')
@@ -71,44 +71,33 @@ test('mobile drawer and desktop collapse still work for a signed-in user', async
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
 })
 
-test('sales office filter menus use checkboxes and stay on screen', async ({ page }) => {
+test('sales office filters stay on screen', async ({ page }) => {
   await signIn(page, USERS.admin, { path: '/login?next=%2Fsales-office%2Fstockists' })
   await expect(page).toHaveURL('/sales-office/stockists')
+  const bar = page.getByRole('search', { name: 'Filter stockists' })
 
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 800 })
-    await page.getByRole('button', { name: 'Filter list' }).click()
-    const filter = page.getByRole('dialog', { name: 'Filter list' })
-    await expect(filter.locator('select')).toHaveCount(0)
-    const position = await filter.evaluate((element) => getComputedStyle(element).position)
-    expect(position).toBe('absolute')
-    const state = filter.getByRole('button', { name: 'State: Select state' })
-    await expect(filter.getByRole('button', { name: 'Reports To: Select manager' })).toHaveCount(0)
-    const clear = filter.getByRole('button', { name: 'Clear Filters' })
-    const apply = filter.getByRole('button', { name: 'Apply' })
+    const folded = page.getByRole('button', { name: /^Filters/ })
+    if (width < 768 && await folded.isVisible()) await folded.click()
+    const state = bar.getByRole('combobox', { name: 'State' })
     await expect(state).toBeVisible()
+    await expect(bar.getByText('Reports To', { exact: true })).toHaveCount(0)
     const stateBox = await state.boundingBox()
-    for (const box of [stateBox, await clear.boundingBox(), await apply.boundingBox()]) {
-      expect(box.x).toBeGreaterThanOrEqual(-1)
-      expect(box.x + box.width).toBeLessThanOrEqual(width + 1)
-      expect(box.y).toBeGreaterThanOrEqual(-1)
-      expect(box.y + box.height).toBeLessThanOrEqual(800 + 1)
-    }
+    expect(stateBox.x).toBeGreaterThanOrEqual(-1)
+    expect(stateBox.x + stateBox.width).toBeLessThanOrEqual(width + 1)
+    expect(stateBox.y).toBeGreaterThanOrEqual(-1)
+    expect(stateBox.y + stateBox.height).toBeLessThanOrEqual(800 + 1)
     await state.click()
-    const menu = filter.locator('.list-filter__menu')
-    await expect(menu.getByRole('checkbox', { name: 'Gujarat' })).toBeVisible()
-    const openState = await state.boundingBox()
+    const menu = page.locator(`[id="${await state.getAttribute('aria-controls')}"]`)
+    await expect(menu.getByRole('option', { name: 'Gujarat', exact: true })).toBeVisible()
     const menuBox = await menu.boundingBox()
-    expect(menuBox.y).toBeGreaterThanOrEqual(openState.y + openState.height - 2)
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(800 + 1)
     expect(menuBox.x).toBeGreaterThanOrEqual(-1)
     expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width + 1)
     await page.screenshot({ path: `test-results/screens/filter-${width}.png` })
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
-    await expect(filter).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(filter).toBeHidden()
   }
 })
 

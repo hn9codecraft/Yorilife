@@ -65,7 +65,7 @@ test('the search field stays inside the header on phone, tablet, and desktop', a
     await page.setViewportSize({ width, height: 800 })
     const search = searchBox(page)
     await expect(search).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Notifications (coming soon)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Notifications\b/ })).toBeVisible()
     const bar = await header.boundingBox()
     const field = await search.boundingBox()
     expect(field.x).toBeGreaterThanOrEqual(bar.x - 1)

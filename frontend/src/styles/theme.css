@@ -5276,19 +5276,32 @@ body,
   font-weight: var(--font-weight-medium);
 }
 
-.sidebar-toplink.active,
-.sidebar-link.active,
-.sidebar-group.is-active > .sidebar-group__toggle,
-.is-sidebar-collapsed .sidebar-group.is-active > .sidebar-group__toggle,
-.is-sidebar-collapsed .sidebar-toplink.active {
-  color: var(--color-on-subtle);
-  background-color: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+.sidebar-group.is-active > .sidebar-group__toggle {
+  color: var(--color-nav);
+  background-color: transparent;
+  background-image: none;
   font-weight: var(--font-weight-semibold);
 }
 
+.sidebar-link.active,
+.sidebar-toplink.active,
+.is-sidebar-collapsed .sidebar-toplink.active,
+.is-sidebar-collapsed .sidebar-group.is-active > .sidebar-group__toggle {
+  color: var(--color-on-primary);
+  background-color: transparent;
+  background-image: var(--gradient-gloss), var(--gradient-brand);
+  border-radius: var(--radius-pill);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 18px rgba(16, 40, 80, 0.28);
+}
+
+.sidebar-link.active::before {
+  content: none;
+}
+
 .sidebar-toplink.active .sidebar-group__icon,
-.sidebar-group.is-active > .sidebar-group__toggle .sidebar-group__icon {
-  color: var(--color-link);
+.is-sidebar-collapsed .sidebar-group.is-active > .sidebar-group__toggle .sidebar-group__icon {
+  color: var(--color-on-primary);
 }
 
 .sidebar-link:hover,
@@ -5326,11 +5339,18 @@ body,
 }
 
 .btn-primary:hover,
-.btn-primary:focus-visible,
-.btn-primary:active {
+.btn-primary:focus-visible {
   color: var(--color-on-primary);
   background-color: var(--color-primary-fill-hover);
-  background-image: var(--gradient-gloss), var(--gradient-brand);
+  background-image: var(--gradient-gloss), var(--gradient-brand-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 22px rgba(20, 70, 140, 0.32);
+}
+
+.btn-primary:active {
+  color: var(--color-on-primary);
+  background-color: var(--color-primary-fill-active);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.12)), var(--gradient-brand-active);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.28);
 }
 
 .btn-success {
@@ -5549,9 +5569,21 @@ body,
 }
 
 .stat-card {
+  position: relative;
   border-color: var(--glass-border);
-  box-shadow: var(--glass-highlight), var(--shadow-sm);
+  box-shadow: var(--glass-highlight), var(--shadow-md);
   backdrop-filter: none;
+}
+
+.stat-card[class*="stat-card--tone-"] {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-from), var(--color-surface)),
+      color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-to), var(--color-surface))
+    );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), var(--shadow-md);
 }
 
 .stat-card__number,

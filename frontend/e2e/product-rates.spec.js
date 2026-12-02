@@ -98,6 +98,7 @@ test('super admin adds a rate from December; months use their own rate and past 
   // Bonus list: lock icons only on entry-locked months (Apr–Sep), an open marker on October, a rate tag on December, and the CSV column.
   await page.goto('/sales/bonus-calc?year=2026-27')
   const table = page.getByRole('table', { name: 'Financial Year 2026-27' })
+  await expect(table.locator('thead th', { hasText: 'Apr 2026' })).toBeVisible()
   const monthHeads = await table.locator('thead th').evaluateAll((cells) => {
     const names = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar']
     return cells.map((cell) => {

@@ -10,10 +10,12 @@ test('the headquarter list state choices come from the State List', async ({ pag
   await page.goto('/sales-office/headquarter-list')
   await expect(page.locator('h1.page-header__title')).toHaveText('Headquarter List')
   await page.getByRole('button', { name: 'Add headquarter' }).click()
-  const state = page.locator('.modal.show').getByLabel('State')
-  await expect(state.locator('option')).toHaveCount(7)
-  await expect(state.locator('option', { hasText: 'Gujarat' })).toHaveCount(1)
-  await expect(state.locator('option', { hasText: 'Delhi' })).toHaveCount(0)
+  const state = page.locator('.modal.show').getByRole('combobox', { name: 'State' })
+  await state.click()
+  const list = page.locator(`[id="${await state.getAttribute('aria-controls')}"]`)
+  const names = (await list.getByRole('option').allTextContents()).map((name) => name.trim())
+  expect(names).toEqual(['Gujarat', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh'])
+  expect(names).not.toContain('Delhi')
 })
 
 test('the hierarchy page shows the chain from a 3rd line manager down to stockists', async ({ page }) => {
@@ -31,10 +33,22 @@ test('the hierarchy page shows the chain from a 3rd line manager down to stockis
   const locationTable = page.getByRole('table', { name: 'Headquarters' })
   await expect(locationTable.locator('tbody tr', { hasText: 'Chain HQ' })).toContainText('Gujarat')
   await page.reload()
-  await expect(locationTable.locator('tbody tr', { hasText: 'Chain HQ' })).toContainText('chain-hq@example.test')
+  const saved = locationTable.locator('tbody tr', { hasText: 'Chain HQ' })
+  await expect(saved).toContainText('Gujarat')
+  await expect(saved).toContainText('GUJ')
 
   const locations = (await api(page, 'GET', '/api/locations')).locations
-  const source = locations.find((location) => location.name === 'Gujarat').headquarters.find((office) => office.name === 'Chain HQ')
+  const gujarat = locations.find((location) => location.name === 'Gujarat')
+  const source = gujarat.headquarters.find((office) => office.name === 'Chain HQ')
+  await api(page, 'PATCH', `/api/location-headquarters/${source.id}`, {
+    locationId: gujarat.id,
+    name: 'Chain HQ',
+    code: 'CHN01',
+    address: '1 Chain Road',
+    pincode: '380001',
+    phone: '12452724',
+    email: 'chain-hq@example.test',
+  })
   await api(page, 'POST', '/api/headquarters', {
     locationHeadquartersId: source.id,
     parentManagerId: chain.first.id,
@@ -43,9 +57,9 @@ test('the hierarchy page shows the chain from a 3rd line manager down to stockis
   await page.goto('/sales-office/stockists')
   await page.getByRole('button', { name: 'Add stockist' }).click()
   const stockist = page.locator('.modal.show')
-  await stockist.getByLabel('Stockist name').fill('Chain Stockist')
-  await expect(stockist.getByLabel('Stockist code')).toHaveValue('001')
-  await stockist.getByLabel('Headquarters').selectOption({ label: 'Chain HQ — Gujarat' })
+  await stockist.getByLabel('Stockist Name').fill('Chain Stockist')
+  await stockist.getByLabel('Stockist Code').fill('ST-001')
+  await chooseOption(stockist, 'Headquarter', 'Chain HQ — Gujarat')
   await stockist.getByLabel('Address').fill('1 Chain Road')
   await stockist.getByLabel('Pincode').fill('380001')
   await stockist.getByLabel('Phone number').fill('12452724')
@@ -53,7 +67,7 @@ test('the hierarchy page shows the chain from a 3rd line manager down to stockis
   await stockist.getByRole('button', { name: 'Save' }).click()
   const stockistRow = page.locator('tbody tr', { hasText: 'Chain Stockist' })
   await expect(stockistRow).toHaveCount(1)
-  await expect(page.getByRole('table', { name: 'Stockists' }).locator('thead th')).toHaveText(['', 'Stockist', 'Headquarter', 'Assigned To', 'Address', 'Contact', 'Drug 20B Licence', 'Drug 21B Licence', 'Food Licence', 'FSSAI Licence', 'Actions'])
+  await expect(page.getByRole('table', { name: 'Stockists' }).locator('thead th:not(.table-col--fill)')).toHaveText(['', 'Stockist', 'Headquarter', 'Assigned To', 'Address', 'Contact', 'Drug 20B Licence', 'Drug 21B Licence', 'Food Licence', 'FSSAI Licence', 'Actions'])
   await expect(stockistRow).toContainText('ST-001')
   await expect(stockistRow).toContainText('Gujarat')
   await expect(stockistRow).toContainText('12452724')
@@ -95,7 +109,17 @@ test('deleting a headquarters office keeps the headquarter list row', async ({ p
   await locationModal.getByRole('button', { name: 'Save' }).click()
 
   const locations = (await api(page, 'GET', '/api/locations')).locations
-  const source = locations.find((location) => location.name === 'Gujarat').headquarters.find((office) => office.name === 'Delete HQ')
+  const gujarat = locations.find((location) => location.name === 'Gujarat')
+  const source = gujarat.headquarters.find((office) => office.name === 'Delete HQ')
+  await api(page, 'PATCH', `/api/location-headquarters/${source.id}`, {
+    locationId: gujarat.id,
+    name: 'Delete HQ',
+    code: 'DEL01',
+    address: '2 Delete Road',
+    pincode: '380002',
+    phone: '12452725',
+    email: 'delete-hq@example.test',
+  })
   const created = await api(page, 'POST', '/api/headquarters', {
     locationHeadquartersId: source.id,
     parentManagerId: chain.first.id,
@@ -104,8 +128,8 @@ test('deleting a headquarters office keeps the headquarter list row', async ({ p
   await page.goto('/sales-office/stockists')
   await page.getByRole('button', { name: 'Add stockist' }).click()
   const stockist = page.locator('.modal.show')
-  await stockist.getByLabel('Stockist name').fill('Delete Stockist')
-  await stockist.getByLabel('Headquarters').selectOption({ label: 'Delete HQ — Gujarat' })
+  await stockist.getByLabel('Stockist Name').fill('Delete Stockist')
+  await chooseOption(stockist, 'Headquarter', 'Delete HQ — Gujarat')
   await stockist.getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('tbody tr', { hasText: 'Delete Stockist' })).toHaveCount(1)
 

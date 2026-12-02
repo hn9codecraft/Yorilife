@@ -95,7 +95,7 @@ test('a nested Data Import page activates and expands Sales Office › Data Impo
   await expect(page.locator('.app-header__context')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Search' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Search' })).toHaveAttribute('placeholder', 'Search anything...')
-  await expect(page.getByRole('button', { name: 'Notifications (coming soon)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Notifications\b/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible()
 
   const office = group(page, 'Sales Office')

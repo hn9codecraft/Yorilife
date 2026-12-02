@@ -26,7 +26,7 @@ function useUiStyles() {
       borderRadius: radius.lg,
       padding: space[4],
       ...(Platform.OS === 'web'
-        ? { backdropFilter: 'blur(14px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 10px 24px rgba(15, 32, 48, 0.08)' }
+        ? { backdropFilter: 'blur(22px) saturate(1.6)', WebkitBackdropFilter: 'blur(22px) saturate(1.6)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.55), 0 16px 36px rgba(16, 32, 64, 0.18)' }
         : shadow.sm),
     },
     brandWrap: { alignItems: 'center' },
@@ -104,11 +104,19 @@ function useUiStyles() {
       paddingVertical: space[3],
     },
     badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
       borderWidth: 1,
       borderRadius: radius.pill,
       paddingHorizontal: space[2],
-      paddingVertical: space[0.5],
+      paddingVertical: space[1],
       alignSelf: 'flex-start',
+    },
+    badgeDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
     },
     errorBanner: {
       backgroundColor: colors.dangerBg,
@@ -322,6 +330,7 @@ export function StatusBadge({ status }) {
 
   return (
     <View style={[styles.badge, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+      <View style={[styles.badgeDot, { backgroundColor: tone.fg }]} />
       <AppText size="xs" weight="semibold" color={tone.fg}>{t(`status.${key}`)}</AppText>
     </View>
   )

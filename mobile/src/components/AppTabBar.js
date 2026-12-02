@@ -67,7 +67,7 @@ export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
             onPress={onPress}
-            style={styles.item}
+            style={[styles.item, focused ? { backgroundColor: colors.primary50, borderColor: colors.primary, borderWidth: 1, borderRadius: 14 } : null]}
           >
             <View>
               <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
@@ -108,6 +108,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
     minWidth: 0,
+    marginHorizontal: 2,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
   },
   badge: {
     position: 'absolute',

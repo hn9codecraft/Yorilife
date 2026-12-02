@@ -40,8 +40,11 @@ const light = {
   surface: '#ffffff',
   surfaceMuted: '#f0f4f7',
   surfaceHover: '#f3f8f8',
-  glass: 'rgba(255, 255, 255, 0.86)',
-  glassBorder: 'rgba(255, 255, 255, 0.72)',
+  glass: 'rgba(255, 255, 255, 0.64)',
+  glassBorder: 'rgba(255, 255, 255, 0.86)',
+  pageGradient: 'linear-gradient(165deg, #b7ebe8 0%, #d5e4fb 48%, #efe6f6 100%)',
+  headerFrom: '#0e7c82',
+  headerTo: '#24368f',
   border: '#e3e8ee',
   borderStrong: '#cfd7e1',
   success: '#1f8a5b',
@@ -65,8 +68,6 @@ const light = {
   violet: '#7048c8',
   cyan: '#0b87a6',
   focusRing: 'rgba(36, 174, 177, 0.35)',
-  headerFrom: '#0f5c5e',
-  headerTo: '#24508f',
   controlBg: '#f4fbfb',
   controlBorder: '#b7d6d6',
 }
@@ -107,8 +108,11 @@ const dark = {
   surface: '#172027',
   surfaceMuted: '#1e2932',
   surfaceHover: '#24303a',
-  glass: 'rgba(23, 32, 39, 0.82)',
-  glassBorder: 'rgba(255, 255, 255, 0.14)',
+  glass: 'rgba(12, 20, 38, 0.55)',
+  glassBorder: 'rgba(255, 255, 255, 0.26)',
+  pageGradient: 'linear-gradient(165deg, #0b4c54 0%, #121a36 50%, #221848 100%)',
+  headerFrom: '#0e7c82',
+  headerTo: '#24368f',
   border: '#31404c',
   borderStrong: '#425566',
   success: '#3dbe86',
@@ -132,8 +136,6 @@ const dark = {
   violet: '#a78bfa',
   cyan: '#4cc9e4',
   focusRing: 'rgba(62, 200, 203, 0.35)',
-  headerFrom: '#0f5c5e',
-  headerTo: '#24508f',
   controlBg: '#1b2c36',
   controlBorder: '#3d5a68',
 }
@@ -141,8 +143,7 @@ const dark = {
 function withDerived(base) {
   return {
     ...base,
-    pageGradient: `radial-gradient(520px 280px at -10% -10%, rgba(${base.primaryRgb}, 0.28), transparent 60%), radial-gradient(420px 240px at 110% -8%, rgba(${base.secondaryRgb}, 0.22), transparent 55%), ${base.background}`,
-    buttonGradient: `linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0) 42%), linear-gradient(135deg, ${base.headerFrom} 0%, ${base.headerTo} 100%)`,
+    buttonGradient: `linear-gradient(180deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.08) 42%, rgba(0,0,0,0.12) 100%), linear-gradient(135deg, ${base.headerFrom} 0%, ${base.headerTo} 100%)`,
   }
 }
 

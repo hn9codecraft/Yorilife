@@ -161,40 +161,35 @@
 
   /* Glass and gloss. Used on the shell, cards, menus, modals and headers.
      Scrolling tables stay on a solid surface (see theme.css) so figures stay sharp. */
-  --glass-bg: color-mix(in srgb, var(--color-surface) 84%, transparent);
-  --glass-bg-strong: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  --glass-border: color-mix(in srgb, #ffffff 72%, var(--color-border));
-  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 78%, transparent);
-  --glass-blur: 14px;
-  --glass-saturate: 1.35;
-  --shadow-glass: 0 10px 30px rgba(var(--color-text-rgb), 0.08), var(--glass-highlight);
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-strong: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-blur: 22px;
+  --glass-saturate: 1.65;
+  --shadow-glass: 0 18px 44px rgba(24, 52, 84, 0.14), var(--glass-highlight);
 
   /* Brand gradient is dark enough that white text stays above 4.5:1,
      including the thin gloss highlight painted over it. */
-  --color-primary-fill: #0f5c5e;     /* Glossy primary: white text stays above 4.5:1 */
-  --color-primary-fill-hover: #0c4c4e;
-  --color-primary-fill-active: #0a4042;
+  --color-primary-fill: #0e6e74;     /* Glossy primary: white text stays above 4.5:1 */
+  --color-primary-fill-hover: #12868c;
+  --color-primary-fill-active: #0a555a;
   --color-success-fill: #0f5c3c;
   --color-success-fill-hover: #0c4c32;
   --color-danger-fill: #9d2430;
-  --gradient-brand: linear-gradient(135deg, var(--color-primary-fill) 0%, #1b3d78 58%, #24508f 100%);
+  --gradient-brand: linear-gradient(135deg, #0e7c82 0%, #1a62b0 52%, #24368f 100%);
+  --gradient-brand-hover: linear-gradient(135deg, #12959c 0%, #2174c4 52%, #2e44a6 100%);
+  --gradient-brand-active: linear-gradient(135deg, #0b6368 0%, #154e8c 55%, #1c2c72 100%);
   --gradient-success: linear-gradient(135deg, var(--color-success-fill) 0%, #157a4c 100%);
   --gradient-danger: linear-gradient(135deg, var(--color-danger-fill) 0%, var(--color-danger) 100%);
-  --gradient-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 42%);
+  --gradient-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.08) 42%, rgba(0, 0, 0, 0.1) 100%);
   --gradient-page:
-    radial-gradient(980px 440px at -6% -12%, rgba(var(--color-primary-rgb), 0.20), transparent 58%),
-    radial-gradient(840px 400px at 108% -8%, rgba(var(--color-secondary-rgb), 0.14), transparent 54%),
-    var(--color-background);
-  --gradient-header: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-surface) 78%, transparent),
-    color-mix(in srgb, var(--color-surface) 64%, transparent)
-  );
-  --gradient-sidebar: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-surface) 88%, var(--color-primary) 12%),
-    var(--color-surface)
-  );
+    radial-gradient(760px 440px at 6% -10%, rgba(16, 168, 172, 0.62), transparent 62%),
+    radial-gradient(700px 400px at 98% -4%, rgba(72, 96, 196, 0.42), transparent 58%),
+    radial-gradient(540px 340px at 72% 108%, rgba(36, 174, 177, 0.32), transparent 55%),
+    linear-gradient(165deg, #b7ebe8 0%, #d5e4fb 48%, #efe6f6 100%);
+  --gradient-header: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.36));
+  --gradient-sidebar: linear-gradient(185deg, rgba(255, 255, 255, 0.5) 0%, rgba(183, 232, 230, 0.78) 46%, rgba(198, 214, 246, 0.84) 100%);
 
   /* Icon buttons, the account menu and row actions. Never a light plate on a dark header. */
   --color-control-bg: color-mix(in srgb, var(--color-surface) 88%, var(--color-primary-50));
@@ -202,7 +197,7 @@
   --color-control-border: color-mix(in srgb, var(--color-primary) 32%, var(--color-border-strong));
   --color-control-hover: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
   --color-field-bg: var(--color-surface);
-  --color-menu-bg: color-mix(in srgb, var(--color-surface) 96%, var(--color-primary) 4%);
+  --color-menu-bg: rgba(255, 255, 255, 0.84);
   --color-nav: #243244;             /* Sidebar labels: 12:1 on white */
   --color-nav-icon: #3a4c60;
 
@@ -260,8 +255,8 @@
   --panel-gap: var(--space-5);                  /* one gap between the panels of a page (20px) */
   --stat-card-value-size: 1.25rem;               /* the big figure of every StatCard, one size everywhere (20px) */
   --stat-card-value-line-height: var(--line-height-tight);
-  --stat-card-wash-from: 17%;                    /* StatCard tone wash: tone share at the top left ... */
-  --stat-card-wash-to: 6%;                       /* ... and at the bottom right, mixed into the surface */
+  --stat-card-wash-from: 48%;                    /* StatCard tone wash: tone share at the top left ... */
+  --stat-card-wash-to: 18%;                      /* ... and at the bottom right, mixed into the surface */
   --stat-card-wash-border: 32%;                  /* tone share in the card border */
   --color-violet: #7048c8;                       /* Extra StatCard tones: violet and cyan */
   --color-cyan: #0b87a6;
@@ -451,9 +446,9 @@
   --color-info-text: #b9d0fa;        /* 10.6:1 on surface */
 
   --color-overlay: rgba(0, 0, 0, 0.62);
-  --stat-card-wash-from: 26%;        /* StatCard wash: stronger on dark surfaces so tones stay distinct */
-  --stat-card-wash-to: 9%;
-  --stat-card-wash-border: 45%;
+  --stat-card-wash-from: 64%;
+  --stat-card-wash-to: 30%;
+  --stat-card-wash-border: 72%;
   --color-violet: #a78bfa;
   --color-cyan: #4cc9e4;
 
@@ -461,10 +456,20 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.58);
-  --glass-border: color-mix(in srgb, #ffffff 18%, var(--color-border));
-  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 16%, transparent);
-  --shadow-glass: 0 14px 36px rgba(0, 0, 0, 0.45), var(--glass-highlight);
-  --color-nav: #e8eef6;             /* 13:1 on the dark sidebar */
+  --glass-bg: rgba(12, 22, 40, 0.5);
+  --glass-bg-strong: rgba(10, 18, 36, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.24);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --shadow-glass: 0 20px 48px rgba(0, 0, 0, 0.38), var(--glass-highlight);
+  --gradient-page:
+    radial-gradient(820px 480px at -4% -8%, rgba(28, 196, 202, 0.72), transparent 60%),
+    radial-gradient(740px 440px at 104% -6%, rgba(96, 120, 236, 0.66), transparent 56%),
+    radial-gradient(560px 360px at 58% 112%, rgba(86, 64, 196, 0.45), transparent 52%),
+    linear-gradient(162deg, #0b4c54 0%, #101832 48%, #1c1648 100%);
+  --gradient-header: linear-gradient(180deg, rgba(10, 36, 48, 0.42), rgba(14, 18, 42, 0.34));
+  --gradient-sidebar: linear-gradient(185deg, #0f6e76 0%, #132242 48%, #1b1848 100%);
+  --color-menu-bg: rgba(14, 22, 40, 0.78);
+  --color-nav: #f2f7fb;             /* light text on the teal-to-indigo rail */
   --color-nav-icon: #c9d6e2;
 
   --table-sticky-shadow: rgba(0, 0, 0, 0.28);
