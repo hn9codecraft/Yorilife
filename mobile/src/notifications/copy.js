@@ -1,3 +1,5 @@
+import { formatDate } from '../utils/format.js'
+
 /** Where a notification opens, and which translated sentence to show. */
 
 export const PUSH_CATEGORIES = ['entries', 'announcements', 'profile', 'account', 'deadlines']
@@ -17,6 +19,16 @@ export function notificationCopy(item) {
     return { key: 'notify.password_reset_completed', values: {} }
   }
   return { key: `notify.${item?.type || 'unknown'}`, values: {} }
+}
+
+/** Same as notificationCopy, with ISO dates shown in the active language (9 Dec 2026). */
+export function presentNotification(item, language = 'en') {
+  const copy = notificationCopy(item)
+  if (!copy.values || !copy.values.date) return copy
+  return {
+    ...copy,
+    values: { ...copy.values, date: formatDate(copy.values.date, language) },
+  }
 }
 
 export function notificationRoute(item) {

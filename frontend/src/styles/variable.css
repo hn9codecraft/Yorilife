@@ -148,16 +148,63 @@
   --space-12: 3rem;
 
   /* ---- Radius --------------------------------------------------------- */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-pill: 50rem;
 
   /* ---- Shadows -------------------------------------------------------- */
   --shadow-xs: 0 1px 2px rgba(var(--color-text-rgb), 0.06);
   --shadow-sm: 0 1px 3px rgba(var(--color-text-rgb), 0.08), 0 1px 2px rgba(var(--color-text-rgb), 0.04);
-  --shadow-md: 0 4px 12px rgba(var(--color-text-rgb), 0.08);
-  --shadow-lg: 0 12px 32px rgba(var(--color-text-rgb), 0.12);
+  --shadow-md: 0 8px 24px rgba(var(--color-text-rgb), 0.08);
+  --shadow-lg: 0 18px 44px rgba(var(--color-text-rgb), 0.14);
+
+  /* Glass and gloss. Used on the shell, cards, menus, modals and headers.
+     Scrolling tables stay on a solid surface (see theme.css) so figures stay sharp. */
+  --glass-bg: color-mix(in srgb, var(--color-surface) 84%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 72%, var(--color-border));
+  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 78%, transparent);
+  --glass-blur: 14px;
+  --glass-saturate: 1.35;
+  --shadow-glass: 0 10px 30px rgba(var(--color-text-rgb), 0.08), var(--glass-highlight);
+
+  /* Brand gradient is dark enough that white text stays above 4.5:1,
+     including the thin gloss highlight painted over it. */
+  --color-primary-fill: #0f5c5e;     /* Glossy primary: white text stays above 4.5:1 */
+  --color-primary-fill-hover: #0c4c4e;
+  --color-primary-fill-active: #0a4042;
+  --color-success-fill: #0f5c3c;
+  --color-success-fill-hover: #0c4c32;
+  --color-danger-fill: #9d2430;
+  --gradient-brand: linear-gradient(135deg, var(--color-primary-fill) 0%, #1b3d78 58%, #24508f 100%);
+  --gradient-success: linear-gradient(135deg, var(--color-success-fill) 0%, #157a4c 100%);
+  --gradient-danger: linear-gradient(135deg, var(--color-danger-fill) 0%, var(--color-danger) 100%);
+  --gradient-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 42%);
+  --gradient-page:
+    radial-gradient(980px 440px at -6% -12%, rgba(var(--color-primary-rgb), 0.20), transparent 58%),
+    radial-gradient(840px 400px at 108% -8%, rgba(var(--color-secondary-rgb), 0.14), transparent 54%),
+    var(--color-background);
+  --gradient-header: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface) 78%, transparent),
+    color-mix(in srgb, var(--color-surface) 64%, transparent)
+  );
+  --gradient-sidebar: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface) 88%, var(--color-primary) 12%),
+    var(--color-surface)
+  );
+
+  /* Icon buttons, the account menu and row actions. Never a light plate on a dark header. */
+  --color-control-bg: color-mix(in srgb, var(--color-surface) 88%, var(--color-primary-50));
+  --color-control-fg: var(--color-text);
+  --color-control-border: color-mix(in srgb, var(--color-primary) 32%, var(--color-border-strong));
+  --color-control-hover: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-field-bg: var(--color-surface);
+  --color-menu-bg: color-mix(in srgb, var(--color-surface) 96%, var(--color-primary) 4%);
+  --color-nav: #243244;             /* Sidebar labels: 12:1 on white */
+  --color-nav-icon: #3a4c60;
 
   /* ---- Layout --------------------------------------------------------- */
   --header-height: 64px;
@@ -412,8 +459,13 @@
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.58);
+  --glass-border: color-mix(in srgb, #ffffff 18%, var(--color-border));
+  --glass-highlight: inset 0 1px 0 color-mix(in srgb, #ffffff 16%, transparent);
+  --shadow-glass: 0 14px 36px rgba(0, 0, 0, 0.45), var(--glass-highlight);
+  --color-nav: #e8eef6;             /* 13:1 on the dark sidebar */
+  --color-nav-icon: #c9d6e2;
 
   --table-sticky-shadow: rgba(0, 0, 0, 0.28);
 

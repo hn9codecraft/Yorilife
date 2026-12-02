@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, Platform, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { Stack, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -24,18 +24,12 @@ import {
 } from '@expo-google-fonts/noto-sans-devanagari'
 import { SessionProvider, useSession } from '../src/context/SessionContext.js'
 import { NotificationsProvider } from '../src/context/NotificationsContext.js'
-import { colors } from '../src/theme/tokens.js'
+import { useTheme, ThemeProvider } from '../src/theme/ThemeContext.js'
 import '../src/i18n/index.js'
-
-if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('ylt-root-css')) {
-  const style = document.createElement('style')
-  style.id = 'ylt-root-css'
-  style.textContent = 'html,body,#root{height:100%;height:100dvh;margin:0;padding:0;overflow:hidden;background:#0e1419;}'
-  document.head.appendChild(style)
-}
 
 
 function Gate() {
+  const { colors } = useTheme()
   const { ready, language, token, mustChangePassword } = useSession()
   const segments = useSegments()
   const router = useRouter()
@@ -83,7 +77,8 @@ function Gate() {
   )
 }
 
-export default function RootLayout() {
+function RootFonts() {
+  const { colors, mode } = useTheme()
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
     Poppins_500Medium,
@@ -108,11 +103,21 @@ export default function RootLayout() {
   }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
+    <>
+      <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
       <SessionProvider>
         <Gate />
       </SessionProvider>
+    </>
+  )
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <RootFonts />
+      </ThemeProvider>
     </SafeAreaProvider>
   )
 }

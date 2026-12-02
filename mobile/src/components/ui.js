@@ -1,12 +1,129 @@
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useMemo } from 'react'
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from 'react-i18next'
-import { colors, familyFor, fontSize, fontWeight, radius, shadow, space } from '../theme/tokens.js'
+import { familyFor, fontSize, fontWeight, radius, shadow, space } from '../theme/tokens.js'
+import { useTheme } from '../theme/ThemeContext.js'
 
 export function useLang() {
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage || i18n.language || 'en'
   return language.startsWith('gu') ? 'gu' : language.startsWith('hi') ? 'hi' : 'en'
+}
+
+function useUiStyles() {
+  const { colors } = useTheme()
+  return useMemo(() => StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.background,
+      backgroundImage: colors.pageGradient,
+    },
+    card: {
+      backgroundColor: colors.glass,
+      borderColor: colors.glassBorder,
+      borderWidth: 1,
+      borderRadius: radius.lg,
+      padding: space[4],
+      ...(Platform.OS === 'web'
+        ? { backdropFilter: 'blur(14px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 10px 24px rgba(15, 32, 48, 0.08)' }
+        : shadow.sm),
+    },
+    brandWrap: { alignItems: 'center' },
+    logoPlate: {
+      backgroundColor: colors.logoPlate,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    logoPlateLg: { paddingHorizontal: space[5], paddingVertical: space[3] },
+    logoPlateSm: { paddingHorizontal: space[3], paddingVertical: space[2] },
+    logoLg: { width: 168, height: 44 },
+    logoSm: { width: 120, height: 32 },
+    button: {
+      minHeight: 48,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: space[4],
+    },
+    buttonPrimary: {
+      backgroundColor: colors.primaryFill,
+      backgroundImage: colors.buttonGradient,
+      borderColor: 'transparent',
+      ...(Platform.OS === 'web'
+        ? { boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 8px 16px rgba(15, 92, 94, 0.28)' }
+        : shadow.sm),
+    },
+    buttonInner: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+    iconButton: {
+      minWidth: 44,
+      minHeight: 44,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.controlBg,
+      borderWidth: 1,
+      borderColor: colors.controlBorder,
+    },
+    iconButtonLabeled: {
+      flex: 1,
+      minHeight: 56,
+      paddingVertical: space[2],
+      paddingHorizontal: space[1],
+      gap: space[1],
+    },
+    iconButtonActive: {
+      backgroundColor: colors.primary100,
+      borderColor: colors.primary,
+    },
+    iconButtonLabel: {
+      textAlign: 'center',
+      lineHeight: 16,
+      includeFontPadding: false,
+    },
+    field: { gap: space[1] },
+    fieldLabel: { marginBottom: space[0.5] },
+    inputWrap: {
+      minHeight: 48,
+      borderWidth: 1,
+      borderColor: colors.controlBorder,
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      paddingHorizontal: space[3],
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    inputError: { borderColor: colors.danger },
+    inputDisabled: { opacity: 0.75 },
+    input: {
+      flex: 1,
+      color: colors.text,
+      fontSize: fontSize.lg,
+      paddingVertical: space[3],
+    },
+    badge: {
+      borderWidth: 1,
+      borderRadius: radius.pill,
+      paddingHorizontal: space[2],
+      paddingVertical: space[0.5],
+      alignSelf: 'flex-start',
+    },
+    errorBanner: {
+      backgroundColor: colors.dangerBg,
+      borderColor: colors.danger,
+      borderWidth: 1,
+      borderRadius: radius.md,
+      padding: space[3],
+      gap: space[3],
+    },
+    empty: {
+      paddingVertical: space[10],
+      paddingHorizontal: space[4],
+      alignItems: 'center',
+    },
+  }), [colors])
 }
 
 export function AppText({
@@ -20,9 +137,10 @@ export function AppText({
   color,
   ...rest
 }) {
+  const { colors } = useTheme()
   const language = useLang()
   const tone = color
-    || (heading ? colors.heading : muted ? colors.textMuted : subtle ? colors.textSubtle : colors.text)
+    || (heading ? colors.heading : muted ? colors.textMuted : subtle ? colors.navMuted : colors.text)
   return (
     <Text
       {...rest}
@@ -42,14 +160,17 @@ export function AppText({
 }
 
 export function Screen({ children, style }) {
+  const styles = useUiStyles()
   return <View style={[styles.screen, style]}>{children}</View>
 }
 
 export function Card({ children, style, ...rest }) {
+  const styles = useUiStyles()
   return <View style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
 }
 
 export function BrandMark({ compact = false }) {
+  const styles = useUiStyles()
   return (
     <View style={styles.brandWrap}>
       <View style={[styles.logoPlate, compact ? styles.logoPlateSm : styles.logoPlateLg]}>
@@ -73,16 +194,18 @@ export function AppButton({
   testID,
   icon,
 }) {
+  const { colors } = useTheme()
+  const styles = useUiStyles()
   const language = useLang()
   const palette = variant === 'secondary'
-    ? { bg: colors.secondaryFill, fg: colors.onSecondary, border: colors.secondaryFill }
+    ? { bg: colors.secondaryFill, fg: colors.onSecondary, border: colors.secondaryFill, gloss: false }
     : variant === 'danger'
-      ? { bg: colors.danger, fg: colors.onPrimary, border: colors.danger }
+      ? { bg: colors.danger, fg: colors.onPrimary, border: colors.danger, gloss: false }
       : variant === 'ghost'
-        ? { bg: 'transparent', fg: colors.link, border: 'transparent' }
+        ? { bg: 'transparent', fg: colors.link, border: 'transparent', gloss: false }
         : variant === 'outline'
-          ? { bg: 'transparent', fg: colors.primary, border: colors.borderStrong }
-          : { bg: colors.primary600, fg: colors.onPrimary, border: colors.primary600 }
+          ? { bg: colors.controlBg, fg: colors.link, border: colors.controlBorder, gloss: false }
+          : { bg: colors.primaryFill, fg: colors.onPrimary, border: 'transparent', gloss: true }
 
   return (
     <Pressable
@@ -93,7 +216,12 @@ export function AppButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: palette.bg, borderColor: palette.border, opacity: disabled ? 0.55 : pressed ? 0.88 : 1 },
+        palette.gloss ? styles.buttonPrimary : null,
+        {
+          backgroundColor: palette.bg,
+          borderColor: palette.border,
+          opacity: disabled ? 0.55 : pressed ? 0.88 : 1,
+        },
       ]}
     >
       {loading ? (
@@ -111,6 +239,8 @@ export function AppButton({
 }
 
 export function IconButton({ name, label, onPress, disabled, color, testID, size = 22, labeled = false, active = false }) {
+  const { colors } = useTheme()
+  const styles = useUiStyles()
   const tone = color || colors.primary
   return (
     <Pressable
@@ -150,6 +280,8 @@ export function AppField({
   right,
   multiline,
 }) {
+  const { colors } = useTheme()
+  const styles = useUiStyles()
   return (
     <View style={styles.field}>
       {label ? <AppText size="sm" weight="medium" muted style={styles.fieldLabel}>{label}</AppText> : null}
@@ -176,6 +308,8 @@ export function AppField({
 }
 
 export function StatusBadge({ status }) {
+  const { colors } = useTheme()
+  const styles = useUiStyles()
   const { t } = useTranslation()
   const key = status || 'missing'
   const tone = {
@@ -194,6 +328,8 @@ export function StatusBadge({ status }) {
 }
 
 export function ErrorBanner({ message, onRetry }) {
+  const { colors } = useTheme()
+  const styles = useUiStyles()
   const { t } = useTranslation()
   if (!message) return null
   return (
@@ -205,129 +341,10 @@ export function ErrorBanner({ message, onRetry }) {
 }
 
 export function EmptyState({ message }) {
+  const styles = useUiStyles()
   return (
     <View style={styles.empty}>
       <AppText muted style={{ textAlign: 'center' }}>{message}</AppText>
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: space[4],
-  },
-  brandWrap: {
-    alignItems: 'center',
-  },
-  logoPlate: {
-    backgroundColor: colors.logoPlate,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoPlateLg: {
-    paddingHorizontal: space[5],
-    paddingVertical: space[3],
-  },
-  logoPlateSm: {
-    paddingHorizontal: space[3],
-    paddingVertical: space[2],
-  },
-  logoLg: { width: 168, height: 44 },
-  logoSm: { width: 120, height: 32 },
-  button: {
-    minHeight: 48,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: space[4],
-  },
-  buttonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-  },
-  iconButton: {
-    minWidth: 44,
-    minHeight: 44,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary50,
-    borderWidth: 1,
-    borderColor: colors.primary200,
-  },
-  iconButtonLabeled: {
-    flex: 1,
-    minHeight: 56,
-    paddingVertical: space[2],
-    paddingHorizontal: space[1],
-    gap: space[1],
-  },
-  iconButtonActive: {
-    backgroundColor: colors.primary100,
-    borderColor: colors.primary,
-  },
-  iconButtonLabel: {
-    textAlign: 'center',
-    lineHeight: 14,
-    includeFontPadding: false,
-  },
-  field: {
-    gap: space[1],
-  },
-  fieldLabel: {
-    marginBottom: space[0.5],
-  },
-  inputWrap: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.sm,
-    paddingHorizontal: space[3],
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  inputError: {
-    borderColor: colors.danger,
-  },
-  inputDisabled: {
-    opacity: 0.75,
-  },
-  input: {
-    flex: 1,
-    color: colors.text,
-    fontSize: fontSize.lg,
-    paddingVertical: space[3],
-  },
-  badge: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: space[2],
-    paddingVertical: space[0.5],
-    alignSelf: 'flex-start',
-  },
-  errorBanner: {
-    backgroundColor: colors.dangerBg,
-    borderColor: colors.danger,
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    padding: space[3],
-    gap: space[3],
-  },
-  empty: {
-    paddingVertical: space[10],
-    paddingHorizontal: space[4],
-    alignItems: 'center',
-  },
-})

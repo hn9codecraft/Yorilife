@@ -11,10 +11,12 @@ import { fetchDevices, logoutDevice } from '../../src/api/auth.js'
 import { isAuthFailure } from '../../src/api/errors.js'
 import { changeAppLanguage } from '../../src/i18n/index.js'
 import { initials } from '../../src/utils/format.js'
-import { colors, radius, space } from '../../src/theme/tokens.js'
+import { radius, space } from '../../src/theme/tokens.js'
+import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 
 export default function ProfileScreen() {
+  const { colors, preference, setPreference } = useTheme()
   const { t } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token, user, setLanguage, language, signOut, refreshUser, expireAndHold } = useSession()
@@ -185,7 +187,7 @@ export default function ProfileScreen() {
         >
           <ErrorBanner message={error} />
           <View style={styles.hero}>
-            <View style={styles.avatar}>
+            <View style={[styles.avatar, { backgroundColor: colors.primary50, borderColor: colors.primary200 }]}>
               <AppText heading size="xl" weight="semibold">{initials(name)}</AppText>
             </View>
             <AppText heading size="xl" weight="semibold">{name}</AppText>
@@ -250,13 +252,38 @@ export default function ProfileScreen() {
           </Card>
 
           <Card style={{ gap: space[3] }}>
+            <AppText heading weight="semibold">{t('profile.appearance')}</AppText>
+            <View style={styles.langs}>
+              {['light', 'dark', 'system'].map((mode) => (
+                <Pressable
+                  key={mode}
+                  onPress={() => setPreference(mode)}
+                  style={[
+                    styles.lang,
+                    { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+                    preference === mode && { borderColor: colors.primary, backgroundColor: colors.primary50 },
+                  ]}
+                >
+                  <AppText weight="medium" numberOfLines={1}>
+                    {t(mode === 'light' ? 'profile.appearanceLight' : mode === 'dark' ? 'profile.appearanceDark' : 'profile.appearanceSystem')}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+
+          <Card style={{ gap: space[3] }}>
             <AppText heading weight="semibold">{t('profile.language')}</AppText>
             <View style={styles.langs}>
               {['en', 'gu', 'hi'].map((code) => (
                 <Pressable
                   key={code}
                   onPress={() => onChangeLanguage(code)}
-                  style={[styles.lang, language === code && styles.langActive]}
+                  style={[
+                    styles.lang,
+                    { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+                    language === code && { borderColor: colors.primary, backgroundColor: colors.primary50 },
+                  ]}
                 >
                   <AppText weight="medium">{t(`language.${code}`)}</AppText>
                 </Pressable>
@@ -279,9 +306,7 @@ const styles = StyleSheet.create({
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: colors.primary50,
     borderWidth: 1,
-    borderColor: colors.primary200,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -290,14 +315,9 @@ const styles = StyleSheet.create({
   lang: {
     flex: 1,
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     paddingVertical: space[3],
+    paddingHorizontal: space[1],
     alignItems: 'center',
-    backgroundColor: colors.surfaceMuted,
-  },
-  langActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary50,
   },
 })

@@ -7,12 +7,14 @@ import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../..
 import { useSession } from '../../src/context/SessionContext.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
 import { fetchNotifications, markAllNotificationsRead } from '../../src/api/app.js'
-import { badgeLabel, notificationCopy } from '../../src/notifications/copy.js'
+import { badgeLabel, presentNotification } from '../../src/notifications/copy.js'
 import { formatDate } from '../../src/utils/format.js'
-import { colors, space } from '../../src/theme/tokens.js'
+import { space } from '../../src/theme/tokens.js'
+import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 
 export default function NotificationsScreen() {
+  const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const navigation = useNavigation()
   const router = useRouter()
@@ -73,14 +75,14 @@ export default function NotificationsScreen() {
           <ErrorBanner message={error} onRetry={() => load()} />
           {items.length === 0 ? <EmptyState message={t('notify.empty')} /> : null}
           {items.map((item) => {
-            const copy = notificationCopy(item)
+            const copy = presentNotification(item, language)
             return (
               <Pressable
                 key={item.id}
                 onPress={() => open(item)}
                 accessibilityRole="button"
               >
-                <Card style={[styles.card, !item.read && styles.unread]}>
+                <Card style={[styles.card, !item.read && { borderColor: colors.primary, borderWidth: 1 }]}>
                   <AppText weight="medium">{t(copy.key, { ...copy.values, defaultValue: item.type })}</AppText>
                   {item.createdAt ? <AppText size="xs" muted>{formatDate(item.createdAt, language)}</AppText> : null}
                 </Card>
@@ -95,6 +97,7 @@ export default function NotificationsScreen() {
 }
 
 export function NotificationBellButton() {
+  const { colors } = useTheme()
   const { t } = useTranslation()
   const router = useRouter()
   const { unreadCount } = useNotifications()
@@ -108,7 +111,7 @@ export function NotificationBellButton() {
     >
       <Ionicons name="notifications-outline" size={22} color={colors.heading} />
       {badge ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { backgroundColor: colors.danger }]}>
           <AppText size="xs" weight="semibold" color={colors.textInverse}>{badge}</AppText>
         </View>
       ) : null}
@@ -120,7 +123,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space[4], gap: space[3] },
   card: { gap: space[1] },
-  unread: { borderColor: colors.primary, borderWidth: 1 },
   bell: { marginRight: space[3], padding: space[1] },
   badge: {
     position: 'absolute',
@@ -130,7 +132,6 @@ const styles = StyleSheet.create({
     height: 16,
     paddingHorizontal: 3,
     borderRadius: 8,
-    backgroundColor: colors.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
