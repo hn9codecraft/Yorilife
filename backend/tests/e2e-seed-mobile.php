@@ -59,6 +59,8 @@ try {
     if ($employeeIds !== []) {
         $in = implode(',', $employeeIds);
         $pdo->exec("DELETE FROM app_entry_comments WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
+        $pdo->exec("DELETE FROM bonus_calc_lines WHERE sales_employee_id IN ($in)");
+        $pdo->exec("DELETE FROM bonus_calc_rows WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM app_month_entries WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM app_profile_change_requests WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM sales_employee_managers WHERE employee_id IN ($in) OR manager_employee_id IN ($in)");
@@ -106,7 +108,7 @@ try {
     $products = [
         ['Yori Tablet', 'YE26-TAB', '120.00', '90.00', '80.00', '20+10', '80.00'],
         ['Yori Syrup', 'YE26-SYR', '90.00', '70.00', '60.00', '10+2', '60.00'],
-        ['Yori Capsule', 'YE26-CAP', '150.00', '110.00', '100.00', null, '100.00'],
+        ['Yori Capsule', 'YE26-CAP', '150.00', '110.00', '100.00', '10+5', '100.00'],
     ];
     $productIds = [];
     foreach ($products as $row) {
@@ -198,6 +200,7 @@ try {
         $fixtureAt,
         $fixtureAt,
     ]);
+    $noticeId = (int) $pdo->lastInsertId();
     $insertAnnouncement->execute([
         'YE26 New packing for Yori Syrup',
         '<p>Yori Syrup now ships in a 10x10 pack. Rates are unchanged for October.</p>',
@@ -215,6 +218,53 @@ try {
     $insertNote->execute([$userId, 'reminder_day3', json_encode(['financialYear' => '2026-27', 'month' => 10], JSON_UNESCAPED_UNICODE), $fixtureAt]);
     $insertNote->execute([$userId, 'entry_rejected', json_encode(['entryId' => $rejectedId, 'stockistId' => $stockistB, 'productId' => $tab], JSON_UNESCAPED_UNICODE), $fixtureAt]);
     $insertNote->execute([$userId, 'entry_comment', json_encode(['entryId' => $rejectedId], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+    $insertNote->execute([$userId, 'announcement_published', json_encode(['announcementId' => $noticeId, 'title' => 'YE26 Submit October figures by 5 November'], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+
+    // The approved capsule is also on Bonus Calc, with an office-only Extra Qty.
+    // Sec. Qty 5.00 and Closing Stock 1.00 match the app. Scheme 10+5, PTS 100.
+    $pdo->prepare(
+        'INSERT INTO bonus_calc_rows (financial_year, sales_employee_id, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    )->execute(['2026-27', $employeeId, $fixtureAt, $fixtureAt]);
+    $pdo->prepare(
+        'INSERT INTO bonus_calc_lines (
+            financial_year, sales_employee_id, month, stockist_id, product_id,
+            product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
+            sec_qty, extra_qty, closing_stock, created_at, updated_at
+        ) VALUES (?, ?, 10, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        '2026-27', $employeeId, $stockistA, $cap,
+        'Yori Capsule', '10x10', '150.00', '110.00', '100.00', '10+5', '100.00',
+        '5.00', '2.00', '1.00', $fixtureAt, $fixtureAt,
+    ]);
+
+    $pdo->prepare(
+        'INSERT INTO app_profile_change_requests (sales_employee_id, user_id, status, fields, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $employeeId,
+        $userId,
+        'pending',
+        json_encode(['phone' => ['from' => '9000000022', 'to' => '9876543210']], JSON_UNESCAPED_UNICODE),
+        $fixtureAt,
+        $fixtureAt,
+    ]);
+
+    $pdo->prepare(
+        'INSERT INTO app_notification_preferences (user_id, category, push_enabled, updated_at) VALUES (?, ?, 0, ?)'
+    )->execute([$userId, 'entries', $fixtureAt]);
+
+    $pdo->prepare(
+        'INSERT INTO api_tokens (user_id, name, token_hash, token_prefix, expires_at, last_used_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $userId,
+        'Office tablet',
+        hash('sha256', 'ye26-office-tablet-fixture'),
+        'ylt_tab',
+        '2027-06-01 00:00:00',
+        $fixtureAt,
+        $fixtureAt,
+    ]);
 
     fwrite(STDOUT, "Seeded YE-26 mobile fixture in {$database}.\n");
     fwrite(STDOUT, 'Login: ' . YE26_EMAIL . " (must change password on first sign-in)\n");

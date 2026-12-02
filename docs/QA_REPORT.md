@@ -69,7 +69,26 @@ Result is **pass** when an automated test asserts it. The fix is the commit that
 | Languages | Compare English, Gujarati, and Hindi key trees. | Same keys, including the new home and photo sentences. | Pass — `keys.test.js` |
 | Photo file rules | JPEG under 5 MB, a GIF, a JPEG over 5 MB. | Accept, reject type, reject size. | Pass — `photo.test.js` |
 | Entry window copy | Days 1–5, a rejected product that can still be edited, nothing editable, locked. | Submit, between, read-only, locked. | Pass — `window.test.js` |
-| ERP screens in the browser | Sign in and walk announcements, approvals, auth, Bonus Calc, dashboard, employees, import, products, rates, search, sidebar, theme, users. | Pages render, light and dark, 1024 and 1280 on the approval screens. | Pass — Playwright, 73 tests (one users test timed out once under load and passed alone) |
+| ERP screens in the browser | Sign in and walk announcements, approvals, auth, Bonus Calc, dashboard, employees, import, products, rates, search, sidebar, theme, users. | Pages render, light and dark, 1024 and 1280 on the approval screens. | 72 passed. `products.spec.js` export check failed: after searching `yc-1` the table's single empty-state row was counted, and Export stayed disabled. Users management timed out once under load and passed on its own. |
+
+## Paired screenshots
+
+One fixture in `yorilife_erp_test`, clock 3 Nov 2026 so October 2026 is the open month. Employee Meera Shah (`BO-YE26`), manager Kiran Patel, stockists Jay Medico (`YE26-STK1`) and City Pharma (`YE26-STK2`). Products Yori Tablet, Yori Syrup, and Yori Capsule. Files are in `/opt/cursor/artifacts/qa-pairs/`. Each name below has a `-light` and a `-dark` file.
+
+| App screen | ERP screen | Values that match |
+| --- | --- | --- |
+| `app-home` | `erp-dashboard` | Meera Shah, October 2026. Dashboard Sec. Qty 5 and Closing Stock Value ₹100.00 are the approved capsule. Sec. Sales Value ₹133.33. |
+| `app-entry` and `app-entry-draft` | `erp-approvals` | Jay Medico, Yori Tablet, Draft, Sec. Qty 12.00, Closing Stock 3.00. |
+| `app-entry-submitted` | `erp-approvals` | Jay Medico, Yori Syrup, Submitted, Sec. Qty 8.00, Closing Stock 2.00. |
+| `app-entry-approved` and `app-team-detail` | `erp-approvals` and `erp-bonus-calc` | Jay Medico, Yori Capsule, Approved, Sec. Qty 5.00, Closing Stock 1.00. Bonus Calc also shows office-only Extra Qty 2.00, PTS 100, scheme 10+5, Sec. Total ₹333.33, Extra Value ₹200.00, Sec. Sales ₹133.33, Closing Stock Value ₹100.00. |
+| `app-entry-rejected` | `erp-approvals` | City Pharma, Yori Tablet, Rejected, Sec. Qty 4.00, Closing Stock 2.00. Comment from Kiran Patel: "Please recount closing stock for City Pharma." Resubmit until 5 Nov 2026. |
+| `app-team` | `erp-approvals` | Meera Shah, October, counts 1 submitted, 1 rejected, 1 approved, 2 draft. |
+| `app-notifications` | `erp-announcement` and `erp-approvals` | Notice "YE26 Submit October figures by 5 November" and the rejection comment. |
+| `app-announcements` and `app-announcement-detail` | `erp-announcement` | Title "YE26 Submit October figures by 5 November", body asking for October Sec. Qty and Closing Stock, published 2 Nov 2026. |
+| `app-profile` | `erp-app-users` and `erp-profile-requests` | Meera Shah, BO-YE26, ye26.mobile@example.test. Pending phone change 9000000022 → 9876543210. |
+| `app-devices` | `erp-app-users` | The same app login, with this browser plus the seeded "Office tablet". |
+| `app-push-mute` | No ERP screen | Entries push is off. Announcements, Profile, Account, and Reminders stay on. The in-app list still has the four notices. |
+| `app-appearance`, `app-language`, `app-login`, `app-forgot-password`, `app-new-password` | No shared business row | Login id on the sign-in screen is ye26.mobile@example.test. Forced password change is the screen before Home. |
 
 ## Not tested, and why
 
