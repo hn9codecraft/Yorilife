@@ -39,7 +39,13 @@ A store-ready or installable APK/IPA is not created from this folder alone. You 
 2. From `mobile/`, run `npx eas-cli build --profile preview --platform android` for an APK you can install, and the same with `--platform ios` for a cloud iOS build (no Mac required).
 3. Production store builds also need the company Apple Developer and Google Play accounts, plus a public HTTPS API.
 
-Do not put API secrets in the app. Only the public API URL is needed.
+Do not put API secrets in the app. Only the public API URL, and optionally the public Expo project id, are needed.
+
+## Notifications and push
+
+The Home bell and the Home tab badge open the notification list. Tap a row to open the entry, the announcement, or Profile, and to mark it read. Profile → Push notifications can mute a category. The list still records it.
+
+Push registration runs after sign-in and is removed on sign-out of this device. It does nothing until `EXPO_PUBLIC_EAS_PROJECT_ID` is set (see `.env.example`). The API sends a push only when `EXPO_PUSH_ENABLED=true`. FCM and APNs keys are configured in the Expo project, not in this repo. Android Expo Go cannot receive remote pushes on this SDK; iOS Expo Go can, and an Android development build can, without a store account. The in-app list works either way.
 
 ## Phone test of the submit and approval loop (Expo Go)
 
@@ -56,4 +62,5 @@ Use the **test** database only. Passwords live in `backend/tests/e2e-seed-mobile
 6. In the ERP (signed in as an admin, with the same test API and the same test date in the approval window), open **App Administration → App Approvals**, open that employee, and Approve. Extra Qty on the Bonus Calc line is left as the office entered it.
 7. Pull to refresh in the app. The badge becomes Approved and the manager's comment, if any, is read-only.
 8. As the manager in the app (Team tab), open the employee. The quantities cannot be edited. A comment notifies the employee.
-9. Profile → Devices signs out one phone and leaves the other signed in. Sign out on this device revokes this phone's token.
+9. Profile → Devices signs out one phone and leaves the other signed in. Sign out on this device revokes this phone's token and its push registration.
+10. Open the bell on Home. The list is in the language chosen in Profile. Pull to refresh. Mark all read clears the badge. With no Expo project id, the list still fills and no push token is registered.

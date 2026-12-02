@@ -9,10 +9,10 @@ Yorilife/
 └── docs/       Sprint plan, architecture, data model
 ```
 
-Current status: **Yorilife Team Phase 2 (submit and approval) is in review.** Sprints 1–5, Bonus Calc, product rates, the 15th entry lock, Announcements, and App Administration are already on `main`.
+Current status: **Yorilife Team Phase 3 (notifications) is in review**, stacked on Phase 2. Sprints 1–5, Bonus Calc, product rates, the 15th entry lock, Announcements, and App Administration are already on `main`.
 - **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Super Admins and Admins can manage users. The phone app uses a bearer device token.
 - **Business screens:** Headquarters, managers, stockists, catalogue terms, products, the Master Product Sheet and Bonus Calc are saved in MySQL. App Administration reviews what employees submit in the Yorilife Team app. Announcements (admin) and data import are built.
-- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product. The immediate manager, or Super Admin if there is none, approves or rejects in **App Administration → App Approvals**. Approved figures land on the Bonus Calc line for that stockist, product and month. Extra Qty stays office-only. A manager can view the team in the app and comment; they cannot change the employee's numbers. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
+- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product. The immediate manager, or Super Admin if there is none, approves or rejects in **App Administration → App Approvals**. Approved figures land on the Bonus Calc line for that stockist, product and month. Extra Qty stays office-only. A manager can view the team in the app and comment; they cannot change the employee's numbers. The phone has a notification list (English, Gujarati, Hindi) and can register for Expo push. The ERP header bell shows office notices for the signed-in user. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
 - **Where the details are:**
   - architecture and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md);
   - status and open decisions: [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md);
@@ -90,17 +90,47 @@ Vite proxies `/api/*` to `http://localhost:8000`, so the browser sees one origin
 
 The auth and user endpoints are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#authentication--authorization).
 
+## Daily jobs
+
+Three commands are safe to run again: a second run does not insert the same notification twice, and retention only marks rows that are not archived yet. Nothing below is installed on a machine by this repository. Set it up on the office PC or the server when you are ready.
+
+Run them from `backend/`, with the same `.env` the API uses. PHP is often not on `PATH` on the Laragon PC; use `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe`.
+
+| Command | When | What it does |
+| --- | --- | --- |
+| `php bin/app-deadlines.php` | Once a day, about 06:00 IST | Day-3 and day-5 submit reminders, missed-submit notices to Super Admin, escalation from 00:00 IST on day 11, and the month-lock notice |
+| `php bin/announcements-tick.php` | Every minute | Publishes scheduled announcements and notifies the app once |
+| `php bin/archive-retention.php` | Once a day (for example 02:00 IST) | Marks old audit rows archived. Refuses a database whose name ends in `_test` |
+
+The month stays open through the 15th (inclusive). The lock starts at 00:00 IST on the 16th. The 06:00 job on the 15th tells people that today is the last day. If that run is missed, the next run tells them the month is locked, still only once.
+
+**Windows Task Scheduler** (the PC clock set to India time):
+
+1. Create a task, **Daily**, 06:00. Action: start the PHP exe above. Add arguments `bin\app-deadlines.php`. Start in `C:\laragon\www\Yorilife\backend`.
+2. Create a task, **Daily**, repeat every **1 minute** for a duration of **1 day**. Action arguments `bin\announcements-tick.php`. Same start-in folder.
+3. Create a task, **Daily**, 02:00. Action arguments `bin\archive-retention.php`. Same start-in folder.
+
+**cron**, when the server clock is UTC (06:00 IST is 00:30 UTC, 02:00 IST is 20:30 UTC):
+
+```
+30 0 * * * cd /path/to/Yorilife/backend && php bin/app-deadlines.php >> /var/log/yorilife-deadlines.log 2>&1
+* * * * * cd /path/to/Yorilife/backend && php bin/announcements-tick.php >> /var/log/yorilife-announcements.log 2>&1
+30 20 * * * cd /path/to/Yorilife/backend && php bin/archive-retention.php >> /var/log/yorilife-retention.log 2>&1
+```
+
+When the server clock is already `Asia/Kolkata`, use `0 6`, `* * * * *`, and `0 2` instead of the UTC times above.
+
 For Apache, point the document root at `backend/public/`; the included `.htaccess` routes everything to `index.php`. In production, serve the web app and `/api` from **the same HTTPS domain**, and set `APP_ENV=production`, which turns on Secure cookies.
 
 ## Tests
 
 | Command | What it runs | Needs |
 | ------- | ------------ | ----- |
-| `cd backend && php vendor/bin/phpunit` | 193 API and unit tests, including the mobile submit and approval loop, against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
+| `cd backend && php vendor/bin/phpunit` | 200 API and unit tests, including notifications, dedupe and the 5/5/15 dates, against a PHP server it starts on :8099 | MySQL + `yorilife_erp_test` |
 | `cd frontend && npm run lint` | oxlint | — |
 | `cd frontend && npm run build` | Production build | — |
-| `cd frontend && npm run test:unit` | 132 Node unit tests, including Bonus Calc values on the approval screen | — |
-| `cd mobile && npm test` | Node tests for the app's submit and session error guards | — |
+| `cd frontend && npm run test:unit` | 134 Node unit tests, including the header bell links | — |
+| `cd mobile && npm test` | 7 Node tests: submit guards and the notification list in English, Gujarati and Hindi | — |
 | `cd frontend && npm run test:e2e` | 26 browser tests in Chrome: login, logout, expiry, route protection, user management, Sprint 2 regression, 7 viewport widths. Starts an isolated API (:8098, test DB) and Vite (:5174) | MySQL, Chrome; set `PHP_BIN` if `php` isn't on PATH |
 
 The test suites **wipe users in the test database** before each test. They refuse to run unless the database name ends in `_test`, and they never touch `yorilife_erp`.

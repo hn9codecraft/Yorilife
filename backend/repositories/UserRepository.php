@@ -114,6 +114,17 @@ final class UserRepository
         return $stmt->fetch() ?: null;
     }
 
+    /** @return list<int> */
+    public function activeAppUserIds(): array
+    {
+        $stmt = $this->pdo()->prepare(
+            "SELECT id FROM users WHERE status = 'active' AND sales_employee_id IS NOT NULL ORDER BY id",
+        );
+        $stmt->execute();
+
+        return array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+    }
+
     /** @return list<array<string, mixed>> */
     public function listActiveByRole(string $roleSlug): array
     {

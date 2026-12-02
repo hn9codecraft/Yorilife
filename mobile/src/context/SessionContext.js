@@ -5,6 +5,7 @@ import { saveDraft, submitEntry } from '../api/app.js'
 import { ApiError } from '../api/client.js'
 import { clearToken, loadToken, saveToken } from '../storage/secureStore.js'
 import { loadLanguage, saveLanguage } from '../storage/preferences.js'
+import { forgetDevicePush, registerDevicePush } from '../push/registerPush.js'
 
 async function replayHeld(token, retry) {
   if (!retry?.body) return null
@@ -44,6 +45,7 @@ export function SessionProvider({ children }) {
           if (cancelled) return
           setUser(me)
           setMustChangePassword(Boolean(me?.mustChangePassword))
+          registerDevicePush(storedToken)
         } catch (error) {
           if (cancelled) return
           if (error instanceof ApiError && error.status === 401) {
@@ -88,6 +90,9 @@ export function SessionProvider({ children }) {
     setTokenState(result.token)
     setUser(result.user)
     setMustChangePassword(Boolean(result.mustChangePassword || result.user?.mustChangePassword))
+    if (!result.mustChangePassword && !result.user?.mustChangePassword) {
+      registerDevicePush(result.token)
+    }
     return result
   }, [pendingRetry])
 
@@ -116,6 +121,7 @@ export function SessionProvider({ children }) {
 
   const signOut = useCallback(async () => {
     const current = token
+    await forgetDevicePush(current)
     try {
       if (current) await logoutRequest(current)
     } catch {

@@ -113,7 +113,17 @@ final class AppAuthService
 
     public function logout(array $user, string $plainToken): void
     {
+        $tokenId = null;
+        if ($plainToken !== '' && str_starts_with($plainToken, 'ylt_')) {
+            $row = (new \App\Repositories\ApiTokenRepository())->findByHash(hash('sha256', $plainToken));
+            if ($row !== null && (int) $row['user_id'] === (int) $user['id']) {
+                $tokenId = (int) $row['id'];
+            }
+        }
         $this->tokens->revokePlain($plainToken, (int) $user['id']);
+        if ($tokenId !== null) {
+            $this->notifications->revokePushTokensForApiToken((int) $user['id'], $tokenId, UtcTime::now());
+        }
         AuditLogger::record([
             'module' => 'app',
             'action' => 'logout',
@@ -130,8 +140,10 @@ final class AppAuthService
         if ($id < 1) {
             throw HttpException::validation(['tokenId' => 'Choose a device to sign out.']);
         }
+        $result = $this->tokens->revoke($user, $id);
+        $this->notifications->revokePushTokensForApiToken((int) $user['id'], $id, UtcTime::now());
 
-        return $this->tokens->revoke($user, $id);
+        return $result;
     }
 
     /** @return array<string, mixed> */

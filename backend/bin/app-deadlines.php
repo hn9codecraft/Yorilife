@@ -9,7 +9,9 @@ declare(strict_types=1);
  *   php bin/app-deadlines.php
  *
  * Sends day-3 and day-5 submit reminders, notifies Super Admin of missed
- * day-5 submissions, and escalates unapproved items after day 10.
+ * day-5 submissions, escalates unapproved items from 00:00 IST on day 11,
+ * and sends the month-lock notice once on or after the 15th. Safe to run
+ * again the same day: each event is recorded once.
  */
 
 use App\Services\AppDeadlineService;
@@ -24,12 +26,13 @@ restore_exception_handler();
 try {
     $result = (new AppDeadlineService())->run();
     fwrite(STDOUT, sprintf(
-        "[%s UTC] remindersDay3: %d, remindersDay5: %d, missedSubmit: %d, escalated: %d (month %s / %s)\n",
+        "[%s UTC] remindersDay3: %d, remindersDay5: %d, missedSubmit: %d, escalated: %d, monthLocked: %d (month %s / %s)\n",
         gmdate('Y-m-d H:i:s'),
         $result['remindersDay3'],
         $result['remindersDay5'],
         $result['missedSubmit'],
         $result['escalated'],
+        $result['monthLocked'],
         $result['financialYear'],
         $result['month'],
     ));

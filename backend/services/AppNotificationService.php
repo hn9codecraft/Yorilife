@@ -19,34 +19,68 @@ final class AppNotificationService
     ) {
     }
 
-    /** @param array<string, mixed> $payload */
-    public function notify(int $userId, string $type, array $payload = []): int
+    /**
+     * Stores the in-app row, then tries push. A repeated dedupe key is a no-op
+     * (no second row, no second push). Push errors never undo the row.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function notify(int $userId, string $type, array $payload = [], ?string $dedupeKey = null): int
     {
+        if ($userId < 1) {
+            return 0;
+        }
+        if ($dedupeKey !== null && $dedupeKey !== '' && $this->records->existsDedupe($userId, $dedupeKey)) {
+            return 0;
+        }
         $now = UtcTime::now();
-        $id = $this->records->insert($userId, $type, $payload, $now);
-        $this->push->notifyUser($userId, $type, $payload);
+        try {
+            $id = $this->records->insert($userId, $type, $payload, $now, $dedupeKey !== '' ? $dedupeKey : null);
+        } catch (\PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                return 0;
+            }
+            throw $e;
+        }
+        try {
+            $this->push->notifyUser($userId, $type, $payload);
+        } catch (\Throwable) {
+            // The in-app row is the record of the event. Push is best-effort.
+        }
 
         return $id;
     }
 
-    /** @param list<int> $userIds */
-    public function notifyMany(array $userIds, string $type, array $payload = []): void
+    /**
+     * @param list<int> $userIds
+     * @param array<string, mixed> $payload
+     */
+    public function notifyMany(array $userIds, string $type, array $payload = [], ?string $dedupeKey = null): void
     {
         foreach (array_unique(array_map('intval', $userIds)) as $userId) {
             if ($userId > 0) {
-                $this->notify($userId, $type, $payload);
+                $this->notify($userId, $type, $payload, $dedupeKey);
             }
         }
     }
 
-    /** @return list<array<string, mixed>> */
-    public function list(array $user, array $query): array
+    /**
+     * @param list<string>|null $types
+     * @return list<array<string, mixed>>
+     */
+    public function list(array $user, array $query, ?array $types = null): array
     {
         $unread = isset($query['unread']) && (string) $query['unread'] === '1';
         $limit = isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50;
-        $rows = $this->records->listForUser((int) $user['id'], $limit, $unread);
+        $rows = $this->records->listForUser((int) $user['id'], $limit, $unread, $types);
 
         return array_map($this->present(...), $rows);
+    }
+
+    /** @param list<string>|null $types */
+    public function unreadCount(array $user, ?array $types = null): int
+    {
+        return $this->records->unreadCount((int) $user['id'], $types);
     }
 
     public function markRead(array $user, int $id): array
@@ -56,11 +90,49 @@ final class AppNotificationService
         return ['id' => $id, 'read' => true];
     }
 
-    public function markAllRead(array $user): array
+    /** @param list<string>|null $types */
+    public function markAllRead(array $user, ?array $types = null): array
     {
-        $count = $this->records->markAllRead((int) $user['id'], UtcTime::now());
+        $count = $this->records->markAllRead((int) $user['id'], UtcTime::now(), $types);
 
         return ['read' => $count];
+    }
+
+    /** @return list<array{category: string, pushEnabled: bool}> */
+    public function preferences(array $user): array
+    {
+        $muted = [];
+        foreach ($this->records->preferences((int) $user['id']) as $row) {
+            if ((int) $row['push_enabled'] !== 1) {
+                $muted[(string) $row['category']] = true;
+            }
+        }
+        $out = [];
+        foreach (array_keys(NotificationCatalog::CATEGORIES) as $category) {
+            $out[] = ['category' => $category, 'pushEnabled' => !isset($muted[$category])];
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, mixed> $input */
+    public function savePreference(array $user, array $input): array
+    {
+        $errors = [];
+        Input::onlyFields($input, ['category', 'pushEnabled'], $errors);
+        $category = is_string($input['category'] ?? null) ? $input['category'] : '';
+        if (!isset(NotificationCatalog::CATEGORIES[$category])) {
+            $errors['category'] = 'Choose a notification category.';
+        }
+        if (!is_bool($input['pushEnabled'] ?? null)) {
+            $errors['pushEnabled'] = 'Choose whether push is on.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $this->records->savePreference((int) $user['id'], $category, (bool) $input['pushEnabled'], UtcTime::now());
+
+        return ['category' => $category, 'pushEnabled' => (bool) $input['pushEnabled']];
     }
 
     public function registerPushToken(array $user, array $input, ?int $apiTokenId = null): array

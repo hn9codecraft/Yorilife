@@ -54,6 +54,12 @@
         {
           "photosPermission": "Yorilife Team uses your photo to update your profile picture."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1a7f81"
+        }
       ]
     ],
     "extra": {

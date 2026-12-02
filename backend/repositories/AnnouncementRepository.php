@@ -188,6 +188,23 @@ final class AnnouncementRepository extends Repository
         return array_map('intval', array_column($this->many("SELECT id FROM announcements WHERE status = 'published' AND deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at, id", [$now]), 'id'));
     }
 
+    /**
+     * Published in the last two days. The tick notifies these again; the
+     * dedupe key makes a repeat a no-op and repairs a crash after publish.
+     *
+     * @return list<int>
+     */
+    public function recentlyPublished(string $now): array
+    {
+        return array_map('intval', array_column($this->many(
+            "SELECT id FROM announcements
+             WHERE status = 'published' AND deleted_at IS NULL
+               AND published_at IS NOT NULL AND published_at >= DATE_SUB(?, INTERVAL 2 DAY)
+             ORDER BY id",
+            [$now],
+        ), 'id'));
+    }
+
     // ---- Attachments --------------------------------------------------------
 
     /** @return list<array<string, mixed>> */
