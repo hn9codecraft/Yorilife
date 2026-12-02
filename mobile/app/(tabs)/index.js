@@ -87,7 +87,7 @@ export default function HomeScreen() {
               <Deadline label={t('home.approveBy')} value={formatDate(month?.approveDeadline, language)} />
               <Deadline label={t('home.lockBy')} value={formatDate(month?.entryLockDate, language)} />
             </View>
-            <AppButton title={t('home.goToEntry')} onPress={() => router.push('/(tabs)/entry')} variant="outline" />
+            <AppButton title={t('home.goToEntry')} onPress={() => router.push('/(tabs)/entry')} />
           </Card>
 
           <View style={styles.stats}>

@@ -5214,483 +5214,95 @@ legend.form-label {
   padding: var(--space-4);
 }
 
-/* ==========================================================================
-   7. Enterprise surface — glass shell, glossy actions, crisp data.
-   Loaded last so these colours win over Bootstrap's native button face
-   and over earlier component rules. Tokens live in variable.css.
-   Blur is limited to the shell, cards, menus, modals and headers.
-   Tables, inputs and figures stay on a solid surface.
-   ========================================================================== */
-
-body,
-.app-shell {
-  background-color: var(--color-background);
-  background-image: var(--gradient-page);
-  background-attachment: fixed;
-}
-
-.app-sidebar {
-  background-color: var(--glass-bg-strong);
-  background-image: var(--gradient-sidebar);
-  border-right-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-}
-
-.app-header {
-  background-color: transparent;
-  background-image: var(--gradient-header);
-  border-bottom-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-}
-
-.app-header::before {
-  height: 3px;
-  background-image: var(--gradient-brand);
-}
-
-.app-footer {
-  background-color: var(--glass-bg-strong);
-  background-image: none;
-  border-top-color: var(--glass-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-}
-
-/* Sidebar copy stays at body strength. Muted grey failed contrast on the dark rail. */
-.sidebar-group__toggle,
-.sidebar-toplink,
-.sidebar-subgroup__toggle,
-.sidebar-link,
-.sidebar-group__empty-label {
-  color: var(--color-nav);
-}
-
-.sidebar-group__icon,
-.sidebar-group__chevron {
-  color: var(--color-nav-icon);
-}
-
-.sidebar-link,
-.sidebar-subgroup__toggle {
-  font-weight: var(--font-weight-medium);
-}
-
-.sidebar-group.is-active > .sidebar-group__toggle {
-  color: var(--color-nav);
-  background-color: transparent;
-  background-image: none;
-  font-weight: var(--font-weight-semibold);
-}
-
-.sidebar-link.active,
-.sidebar-toplink.active,
-.is-sidebar-collapsed .sidebar-toplink.active,
-.is-sidebar-collapsed .sidebar-group.is-active > .sidebar-group__toggle {
-  color: var(--color-on-primary);
-  background-color: transparent;
-  background-image: var(--gradient-gloss), var(--gradient-brand);
-  border-radius: var(--radius-pill);
-  font-weight: var(--font-weight-semibold);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 18px rgba(16, 40, 80, 0.28);
-}
-
-.sidebar-link.active::before {
-  content: none;
-}
-
-.sidebar-toplink.active .sidebar-group__icon,
-.is-sidebar-collapsed .sidebar-group.is-active > .sidebar-group__toggle .sidebar-group__icon {
-  color: var(--color-on-primary);
-}
-
-.sidebar-link:hover,
-.sidebar-subgroup__toggle:hover,
-.sidebar-group__toggle:hover,
-.sidebar-toplink:hover {
-  color: var(--color-heading);
-  background-color: var(--color-control-hover);
-}
-
-/* Kill the native light button face (Chrome paints it in dark mode when
-   appearance stays "button" and the fill is transparent or variable-only). */
+/* Dark mode: the browser's native button face was painting header icons,
+   the account menu and row actions as white plates. Drop that face and
+   keep the existing surface colours. Sidebar labels use body text so they
+   stay readable on the dark rail. */
 .btn {
   appearance: none;
   -webkit-appearance: none;
 }
 
-.btn-primary {
-  --bs-btn-color: var(--color-on-primary);
-  --bs-btn-bg: var(--color-primary-fill);
-  --bs-btn-border-color: transparent;
-  --bs-btn-hover-color: var(--color-on-primary);
-  --bs-btn-hover-bg: var(--color-primary-fill-hover);
-  --bs-btn-hover-border-color: transparent;
-  --bs-btn-active-bg: var(--color-primary-fill-active);
-  --bs-btn-active-border-color: transparent;
-  --bs-btn-disabled-color: var(--color-on-primary);
-  --bs-btn-disabled-bg: var(--color-primary-fill);
-  --bs-btn-disabled-border-color: transparent;
-  color: var(--color-on-primary);
-  background-color: var(--color-primary-fill);
-  background-image: var(--gradient-gloss), var(--gradient-brand);
-  border-color: transparent;
-  box-shadow: var(--glass-highlight), 0 6px 16px rgba(var(--color-primary-rgb), 0.28);
-}
-
-.btn-primary:hover,
-.btn-primary:focus-visible {
-  color: var(--color-on-primary);
-  background-color: var(--color-primary-fill-hover);
-  background-image: var(--gradient-gloss), var(--gradient-brand-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 22px rgba(20, 70, 140, 0.32);
-}
-
-.btn-primary:active {
-  color: var(--color-on-primary);
-  background-color: var(--color-primary-fill-active);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.12)), var(--gradient-brand-active);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.28);
-}
-
-.btn-success {
-  --bs-btn-color: var(--color-on-primary);
-  --bs-btn-bg: var(--color-success-fill);
-  --bs-btn-border-color: transparent;
-  --bs-btn-hover-color: var(--color-on-primary);
-  --bs-btn-hover-bg: var(--color-success-fill-hover);
-  --bs-btn-hover-border-color: transparent;
-  --bs-btn-active-color: var(--color-on-primary);
-  --bs-btn-active-bg: var(--color-success-fill-hover);
-  --bs-btn-disabled-color: var(--color-on-primary);
-  --bs-btn-disabled-bg: var(--color-success-fill);
-  color: var(--color-on-primary);
-  background-color: var(--color-success-fill);
-  background-image: var(--gradient-gloss), var(--gradient-success);
-  border-color: transparent;
-}
-
-.btn-success:hover,
-.btn-success:focus-visible,
-.btn-success:active {
-  color: var(--color-on-primary);
-  background-color: var(--color-success-fill-hover);
-  background-image: var(--gradient-gloss), var(--gradient-success);
-}
-
-.btn-danger {
-  --bs-btn-color: var(--color-text-inverse);
-  --bs-btn-bg: var(--color-danger-fill);
-  --bs-btn-border-color: transparent;
-  --bs-btn-hover-color: var(--color-text-inverse);
-  --bs-btn-hover-bg: var(--color-danger-fill);
-  --bs-btn-hover-border-color: transparent;
-  --bs-btn-active-color: var(--color-text-inverse);
-  --bs-btn-active-bg: var(--color-danger-fill);
-  color: var(--color-text-inverse);
-  background-color: var(--color-danger-fill);
-  background-image: var(--gradient-gloss), var(--gradient-danger);
-  border-color: transparent;
-}
-
-.btn-danger:hover,
-.btn-danger:focus-visible,
-.btn-danger:active {
-  color: var(--color-text-inverse);
-  background-color: var(--color-danger-fill);
-  background-image: var(--gradient-gloss), var(--gradient-danger);
-}
-
-.btn-secondary {
-  background-image: var(--gradient-gloss), linear-gradient(135deg, var(--color-secondary-800), var(--color-secondary-fill));
-  border-color: transparent;
-  box-shadow: var(--glass-highlight);
-}
-
-/* Outline and icon controls follow the theme surface in both modes. */
-.btn-outline-secondary,
-.btn-outline-primary,
-.btn-outline-danger,
-.app-header .btn-outline-secondary,
-.app-user-menu,
-.table-actions .btn-outline-secondary,
-.table-actions .btn-outline-danger,
-.table-actions .btn-outline-primary {
-  --bs-btn-color: var(--color-control-fg);
-  --bs-btn-bg: var(--color-control-bg);
-  --bs-btn-border-color: var(--color-control-border);
+[data-bs-theme="dark"] .app-header .btn-outline-secondary,
+[data-bs-theme="dark"] .app-user-menu,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger,
+[data-bs-theme="dark"] .notify-bell .btn {
+  --bs-btn-color: var(--color-text);
+  --bs-btn-bg: var(--color-surface);
+  --bs-btn-border-color: var(--color-border-strong);
   --bs-btn-hover-color: var(--color-heading);
-  --bs-btn-hover-bg: var(--color-control-hover);
-  --bs-btn-hover-border-color: var(--color-primary);
+  --bs-btn-hover-bg: var(--color-surface-hover);
+  --bs-btn-hover-border-color: var(--color-border-strong);
   --bs-btn-active-color: var(--color-heading);
-  --bs-btn-active-bg: var(--color-control-hover);
-  --bs-btn-active-border-color: var(--color-primary);
-  --bs-btn-disabled-color: var(--color-text-subtle);
-  --bs-btn-disabled-bg: var(--color-surface-muted);
-  --bs-btn-disabled-border-color: var(--color-border);
-  color: var(--color-control-fg);
-  background-color: var(--color-control-bg);
-  background-image: var(--gradient-gloss);
-  border-color: var(--color-control-border);
-  box-shadow: var(--glass-highlight);
+  --bs-btn-active-bg: var(--color-surface-hover);
+  --bs-btn-active-border-color: var(--color-border-strong);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  background-image: none;
+  border-color: var(--color-border-strong);
 }
 
-.btn-outline-primary {
-  --bs-btn-color: var(--color-link);
-  color: var(--color-link);
+[data-bs-theme="dark"] .app-header .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .app-header .btn-outline-secondary:focus-visible,
+[data-bs-theme="dark"] .app-header .btn-outline-secondary.show,
+[data-bs-theme="dark"] .app-user-menu:hover,
+[data-bs-theme="dark"] .app-user-menu.show,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary:focus-visible {
+  color: var(--color-heading);
+  background-color: var(--color-surface-hover);
+  background-image: none;
+  border-color: var(--color-border-strong);
 }
 
-.btn-outline-danger,
-.table-actions .btn-outline-danger {
+[data-bs-theme="dark"] .table-actions .btn-outline-danger,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger:hover,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger:focus-visible {
   --bs-btn-color: var(--color-danger-text);
   color: var(--color-danger-text);
-  border-color: color-mix(in srgb, var(--color-danger) 50%, var(--color-control-border));
-}
-
-.btn-outline-secondary:hover,
-.btn-outline-secondary:focus-visible,
-.btn-outline-secondary:active,
-.btn-outline-primary:hover,
-.btn-outline-primary:focus-visible,
-.btn-outline-danger:hover,
-.btn-outline-danger:focus-visible,
-.app-header .btn-outline-secondary:hover,
-.app-header .btn-outline-secondary:focus-visible,
-.app-header .btn-outline-secondary.show,
-.app-user-menu.show {
-  color: var(--color-heading);
-  background-color: var(--color-control-hover);
+  background-color: var(--color-surface);
   background-image: none;
-  border-color: var(--color-primary);
 }
 
-.btn-outline-danger:hover,
-.btn-outline-danger:focus-visible,
-.table-actions .btn-outline-danger:hover {
-  color: var(--color-danger-text);
-}
-
-.btn.btn-outline-secondary:disabled,
-.btn.btn-outline-primary:disabled,
-.btn.btn-outline-danger:disabled,
-.table-actions .btn-icon:disabled {
-  color: var(--color-text-subtle);
-  background-color: var(--color-surface-muted);
+[data-bs-theme="dark"] .table-actions .btn-success {
+  --bs-btn-color: var(--color-on-primary);
+  --bs-btn-bg: var(--color-success);
+  color: var(--color-on-primary);
+  background-color: var(--color-success);
   background-image: none;
-  border-color: var(--color-border);
-  box-shadow: none;
-  opacity: 1;
+  border-color: var(--color-success);
 }
 
-.form-control,
-.form-select,
-.app-header .form-control {
-  background-color: var(--color-field-bg);
-  border-color: var(--color-control-border);
-  box-shadow: var(--glass-highlight);
-  backdrop-filter: none;
+[data-bs-theme="dark"] .sidebar-group__toggle,
+[data-bs-theme="dark"] .sidebar-toplink,
+[data-bs-theme="dark"] .sidebar-link,
+[data-bs-theme="dark"] .sidebar-subgroup__toggle,
+[data-bs-theme="dark"] .sidebar-group__empty-label {
+  color: var(--color-text);
 }
 
-.form-control:focus,
-.form-select:focus {
-  background-color: var(--color-field-bg);
-  border-color: var(--color-primary);
-  box-shadow: var(--focus-ring);
+[data-bs-theme="dark"] .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-group__chevron {
+  color: var(--color-text-muted);
 }
 
-.card,
-.panel,
-.auth-card,
-.modal-content,
-.dropdown-menu,
-.notify-bell__panel,
-.app-search__panel,
-.list-filter__panel,
-.list-filter--panel .list-filter__panel {
-  background-color: var(--glass-bg-strong);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+[data-bs-theme="dark"] .sidebar-link.active,
+[data-bs-theme="dark"] .sidebar-toplink.active,
+[data-bs-theme="dark"] .sidebar-group.is-active > .sidebar-group__toggle {
+  color: var(--color-on-subtle);
 }
 
-.card {
-  --bs-card-bg: var(--glass-bg-strong);
-  --bs-card-border-color: var(--glass-border);
-  --bs-card-cap-bg: transparent;
+[data-bs-theme="dark"] .sidebar-toplink.active .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-group.is-active > .sidebar-group__toggle .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-link.active {
+  color: var(--color-on-subtle);
 }
 
-.dropdown-menu {
-  --bs-dropdown-bg: var(--color-menu-bg);
+[data-bs-theme="dark"] .notify-bell__panel,
+[data-bs-theme="dark"] .dropdown-menu {
+  --bs-dropdown-bg: var(--color-surface);
   --bs-dropdown-color: var(--color-text);
-  --bs-dropdown-link-color: var(--color-nav);
-  background-color: var(--color-menu-bg);
-}
-
-.modal {
-  --bs-modal-bg: var(--color-menu-bg);
-  --bs-modal-border-color: var(--glass-border);
-}
-
-.modal-content {
-  background-color: var(--color-menu-bg);
-  background-image: var(--gradient-gloss);
-}
-
-.modal-header,
-.modal-footer,
-.modal-form-wide .modal-header,
-.modal-form-wide .modal-footer {
-  background-color: transparent;
-}
-
-.auth-page {
-  background-color: var(--color-background);
-  background-image: var(--gradient-page);
-}
-
-.auth-card {
-  background-color: var(--glass-bg-strong);
-  background-image: var(--gradient-gloss);
-  border-color: var(--glass-border);
-  border-top-color: transparent;
-  position: relative;
-  overflow: visible;
-}
-
-.auth-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 1rem;
-  right: 1rem;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background-image: var(--gradient-brand);
-}
-
-.stat-card {
-  position: relative;
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-highlight), var(--shadow-md);
-  backdrop-filter: none;
-}
-
-.stat-card[class*="stat-card--tone-"] {
-  background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 46%),
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-from), var(--color-surface)),
-      color-mix(in srgb, var(--stat-card-tone) var(--stat-card-wash-to), var(--color-surface))
-    );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), var(--shadow-md);
-}
-
-.stat-card__number,
-.table .numeric,
-.table .text-end {
-  font-variant-numeric: tabular-nums;
-  text-shadow: none;
-}
-
-/* Data stays on a solid plate. No blur behind scrolling cells. */
-.table-container,
-.table-container .table,
-.table > thead th,
-.table > tbody > tr > * {
-  backdrop-filter: none;
-}
-
-.table-container {
   background-color: var(--color-surface);
-  background-image: none;
-  border-color: var(--color-border);
-  box-shadow: none;
-}
-
-.table > thead th {
-  background-color: var(--color-surface-muted);
-  color: var(--color-nav);
-}
-
-.table {
-  --bs-table-bg: var(--color-surface);
-  --bs-table-color: var(--color-text);
-}
-
-.tabs__scroller {
-  background-color: color-mix(in srgb, var(--color-surface-muted) 80%, transparent);
-  backdrop-filter: none;
-}
-
-.tabs__tab {
-  color: var(--color-nav);
-}
-
-.tabs__tab[aria-selected='true'],
-.nav-tabs .nav-link.active {
-  color: var(--color-heading);
-  background-color: var(--color-surface);
-  box-shadow: inset 0 3px 0 var(--color-primary);
-}
-
-.badge,
-.status-badge,
-.status-tag {
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.01em;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
-}
-
-.toast {
-  --bs-toast-bg: var(--color-menu-bg);
-  --bs-toast-color: var(--color-text);
-  --bs-toast-border-color: var(--glass-border);
-  --bs-toast-header-bg: transparent;
-  --bs-toast-header-color: var(--color-heading);
-  --bs-toast-header-border-color: var(--color-border);
-  background-color: var(--color-menu-bg);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-}
-
-.toast-header {
-  color: var(--color-heading);
-  background-color: transparent;
-}
-
-.notify-bell__list .is-unread .notify-bell__item {
-  background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .app-sidebar,
-  .app-header,
-  .app-footer,
-  .card,
-  .panel,
-  .auth-card,
-  .modal-content,
-  .dropdown-menu,
-  .notify-bell__panel,
-  .app-search__panel,
-  .toast {
-    backdrop-filter: none;
-    background-color: var(--color-surface);
-  }
-}
-
-@media print {
-  body,
-  .app-shell,
-  .app-header,
-  .app-sidebar,
-  .card,
-  .panel,
-  .auth-card {
-    background-image: none;
-    backdrop-filter: none;
-    box-shadow: none;
-  }
+  color: var(--color-text);
 }

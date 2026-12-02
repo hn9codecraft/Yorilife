@@ -9,26 +9,17 @@ import LoadingIndicator from '../components/LoadingIndicator.jsx'
 
 const SWATCHES = [
   { name: 'Primary (brand teal)', token: '--color-primary', value: '#24AEB1' },
-  { name: 'Primary fill', token: '--color-primary-fill', value: '#0F5C5E' },
+  { name: 'Primary 600 (fills/links)', token: '--color-primary-600', value: '#1A7F81' },
   { name: 'Secondary (brand navy)', token: '--color-secondary', value: '#373F85' },
   { name: 'Accent', token: '--color-accent', value: '#EB3A7B' },
   { name: 'Text', token: '--color-text', value: '#1D2A38' },
-  { name: 'Nav text', token: '--color-nav', value: '#243244' },
+  { name: 'Text muted', token: '--color-text-muted', value: '#5F6B7E' },
   { name: 'Background', token: '--color-background', value: '#F5F8FA' },
-  { name: 'Control surface', token: '--color-control-bg', value: 'surface + teal' },
+  { name: 'Border', token: '--color-border', value: '#E3E8EE' },
   { name: 'Success', token: '--color-success', value: '#1F8A5B' },
   { name: 'Warning', token: '--color-warning', value: '#D98E04' },
   { name: 'Danger', token: '--color-danger', value: '#D23C47' },
   { name: 'Info', token: '--color-info', value: '#3165C8' },
-]
-
-const SURFACE_TOKENS = [
-  { name: 'Page gradient', token: '--gradient-page' },
-  { name: 'Brand gradient', token: '--gradient-brand' },
-  { name: 'Glass surface', token: '--glass-bg-strong' },
-  { name: 'Menu surface', token: '--color-menu-bg' },
-  { name: 'Field surface', token: '--color-field-bg' },
-  { name: 'Sidebar gradient', token: '--gradient-sidebar' },
 ]
 
 const STATUS_VARIANTS = [
@@ -94,42 +85,6 @@ export default function DesignSystemPreview() {
               </div>
             </div>
           ))}
-        </div>
-      </Section>
-
-      <Section title="Glass, gradients and controls">
-        <p className="text-muted">
-          Shared surfaces. Glass and blur sit on the shell, cards, menus and dialogs.
-          Tables and form fields stay on a solid plate so numbers stay sharp.
-        </p>
-        <div className="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-3 mb-3">
-          {SURFACE_TOKENS.map((swatch) => (
-            <div className="col" key={swatch.token}>
-              <div className="swatch">
-                <div className="swatch__color" style={{ background: `var(${swatch.token})` }} />
-                <div className="swatch__meta">
-                  <span className="swatch__name">{swatch.name}</span>
-                  <span className="swatch__value">{swatch.token}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="card">
-          <div className="card-body d-flex flex-wrap gap-2 align-items-center">
-            <button type="button" className="btn btn-primary">Glossy primary</button>
-            <button type="button" className="btn btn-success">Glossy success</button>
-            <button type="button" className="btn btn-outline-secondary btn-icon" aria-label="Icon control">
-              <i className="bi bi-bell" aria-hidden="true" />
-            </button>
-            <button type="button" className="btn btn-outline-secondary">
-              <i className="bi bi-person-circle" aria-hidden="true" /> Account
-            </button>
-            <button type="button" className="btn btn-outline-danger btn-icon" aria-label="Reject">
-              <i className="bi bi-x-lg" aria-hidden="true" />
-            </button>
-            <span className="text-muted small">Radius, blur and shadow come from the shared tokens.</span>
-          </div>
         </div>
       </Section>
 
@@ -270,17 +225,6 @@ export default function DesignSystemPreview() {
             <span className="badge text-bg-primary">Solid primary</span>
             <span className="badge text-bg-secondary">Solid secondary</span>
           </div>
-        </div>
-      </Section>
-
-      <Section title="Toast">
-        <div className="toast show" role="status" aria-live="polite" aria-atomic="true">
-          <div className="toast-header">
-            <i className="bi bi-check-circle-fill text-success me-2" aria-hidden="true" />
-            <strong className="me-auto">Saved</strong>
-            <small>Just now</small>
-          </div>
-          <div className="toast-body">The record was updated.</div>
         </div>
       </Section>
 
