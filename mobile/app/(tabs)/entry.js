@@ -3,6 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useFocusEffect } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
+  AppButton,
   AppField,
   AppText,
   Card,
@@ -12,6 +13,7 @@ import {
   Screen,
   StatusBadge,
 } from '../../src/components/ui.js'
+import { monthStatusKey } from '../../src/entry/window.js'
 import { useSession } from '../../src/context/SessionContext.js'
 import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
 import { errorKey, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
@@ -67,7 +69,12 @@ export default function EntryScreen() {
     }
   }, [token, t, expireAndHold])
 
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  const opened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    const soft = opened.current
+    opened.current = true
+    load(soft)
+  }, [load]))
 
   const replaceProduct = (stockistId, productId, updater) => {
     setGroups((current) => current.map((group) => {
@@ -93,7 +100,7 @@ export default function EntryScreen() {
             <View style={{ gap: space[1] }}>
               <AppText heading size="xl" weight="semibold">{month.label || formatDate(month.monthStart, language)}</AppText>
               <AppText muted size="sm">
-                {month.locked ? t('home.locked') : month.canSubmit ? t('home.canSubmit') : t('entry.readOnlyHint')}
+                {t(monthStatusKey(month, groups.flatMap((group) => group.products)))}
               </AppText>
             </View>
           ) : null}
@@ -173,7 +180,15 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
     }
   }, [token])
 
-  useFocusish(entry?.id, loadComments)
+  useEffect(() => {
+    if (editing) return
+    setSecQty(entry?.secQty ?? '')
+    setClosingStock(entry?.closingStock ?? '')
+  }, [entry?.secQty, entry?.closingStock, editing])
+
+  useEffect(() => {
+    loadComments(entry?.id)
+  }, [entry?.id, entry?.status, loadComments])
 
   const applyEntry = (nextEntry, nextProduct = {}) => {
     onUpdate((current) => ({
@@ -342,33 +357,14 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
             active={editing}
             onPress={() => setEditing(true)}
             disabled={busy}
+            color={colors.link}
           />
-          <IconButton
-            testID={`entry-save-${testKey}`}
-            name="save-outline"
-            label={t('entry.save')}
-            labeled
-            onPress={onSave}
-            disabled={busy}
-          />
-          <IconButton
-            testID={`entry-submit-${testKey}`}
-            name="send-outline"
-            label={t('entry.submit')}
-            labeled
-            onPress={onSubmit}
-            disabled={busy}
-          />
+          <AppButton testID={`entry-save-${testKey}`} title={t('entry.save')} onPress={onSave} disabled={busy} variant="secondary" />
+          <AppButton testID={`entry-submit-${testKey}`} title={t('entry.submit')} onPress={onSubmit} disabled={busy} />
         </View>
       ) : null}
     </Card>
   )
-}
-
-function useFocusish(id, loader) {
-  useEffect(() => {
-    if (id) loader(id)
-  }, [id, loader])
 }
 
 const styles = StyleSheet.create({
@@ -378,7 +374,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   inputs: { flexDirection: 'row', gap: space[3], alignItems: 'stretch' },
   inputCol: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', alignItems: 'stretch', gap: space[3], marginTop: space[1] },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], marginTop: space[1] },
   comments: { gap: space[2] },
   comment: {
     gap: space[0.5],

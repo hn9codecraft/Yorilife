@@ -76,6 +76,8 @@ export function SessionProvider({ children }) {
       try {
         await replayHeld(result.token, retry)
         if (retry.key) delete draftsRef.current[retry.key]
+        setPendingRetry(null)
+        setSessionNote(null)
       } catch (error) {
         if (retry.key && draftsRef.current[retry.key]) {
           draftsRef.current[retry.key] = {
@@ -84,9 +86,9 @@ export function SessionProvider({ children }) {
           }
         }
       }
-      setPendingRetry(null)
+    } else {
+      setSessionNote(null)
     }
-    setSessionNote(null)
     setTokenState(result.token)
     setUser(result.user)
     setMustChangePassword(Boolean(result.mustChangePassword || result.user?.mustChangePassword))
@@ -146,8 +148,25 @@ export function SessionProvider({ children }) {
     } catch {
       setUser((prev) => prev ? { ...prev, mustChangePassword: false } : prev)
     }
+    const retry = pendingRetry
+    if (retry) {
+      try {
+        await replayHeld(token, retry)
+        if (retry.key) delete draftsRef.current[retry.key]
+        setPendingRetry(null)
+        setSessionNote(null)
+      } catch (error) {
+        if (retry.key && draftsRef.current[retry.key]) {
+          draftsRef.current[retry.key] = {
+            ...draftsRef.current[retry.key],
+            error: error instanceof ApiError ? error.message : 'Save failed.',
+          }
+        }
+      }
+    }
+    registerDevicePush(token)
     return result
-  }, [token])
+  }, [token, pendingRetry])
 
   const refreshUser = useCallback(async () => {
     if (!token) return null

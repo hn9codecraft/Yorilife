@@ -16,6 +16,12 @@ final class AppEntryRepository extends Repository
         return $this->one('SELECT ' . self::COLUMNS . ' FROM app_month_entries e WHERE e.id = ?', [$id]);
     }
 
+    /** Lock one entry for the rest of the current transaction. */
+    public function findForUpdate(int $id): ?array
+    {
+        return $this->one('SELECT ' . self::COLUMNS . ' FROM app_month_entries e WHERE e.id = ? FOR UPDATE', [$id]);
+    }
+
     public function findSlot(string $year, int $employeeId, int $month, int $stockistId, int $productId): ?array
     {
         return $this->one(

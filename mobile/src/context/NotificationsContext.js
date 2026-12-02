@@ -32,10 +32,10 @@ export function NotificationsProvider({ children }) {
     if (token && item?.id && !item.read) {
       try {
         await markNotificationRead(token, item.id)
+        setUnreadCount((count) => Math.max(0, count - 1))
       } catch {
-        // Opening the screen still works if marking read fails.
+        // Opening the screen still works. The badge stays until mark-read succeeds.
       }
-      setUnreadCount((count) => Math.max(0, count - 1))
     }
     router.push(notificationRoute(item))
   }, [token, router])

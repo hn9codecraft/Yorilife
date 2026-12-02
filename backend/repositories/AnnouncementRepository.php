@@ -121,6 +121,27 @@ final class AnnouncementRepository extends Repository
         }
     }
 
+    /**
+     * A targeted employee on the older employee list also reaches the phone
+     * when that person's email is the Yorilife Team login. Company-wide posts
+     * already notify every app user. Returns how many user rows were added.
+     */
+    public function linkAppUsersFromEmployees(int $id, string $at): int
+    {
+        $statement = $this->pdo()->prepare(
+            "INSERT IGNORE INTO announcement_recipients
+                (announcement_id, recipient_type, recipient_id, recipient_name, recipient_contact, created_at)
+             SELECT r.announcement_id, 'user', u.id, LEFT(u.name, 150), u.email, ?
+             FROM announcement_recipients r
+             INNER JOIN employees e ON r.recipient_type = 'employee' AND e.id = r.recipient_id
+             INNER JOIN users u ON u.status = 'active' AND u.sales_employee_id IS NOT NULL AND u.email = e.email
+             WHERE r.announcement_id = ?"
+        );
+        $statement->execute([$at, $id]);
+
+        return $statement->rowCount();
+    }
+
     /** @return list<array<string, mixed>> */
     public function recipients(int $id): array
     {

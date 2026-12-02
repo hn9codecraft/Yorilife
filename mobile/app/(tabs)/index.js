@@ -62,7 +62,7 @@ export default function HomeScreen() {
     ? t('home.locked')
     : month?.canSubmit
       ? t('home.canSubmit')
-      : t('home.readOnly')
+      : t('home.between')
 
   return (
     <Screen>

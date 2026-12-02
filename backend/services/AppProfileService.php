@@ -102,7 +102,14 @@ final class AppProfileService
         foreach ($fields as $api => $to) {
             $snapshots[$api] = ['from' => $current[$api] ?? null, 'to' => $to];
         }
-        $id = $this->records->insertRequest((int) $employee['id'], (int) $user['id'], $snapshots, UtcTime::now());
+        try {
+            $id = $this->records->insertRequest((int) $employee['id'], (int) $user['id'], $snapshots, UtcTime::now());
+        } catch (\PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                throw new HttpException(409, 'request_pending', 'A profile change is already waiting for office approval.');
+            }
+            throw $e;
+        }
         $admins = array_merge($this->users->listActiveByRole('super_admin'), $this->users->listActiveByRole('admin'));
         $this->notifications->notifyMany(
             array_map(static fn (array $row): int => (int) $row['id'], $admins),

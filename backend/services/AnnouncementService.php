@@ -478,7 +478,8 @@ final class AnnouncementService
             $current = $this->repository->find($id);
             $people = $this->audience->resolve((bool) $current['audience_all'], $this->repository->rules($id));
             $this->repository->freezeRecipients($id, $people, $now);
-            $fields = ['status' => 'published', 'published_at' => $now, 'publish_at' => $current['publish_at'] ?? $now, 'recipient_count' => count($people)];
+            $linked = $this->repository->linkAppUsersFromEmployees($id, $now);
+            $fields = ['status' => 'published', 'published_at' => $now, 'publish_at' => $current['publish_at'] ?? $now, 'recipient_count' => count($people) + $linked];
             if ($userId !== null) {
                 $fields['published_by'] = $userId;
                 $fields['updated_by'] = $userId;

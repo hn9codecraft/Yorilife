@@ -26,7 +26,7 @@ function useUiStyles() {
       borderRadius: radius.lg,
       padding: space[4],
       ...(Platform.OS === 'web'
-        ? { backdropFilter: 'blur(22px) saturate(1.6)', WebkitBackdropFilter: 'blur(22px) saturate(1.6)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.55), 0 16px 36px rgba(16, 32, 64, 0.18)' }
+        ? { backdropFilter: 'blur(22px) saturate(1.6)', WebkitBackdropFilter: 'blur(22px) saturate(1.6)', boxShadow: `inset 0 1px 0 ${colors.glassHighlight}, 0 16px 36px rgba(16, 32, 64, 0.18)` }
         : shadow.sm),
     },
     brandWrap: { alignItems: 'center' },

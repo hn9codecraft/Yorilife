@@ -228,11 +228,11 @@ final class DashboardRepository extends Repository
             $params[] = $filters['employeeId'];
         }
         if ($filters['stateId'] !== null) {
-            $where[] = 'e.location_id = ?';
+            $where[] = 'EXISTS (SELECT 1 FROM sales_employee_states ses WHERE ses.employee_id = e.id AND ses.location_id = ?)';
             $params[] = $filters['stateId'];
         }
         if ($filters['headquartersId'] !== null) {
-            $where[] = 'e.location_headquarters_id = ?';
+            $where[] = 'EXISTS (SELECT 1 FROM sales_employee_headquarters seh WHERE seh.employee_id = e.id AND seh.location_headquarters_id = ?)';
             $params[] = $filters['headquartersId'];
         }
         $row = $this->one(

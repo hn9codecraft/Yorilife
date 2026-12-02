@@ -48,16 +48,20 @@ export default function NotificationsScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => unreadCount > 0 ? (
-        <Pressable
+          <Pressable
           onPress={async () => {
             if (!token) return
-            await markAllNotificationsRead(token)
-            await load(true)
+            try {
+              await markAllNotificationsRead(token)
+              await load(true)
+            } catch (err) {
+              setError(err.message || t('common.network'))
+            }
           }}
           accessibilityLabel={t('notify.markAll')}
           style={{ paddingHorizontal: space[3] }}
         >
-          <AppText size="sm" color={colors.link}>{t('notify.markAll')}</AppText>
+          <AppText size="sm" color={colors.onPrimary}>{t('notify.markAll')}</AppText>
         </Pressable>
       ) : null,
     })
@@ -109,7 +113,7 @@ export function NotificationBellButton() {
       style={styles.bell}
       testID="notification-bell"
     >
-      <Ionicons name="notifications-outline" size={22} color={colors.heading} />
+      <Ionicons name="notifications-outline" size={22} color={colors.onPrimary} />
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.danger }]}>
           <AppText size="xs" weight="semibold" color={colors.textInverse}>{badge}</AppText>

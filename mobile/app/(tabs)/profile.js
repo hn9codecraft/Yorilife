@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native'
+import { useCallback, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as ImagePicker from 'expo-image-picker'
@@ -14,6 +14,7 @@ import { initials } from '../../src/utils/format.js'
 import { radius, space } from '../../src/theme/tokens.js'
 import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
+import { photoRejection } from '../../src/profile/photo.js'
 
 export default function ProfileScreen() {
   const { colors, preference, setPreference } = useTheme()
@@ -31,11 +32,14 @@ export default function ProfileScreen() {
   const [devices, setDevices] = useState([])
   const [deviceMessage, setDeviceMessage] = useState('')
   const [preferences, setPreferences] = useState([])
+  const [photoUri, setPhotoUri] = useState(null)
+  const dirty = useRef(false)
 
   const applyProfile = (data) => {
     const next = data?.profile || null
     setProfile(next)
     setPending(data?.pendingRequest || null)
+    if (dirty.current) return
     setForm({
       firstName: next?.firstName || '',
       lastName: next?.lastName || '',
@@ -49,14 +53,23 @@ export default function ProfileScreen() {
     if (!soft) setLoading(true)
     setError('')
     try {
-      const [profileData, deviceRows, preferenceRows] = await Promise.all([
+      const [profileResult, deviceResult, preferenceResult] = await Promise.allSettled([
         fetchProfile(token),
-        fetchDevices(token).catch(() => []),
-        fetchNotificationPreferences(token).catch(() => []),
+        fetchDevices(token),
+        fetchNotificationPreferences(token),
       ])
-      applyProfile(profileData)
-      setDevices(Array.isArray(deviceRows) ? deviceRows : [])
-      setPreferences(Array.isArray(preferenceRows) ? preferenceRows : [])
+      if (profileResult.status === 'rejected') throw profileResult.reason
+      applyProfile(profileResult.value)
+      if (deviceResult.status === 'fulfilled') {
+        setDevices(Array.isArray(deviceResult.value) ? deviceResult.value : [])
+      } else if (!isAuthFailure(deviceResult.reason)) {
+        setError(deviceResult.reason?.message || t('common.network'))
+      }
+      if (preferenceResult.status === 'fulfilled') {
+        setPreferences(Array.isArray(preferenceResult.value) ? preferenceResult.value : [])
+      } else if (!isAuthFailure(preferenceResult.reason)) {
+        setError(preferenceResult.reason?.message || t('common.network'))
+      }
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -69,7 +82,12 @@ export default function ProfileScreen() {
     }
   }, [token, t, expireAndHold])
 
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  const opened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    const soft = opened.current
+    opened.current = true
+    load(soft)
+  }, [load]))
 
   const onRequest = async () => {
     const fields = {}
@@ -86,6 +104,7 @@ export default function ProfileScreen() {
     setMessage('')
     try {
       const request = await requestProfileChange(token, fields)
+      dirty.current = false
       setPending(request)
       setMessage(t('profile.pending'))
     } catch (err) {
@@ -102,6 +121,15 @@ export default function ProfileScreen() {
     })
     if (result.canceled || !result.assets?.[0]) return
     const asset = result.assets[0]
+    const rejected = photoRejection(asset)
+    if (rejected === 'size') {
+      setError(t('profile.photoSize'))
+      return
+    }
+    if (rejected === 'type') {
+      setError(t('profile.photoType'))
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -115,6 +143,7 @@ export default function ProfileScreen() {
       } else {
         await uploadPhoto(token, file)
       }
+      setPhotoUri(asset.uri)
       await load(true)
       await refreshUser()
     } catch (err) {
@@ -188,7 +217,11 @@ export default function ProfileScreen() {
           <ErrorBanner message={error} />
           <View style={styles.hero}>
             <View style={[styles.avatar, { backgroundColor: colors.primary50, borderColor: colors.primary200 }]}>
-              <AppText heading size="xl" weight="semibold">{initials(name)}</AppText>
+              {photoUri ? (
+                <Image source={{ uri: photoUri }} style={styles.avatarImage} accessibilityLabel={t('profile.photo')} />
+              ) : (
+                <AppText heading size="xl" weight="semibold">{initials(name)}</AppText>
+              )}
             </View>
             <AppText heading size="xl" weight="semibold">{name}</AppText>
             {profile?.employeeCode ? <AppText muted>{profile.employeeCode}</AppText> : null}
@@ -202,10 +235,10 @@ export default function ProfileScreen() {
             <AppText muted size="sm">{t('profile.requestHelp')}</AppText>
             {pending ? <AppText color={colors.warningText}>{t('profile.pending')}</AppText> : null}
             {message ? <AppText color={colors.successText}>{message}</AppText> : null}
-            <AppField label={t('profile.firstName')} value={form.firstName} onChangeText={(value) => setForm((f) => ({ ...f, firstName: value }))} autoCapitalize="words" editable={!pending} />
-            <AppField label={t('profile.lastName')} value={form.lastName} onChangeText={(value) => setForm((f) => ({ ...f, lastName: value }))} autoCapitalize="words" editable={!pending} />
-            <AppField label={t('profile.phone')} value={form.phone} onChangeText={(value) => setForm((f) => ({ ...f, phone: value }))} keyboardType="phone-pad" editable={!pending} />
-            <AppField label={t('profile.email')} value={form.email} onChangeText={(value) => setForm((f) => ({ ...f, email: value }))} keyboardType="email-address" editable={!pending} />
+            <AppField label={t('profile.firstName')} value={form.firstName} onChangeText={(value) => { dirty.current = true; setForm((f) => ({ ...f, firstName: value })) }} autoCapitalize="words" editable={!pending} />
+            <AppField label={t('profile.lastName')} value={form.lastName} onChangeText={(value) => { dirty.current = true; setForm((f) => ({ ...f, lastName: value })) }} autoCapitalize="words" editable={!pending} />
+            <AppField label={t('profile.phone')} value={form.phone} onChangeText={(value) => { dirty.current = true; setForm((f) => ({ ...f, phone: value })) }} keyboardType="phone-pad" editable={!pending} />
+            <AppField label={t('profile.email')} value={form.email} onChangeText={(value) => { dirty.current = true; setForm((f) => ({ ...f, email: value })) }} keyboardType="email-address" editable={!pending} />
             {!pending ? <AppButton title={t('profile.sendRequest')} onPress={onRequest} loading={busy} /> : null}
           </Card>
 
@@ -242,8 +275,8 @@ export default function ProfileScreen() {
                   <Switch
                     value={enabled}
                     onValueChange={(value) => onTogglePush(category, value)}
-                    trackColor={{ false: colors.border, true: colors.primary600 }}
-                    thumbColor={colors.textInverse}
+                    trackColor={{ false: colors.borderStrong, true: colors.primary600 }}
+                    thumbColor={enabled ? colors.onPrimary : colors.heading}
                     accessibilityLabel={t(`profile.push${category[0].toUpperCase()}${category.slice(1)}`)}
                   />
                 </View>
@@ -309,7 +342,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
+  avatarImage: { width: 84, height: 84 },
   deviceRow: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   langs: { flexDirection: 'row', gap: space[2] },
   lang: {

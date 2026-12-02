@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -55,7 +55,12 @@ export default function TeamMemberScreen() {
     }
   }, [token, employeeId, t, expireAndHold])
 
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  const opened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    const soft = opened.current
+    opened.current = true
+    load(soft)
+  }, [load]))
 
   const employee = data?.employee
 
@@ -107,6 +112,10 @@ function TeamProduct({ product, token, onChanged }) {
   const status = entry?.status || 'missing'
   const [comments, setComments] = useState(product.comments || [])
   const [note, setNote] = useState('')
+
+  useEffect(() => {
+    setComments(product.comments || [])
+  }, [product.comments])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 

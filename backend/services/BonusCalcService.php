@@ -268,7 +268,9 @@ final class BonusCalcService
 
         $label = $this->employeeLabel($employee) . ' · ' . BonusCalcMath::MONTHS[$month] . ' ' . $year;
         $changed = 0;
-        $this->records->transaction(function () use ($parsed, $existing, $products, $year, $employeeId, $month, $label, $actor, &$changed): void {
+        $officeEdits = [];
+        $this->records->transaction(function () use ($parsed, $products, $year, $employeeId, $month, $label, &$changed, &$officeEdits): void {
+            $existing = $this->indexLines($this->records->linesForMonthForUpdate($year, $employeeId, $month));
             foreach ($parsed as $line) {
                 $slot = $existing[$line['stockistId']][$line['productId']] ?? null;
                 // A typed value that is not sent again keeps what is stored.
@@ -281,6 +283,11 @@ final class BonusCalcService
                 $allEmpty = $sheet['sec_qty'] === null && $sheet['extra_qty'] === null && $sheet['closing_stock'] === null;
                 if ($allEmpty) {
                     if ($slot !== null) {
+                        $officeEdits[] = [
+                            $year, $employeeId, $month, $line['stockistId'], $line['productId'],
+                            $this->nullableMoney($slot['sec_qty'] ?? null), null,
+                            $this->nullableMoney($slot['closing_stock'] ?? null), null,
+                        ];
                         $this->forgetLine($slot, $label);
                         $changed++;
                     }
@@ -331,18 +338,10 @@ final class BonusCalcService
                     'closing_stock' => $sheet['closing_stock'],
                 ]);
                 EntityHistory::recordDiff('bonus_calc_line', (int) $slot['id'], $this->lineLabel($label, (string) ($slot['product_name'] ?: $product['name'])), $before, $after);
-                (new AppSubmissionService())->onOfficeEdit(
-                    $year,
-                    $employeeId,
-                    $month,
-                    $line['stockistId'],
-                    $line['productId'],
-                    $before['Sec. qty'],
-                    $after['Sec. qty'],
-                    $before['Closing stock'],
-                    $after['Closing stock'],
-                    $actor,
-                );
+                $officeEdits[] = [
+                    $year, $employeeId, $month, $line['stockistId'], $line['productId'],
+                    $before['Sec. qty'], $after['Sec. qty'], $before['Closing stock'], $after['Closing stock'],
+                ];
                 $changed++;
             }
             if ($changed > 0) {
@@ -360,6 +359,11 @@ final class BonusCalcService
                 ]);
             }
         });
+        $submissions = new AppSubmissionService();
+        foreach ($officeEdits as $edit) {
+            $edit[] = $actor;
+            $submissions->onOfficeEdit(...$edit);
+        }
 
         return $this->presentMonth($year, $month, $employee, $actor);
     }

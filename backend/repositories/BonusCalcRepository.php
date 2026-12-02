@@ -239,14 +239,27 @@ final class BonusCalcRepository extends Repository
     /** @return list<array<string, mixed>> */
     public function linesForMonth(string $year, int $employeeId, int $month): array
     {
-        return $this->many(
-            'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
+        return $this->linesForMonthQuery($year, $employeeId, $month, false);
+    }
+
+    /** Same rows as linesForMonth, locked until the current transaction commits. */
+    public function linesForMonthForUpdate(string $year, int $employeeId, int $month): array
+    {
+        return $this->linesForMonthQuery($year, $employeeId, $month, true);
+    }
+
+    private function linesForMonthQuery(string $year, int $employeeId, int $month, bool $lock): array
+    {
+        $sql = 'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
                     product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
                     sec_qty, extra_qty, closing_stock
              FROM bonus_calc_lines
-             WHERE financial_year = ? AND sales_employee_id = ? AND month = ?',
-            [$year, $employeeId, $month]
-        );
+             WHERE financial_year = ? AND sales_employee_id = ? AND month = ?';
+        if ($lock) {
+            $sql .= ' FOR UPDATE';
+        }
+
+        return $this->many($sql, [$year, $employeeId, $month]);
     }
 
     /** @param array<string, mixed> $fields */

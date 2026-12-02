@@ -208,7 +208,7 @@ final class AppAuthService
         }
         $identifierHash = hash('sha256', 'mobile-reset:' . $email);
         $this->guardAgainstBruteForce($identifierHash, $ip);
-        $this->attempts->record($identifierHash, $ip, true);
+        $this->attempts->record($identifierHash, $ip, false);
 
         $user = $this->users->findByEmail($email);
         $userId = null;

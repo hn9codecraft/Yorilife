@@ -166,11 +166,7 @@ final class AppAdminService
         $stockists = $this->entries->assignedStockists($employeeId);
         $entries = $this->indexEntries($this->allEntriesForEmployeeMonth($month, $employeeId));
         $escalatedMonth = AppClock::shouldEscalate($monthStart);
-        $canApprovePerson = $this->approvers->canApprove(
-            $actor,
-            $employeeId,
-            $escalatedMonth && !Authorization::can($actor, 'app.admin') && ($actor['role_slug'] ?? '') !== 'super_admin',
-        );
+        $canApprovePerson = $this->approvers->canApprove($actor, $employeeId, $escalatedMonth);
         $window = $this->approveWindow($monthStart, $escalatedMonth);
         $groups = [];
         foreach ($stockists as $stockist) {
