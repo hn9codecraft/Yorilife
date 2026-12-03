@@ -1,15 +1,8 @@
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
+import { ApiError } from './apiError.js'
 
-export class ApiError extends Error {
-  constructor({ code, message, details, status }) {
-    super(message || 'Something went wrong.')
-    this.name = 'ApiError'
-    this.code = code || 'unknown'
-    this.details = details || {}
-    this.status = status || 0
-  }
-}
+export { ApiError }
 
 function expoLanOrigin() {
   const hostUri = Constants.expoConfig?.hostUri

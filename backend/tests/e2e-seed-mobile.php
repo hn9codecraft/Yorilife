@@ -175,14 +175,17 @@ try {
 
     $insertEntry->execute([$employeeId, $stockistA, $tab, '2026-27', 10, '12.00', '3.00', 'draft', null, null, null, null, null, null, null, null, $now, $now]);
     $insertEntry->execute([$employeeId, $stockistA, $syr, '2026-27', 10, '8.00', '2.00', 'submitted', $fixtureAt, $userId, null, null, null, null, null, null, $fixtureAt, $fixtureAt]);
+    $submittedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistA, $cap, '2026-27', 10, '5.00', '1.00', 'approved', $fixtureAt, $userId, $fixtureAt, $managerUserId, null, null, null, null, $fixtureAt, $fixtureAt]);
     $insertEntry->execute([$employeeId, $stockistB, $tab, '2026-27', 10, '4.00', '2.00', 'rejected', $fixtureAt, $userId, null, null, $fixtureAt, $managerUserId, 'Please recount closing stock for City Pharma.', '2026-11-05', $fixtureAt, $fixtureAt]);
     $rejectedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $syr, '2026-27', 10, '2.00', '1.00', 'draft', null, null, null, null, null, null, null, null, $now, $now]);
     // Capsule at City Pharma is intentionally missing (not started).
 
-    $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)')
-        ->execute([$rejectedId, $managerUserId, 'Please recount closing stock for City Pharma.', $fixtureAt]);
+    $insertComment = $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)');
+    $insertComment->execute([$submittedId, $managerUserId, 'Please check the closing stock once more.', $fixtureAt]);
+    $submittedCommentId = (int) $pdo->lastInsertId();
+    $insertComment->execute([$rejectedId, $managerUserId, 'Please recount closing stock for City Pharma.', $fixtureAt]);
 
     $insertAnnouncement = $pdo->prepare(
         'INSERT INTO announcements (title, body_html, body_text, type, priority, status, is_pinned, audience_all, published_at, created_at, updated_at)
@@ -217,7 +220,15 @@ try {
     $insertNote = $pdo->prepare('INSERT INTO app_notifications (user_id, type, payload, read_at, created_at) VALUES (?, ?, ?, NULL, ?)');
     $insertNote->execute([$userId, 'reminder_day3', json_encode(['financialYear' => '2026-27', 'month' => 10], JSON_UNESCAPED_UNICODE), $fixtureAt]);
     $insertNote->execute([$userId, 'entry_rejected', json_encode(['entryId' => $rejectedId, 'stockistId' => $stockistB, 'productId' => $tab], JSON_UNESCAPED_UNICODE), $fixtureAt]);
-    $insertNote->execute([$userId, 'entry_comment', json_encode(['entryId' => $rejectedId], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+    $insertNote->execute([$userId, 'entry_comment', json_encode([
+        'entryId' => $submittedId,
+        'commentId' => $submittedCommentId,
+        'stockistId' => $stockistA,
+        'productId' => $syr,
+        'authorName' => 'Kiran Patel',
+        'productName' => 'Yori Syrup',
+        'snippet' => 'Please check the closing stock once more.',
+    ], JSON_UNESCAPED_UNICODE), $fixtureAt]);
     $insertNote->execute([$userId, 'announcement_published', json_encode(['announcementId' => $noticeId, 'title' => 'YE26 Submit October figures by 5 November'], JSON_UNESCAPED_UNICODE), $fixtureAt]);
 
     // The approved capsule is also on Bonus Calc, with an office-only Extra Qty.

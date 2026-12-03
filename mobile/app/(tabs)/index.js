@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -52,6 +53,7 @@ export default function HomeScreen() {
   }, [token, t, refresh])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerRight: () => <NotificationBellButton /> })

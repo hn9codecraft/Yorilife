@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -44,6 +45,7 @@ export default function NotificationsScreen() {
   }, [token, t, refresh])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   useLayoutEffect(() => {
     navigation.setOptions({

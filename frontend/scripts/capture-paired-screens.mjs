@@ -88,6 +88,10 @@ for (const theme of ['light', 'dark']) {
   await login.page.getByTestId('login-email').waitFor()
   await fill(login.page, 'login-email', 'ye26.mobile@example.test')
   await save(login.page, `app-login-${theme}`)
+  await fill(login.page, 'login-password', 'not-the-password')
+  await login.page.getByTestId('login-submit').click()
+  await login.page.getByTestId('error-banner').getByText('The email or password is incorrect.').waitFor({ timeout: 20000 })
+  await save(login.page, `app-login-error-${theme}`)
   await login.context.close()
 
   const forgot = await openApp(theme, '/forgot-password')
@@ -138,6 +142,7 @@ for (const theme of ['light', 'dark']) {
 
   await page.getByTestId('tab-entry').click()
   await page.getByTestId('stockist-YE26-STK1').waitFor()
+  await page.getByTestId('entry-card-YE26-STK1-YE26-SYR').getByText('Please check the closing stock once more.').waitFor({ timeout: 20000 })
   await save(page, `app-entry-${theme}`)
   for (const [id, file] of [
     ['entry-card-YE26-STK1-YE26-TAB', 'draft'],
@@ -153,6 +158,7 @@ for (const theme of ['light', 'dark']) {
 
   await page.goto(`${APP}/notifications`, { waitUntil: 'networkidle' })
   await page.getByText('Notifications').first().waitFor()
+  await page.getByText('Kiran Patel commented on Yori Syrup: Please check the closing stock once more.').waitFor({ timeout: 20000 })
   await save(page, `app-notifications-${theme}`)
   await page.goBack()
 

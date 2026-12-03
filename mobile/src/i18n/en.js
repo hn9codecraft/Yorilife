@@ -186,6 +186,7 @@ export default {
     entry_approved: 'An entry was approved.',
     entry_rejected: 'An entry was rejected. Please review the comment and resubmit if you still can.',
     entry_comment: 'A new comment was added on an entry.',
+    entry_comment_detail: '{{name}} commented on {{product}}: {{snippet}}',
     office_edit: 'The office updated figures after approval.',
     reminder_day3: 'Reminder: please submit your figures. Day 3 of the window.',
     reminder_day5: 'Reminder: today is the last day to submit your figures.',

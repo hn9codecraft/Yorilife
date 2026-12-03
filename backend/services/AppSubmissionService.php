@@ -292,9 +292,6 @@ final class AppSubmissionService
                 $item['canEdit'] = false;
                 if (is_array($item['entry']) && $item['entry'] !== []) {
                     $item['entry']['canEdit'] = false;
-                    $item['comments'] = $this->presentComments((int) $item['entry']['id'])['comments'];
-                } else {
-                    $item['comments'] = [];
                 }
                 $items[] = $item;
             }
@@ -453,20 +450,18 @@ final class AppSubmissionService
             throw HttpException::validation(['body' => 'Enter a comment of 1 to 2000 characters.']);
         }
         $id = $this->entries->addComment($entryId, (int) $actor['id'], $body, UtcTime::now());
+        $notice = $this->commentNotice($actor, $entry, $id, $body);
         if ($isOwner) {
             $approver = $this->approvers->resolve((int) $entry['sales_employee_id']);
             $this->notifications->notifyMany(
                 array_map(static fn (array $row): int => (int) $row['id'], $approver['users']),
                 'entry_comment',
-                ['entryId' => $entryId, 'commentId' => $id],
+                $notice,
             );
         } else {
             $employeeUser = (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $entry['sales_employee_id']);
             if ($employeeUser !== null) {
-                $this->notifications->notify((int) $employeeUser['id'], 'entry_comment', [
-                    'entryId' => $entryId,
-                    'commentId' => $id,
-                ]);
+                $this->notifications->notify((int) $employeeUser['id'], 'entry_comment', $notice);
             }
         }
 
@@ -875,6 +870,10 @@ final class AppSubmissionService
     private function presentProduct(array $product, ?array $entry, array $open): array
     {
         $presented = $entry !== null ? $this->presentEntry($entry, $open) : null;
+        $comments = [];
+        if (is_array($presented) && isset($presented['id'])) {
+            $comments = $this->presentComments((int) $presented['id'])['comments'];
+        }
 
         return [
             'id' => (int) $product['id'],
@@ -890,7 +889,36 @@ final class AppSubmissionService
             ],
             'canEdit' => $presented['canEdit'] ?? $this->canEditEntry(null, $open),
             'entry' => $presented,
+            'comments' => $comments,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $actor
+     * @param array<string, mixed> $entry
+     * @return array<string, mixed>
+     */
+    private function commentNotice(array $actor, array $entry, int $commentId, string $body): array
+    {
+        return [
+            'entryId' => (int) $entry['id'],
+            'commentId' => $commentId,
+            'stockistId' => (int) $entry['stockist_id'],
+            'productId' => (int) $entry['product_id'],
+            'authorName' => trim((string) ($actor['name'] ?? '')),
+            'productName' => $this->entries->productLabel((int) $entry['product_id']),
+            'snippet' => $this->commentSnippet($body),
+        ];
+    }
+
+    private function commentSnippet(string $body): string
+    {
+        $flat = trim((string) (preg_replace('/\s+/u', ' ', $body) ?? $body));
+        if (mb_strlen($flat) <= 80) {
+            return $flat;
+        }
+
+        return rtrim(mb_substr($flat, 0, 77)) . '...';
     }
 
     /**

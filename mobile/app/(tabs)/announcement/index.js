@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react'
+import { useRefreshOnActive } from '../../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { AppText, Card, EmptyState, ErrorBanner, Screen } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
+import { useNotifications } from '../../../src/context/NotificationsContext.js'
 import { fetchAnnouncements } from '../../../src/api/app.js'
 import { formatDate } from '../../../src/utils/format.js'
 import { radius, space } from '../../../src/theme/tokens.js'
@@ -15,6 +17,7 @@ export default function AnnouncementScreen() {
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token } = useSession()
+  const { refresh: refreshNotes } = useNotifications()
   const router = useRouter()
   const language = i18n.resolvedLanguage || 'en'
   const [items, setItems] = useState([])
@@ -28,15 +31,17 @@ export default function AnnouncementScreen() {
     setError('')
     try {
       setItems(await fetchAnnouncements(token))
+      refreshNotes()
     } catch (err) {
       setError(err.message || t('common.network'))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t])
+  }, [token, t, refreshNotes])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   return (
     <Screen>

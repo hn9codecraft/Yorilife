@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react'
+import { useRefreshOnActive } from '../../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { AppText, Card, EmptyState, ErrorBanner, Screen } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
+import { useNotifications } from '../../../src/context/NotificationsContext.js'
 import { fetchTeam } from '../../../src/api/app.js'
 import { errorKey, isAuthFailure } from '../../../src/api/errors.js'
 import { formatDate } from '../../../src/utils/format.js'
@@ -22,6 +24,7 @@ export default function TeamScreen() {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage || 'en'
   const { token, expireAndHold } = useSession()
+  const { refresh: refreshNotes } = useNotifications()
   const router = useRouter()
   const tabBarHeight = useTabBarHeight()
   const [month, setMonth] = useState(null)
@@ -38,6 +41,7 @@ export default function TeamScreen() {
       const data = await fetchTeam(token)
       setMonth(data?.month || null)
       setMembers(Array.isArray(data?.members) ? data.members : [])
+      refreshNotes()
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -48,9 +52,10 @@ export default function TeamScreen() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t, expireAndHold])
+  }, [token, t, expireAndHold, refreshNotes])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   return (
     <Screen>

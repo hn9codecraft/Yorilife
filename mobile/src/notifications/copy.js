@@ -1,3 +1,4 @@
+import { entryFocusQuery } from '../entry/focus.js'
 import { formatDate } from '../utils/format.js'
 
 /** Where a notification opens, and which translated sentence to show. */
@@ -17,6 +18,14 @@ export function notificationCopy(item) {
   }
   if (item?.type === 'password_reset_completed') {
     return { key: 'notify.password_reset_completed', values: {} }
+  }
+  if (item?.type === 'entry_comment') {
+    const name = String(payload.authorName || '').trim()
+    const product = String(payload.productName || '').trim()
+    const snippet = String(payload.snippet || '').trim()
+    if (name || product || snippet) {
+      return { key: 'notify.entry_comment_detail', values: { name, product, snippet } }
+    }
   }
   return { key: `notify.${item?.type || 'unknown'}`, values: {} }
 }
@@ -44,6 +53,11 @@ export function notificationRoute(item) {
     case 'entry_escalated':
     case 'entry_escalated_manager':
       return payload.salesEmployeeId ? `/(tabs)/team/${payload.salesEmployeeId}` : '/(tabs)/team'
+    case 'entry_comment':
+    case 'entry_approved':
+    case 'entry_rejected':
+    case 'office_edit':
+      return entryFocusQuery(payload)
     default:
       return '/(tabs)/entry'
   }

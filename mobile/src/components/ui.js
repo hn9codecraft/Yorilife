@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { errorBannerModel } from './errorBanner.js'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from 'react-i18next'
@@ -130,6 +131,8 @@ function useUiStyles() {
       borderRadius: radius.md,
       padding: space[3],
       gap: space[3],
+      flexDirection: 'row',
+      alignItems: 'flex-start',
     },
     empty: {
       paddingVertical: space[10],
@@ -177,9 +180,9 @@ export function Screen({ children, style }) {
   return <View style={[styles.screen, style]}>{children}</View>
 }
 
-export function Card({ children, style, ...rest }) {
+export function Card({ children, style, ref, ...rest }) {
   const styles = useUiStyles()
-  return <View style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
+  return <View ref={ref} style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
 }
 
 export function BrandMark({ compact = false }) {
@@ -348,10 +351,11 @@ export function ErrorBanner({ message, onRetry }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
   const { t } = useTranslation()
-  if (!message) return null
+  const model = errorBannerModel(message)
+  if (!model) return null
   return (
-    <View style={styles.errorBanner}>
-      <AppText size="sm" color={colors.dangerText} style={{ flex: 1 }}>{message}</AppText>
+    <View testID="error-banner" style={[styles.errorBanner, model.containerStyle]}>
+      <AppText size="sm" color={colors.dangerText} style={model.textStyle}>{model.message}</AppText>
       {onRetry ? <AppButton title={t('common.retry')} onPress={onRetry} variant="outline" /> : null}
     </View>
   )

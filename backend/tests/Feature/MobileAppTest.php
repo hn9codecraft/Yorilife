@@ -548,6 +548,57 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame('Please check the closing stock once more.', $seen['body']['data']['comments'][0]['body'] ?? null);
     }
 
+    public function testEmployeeProductsRefreshIncludesAStandaloneManagerComment(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $submitted = $this->submitProduct($fx, $fx['productId'], '7', '2');
+        $entryId = (int) $submitted['id'];
+        $before = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $before['status'], $before['raw']);
+        $beforeProduct = $this->productRow($before['body']['data']['products'] ?? [], (int) $fx['productId']);
+        self::assertSame('submitted', $beforeProduct['entry']['status'] ?? null);
+        self::assertSame([], $beforeProduct['comments'] ?? null);
+
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $comment = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $entryId . '/comments', [
+            'body' => 'Please check the closing stock once more.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $comment['status'], $comment['raw']);
+
+        $after = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $after['status'], $after['raw']);
+        $afterProduct = $this->productRow($after['body']['data']['products'] ?? [], (int) $fx['productId']);
+        self::assertSame('submitted', $afterProduct['entry']['status'] ?? null);
+        self::assertSame($entryId, (int) ($afterProduct['entry']['id'] ?? 0));
+        self::assertSame('Please check the closing stock once more.', $afterProduct['comments'][0]['body'] ?? null);
+        self::assertStringContainsString('Kiran', (string) ($afterProduct['comments'][0]['authorName'] ?? ''));
+
+        $notes = $fx['client']->request('GET', '/api/mobile/v1/notifications', null, $headers, false);
+        self::assertSame(200, $notes['status'], $notes['raw']);
+        $notice = null;
+        foreach ($notes['body']['data']['notifications'] ?? [] as $row) {
+            if (($row['type'] ?? '') === 'entry_comment') {
+                $notice = $row;
+                break;
+            }
+        }
+        self::assertNotNull($notice);
+        self::assertSame('Kiran Patel', $notice['payload']['authorName'] ?? null);
+        self::assertSame('Yori Tablet', $notice['payload']['productName'] ?? null);
+        self::assertSame('Please check the closing stock once more.', $notice['payload']['snippet'] ?? null);
+        self::assertSame($entryId, (int) ($notice['payload']['entryId'] ?? 0));
+        self::assertSame((int) $fx['productId'], (int) ($notice['payload']['productId'] ?? 0));
+        self::assertGreaterThan(0, (int) ($notes['body']['data']['unreadCount'] ?? 0));
+
+        $read = $fx['client']->request('POST', '/api/mobile/v1/notifications/' . $notice['id'] . '/read', [], $headers, false);
+        self::assertSame(200, $read['status'], $read['raw']);
+        $again = $fx['client']->request('GET', '/api/mobile/v1/notifications?unread=1', null, $headers, false);
+        $still = array_column($again['body']['data']['notifications'] ?? [], 'id');
+        self::assertNotContains((int) $notice['id'], array_map('intval', $still));
+    }
+
     public function testDeviceLogoutRevokesOnlyThatDevice(): void
     {
         MonthClock::$fixedToday = '2026-12-03';
@@ -614,6 +665,20 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame(200, $submitted['status'], $submitted['raw']);
 
         return $submitted['body']['data']['entry'];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $products
+     * @return array<string, mixed>
+     */
+    private function productRow(array $products, int $productId): array
+    {
+        foreach ($products as $row) {
+            if ((int) ($row['id'] ?? 0) === $productId) {
+                return $row;
+            }
+        }
+        self::fail('Product ' . $productId . ' was not in the payload.');
     }
 
     /** @return array{client: ApiClient, headers: array<string, string>, token: string} */

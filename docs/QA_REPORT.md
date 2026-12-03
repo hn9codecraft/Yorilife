@@ -95,3 +95,49 @@ One fixture in `yorilife_erp_test`, clock 3 Nov 2026 so October 2026 is the open
 - A physical phone, Expo Go, and a real Expo push delivery. This environment has no device and push is off unless `EXPO_PUSH_ENABLED` is set.
 - The web glass, gloss, and shell colours. Another change on the redesign branch restores the earlier web look. This cycle did not edit `theme.css` or `variable.css`.
 - Rate Changes column clipping and a few dark-mode badge colours live in that web theme. They were left for the web-look change so the files would not conflict.
+
+## Phone QA — 3 December 2026
+
+A manager on Android and an employee on iPhone, both on the test API. The employee Entry screen was already open. These are the bugs from that pass, plus the stale-screen cases (the other side changes, then this side pull-to-refresh, tab focus, or the app becoming active again).
+
+### Bugs fixed
+
+| Bug | Fix |
+| --- | --- |
+| A manager comment was saved and the employee was notified, but the open Entry card never showed it. Pull-to-refresh and tab focus reloaded products, and the card refetched comments only when the entry id or status changed. A comment changes neither. | `GET /api/mobile/v1/stockists/{id}/products` now includes `comments` on every product, the same list the team screen already had. The Entry card renders `product.comments`, so a refresh with the same status shows the new comment. Opening the notice scrolls to that product and outlines it. |
+| An `entry_comment` notice said only that a comment was added. | The payload and the English, Gujarati, and Hindi sentence include the commenter, the product, and a short snippet. The phone tray uses the same facts. Tapping opens Entry on that product. Approve, reject, and office-edit notices that carry a product id do the same. |
+| A wrong password painted an empty red box. The banner text had `flex: 1` inside a column, so its height was 0. `ApiError` also did not keep `message` on the instance. | The banner is a row and the text keeps its height. `ApiError` sets `this.message` to the server sentence. |
+| The unread badge stayed put while the employee remained on Entry, Team, Announcements, or Profile. | Those screens refresh the badge when they load. Coming back to the app refreshes the badge and the screen that is already open. |
+| App Approvals, the approval detail, Profile Requests, and the announcement list stayed on the first read while the browser tab was left open. | Those pages reload quietly when the window is focused again. They do not flash a full-page spinner. The dashboard already did this. Bonus Calc does not, because a quiet reload would wipe quantities that have not been saved. |
+
+### Live-screen matrix
+
+"Refresh" means pull-to-refresh, leaving the tab and coming back, or the app becoming active again. The ERP column is the next read after the browser window is focused, or the route is opened again. Result is **pass** when an automated test asserts the refetch, **fixed** when this pass changed the client or the payload so that refetch is visible, and **open** when it could not be proven here.
+
+| Scenario | Stale screen | After refresh | Notice | Result |
+| --- | --- | --- | --- | --- |
+| Sign-in, wrong password | Login is open | The red banner shows "The email or password is incorrect." | None | Fixed — `apiError.test.js`, `errorBanner.test.js` |
+| Forgot-password lockout | Five accepts, the sixth is HTTP 429, and the reply never says whether the email exists | Same on the next request | None | Pass — `testForgotPasswordLocksOutAndASecondProfileRequestConflicts` |
+| Forced password change | Other routes stay `password_change_required` until the new password is saved | The next `GET /month` works | None | Pass — `testEmployeeAddCreatesLoginAndFirstAppLoginForcesNewPassword` |
+| Draft save | Entry is open | The next products read has the draft quantities. The card keeps them while it is not being edited | None | Pass — products payload; the card copies `entry.secQty` when it is not editing |
+| Submit | Manager team list is open | The next team read counts the product as submitted. The employee card shows Submitted and is not editable | `entry_submitted` opens that team member | Pass — `testRepeatSubmitWithTheSameQuantitiesDoesNotNotifyTwice` and the team focus reload |
+| Manager comment, no status change | Employee Entry is open on that product | The next products read includes the comment. Status stays `submitted` | `entry_comment` names the commenter, product, and snippet, and opens that product | Fixed — `testEmployeeProductsRefreshIncludesAStandaloneManagerComment`, Playwright `mobile-comment-refresh.spec.js`, `comments.test.js` |
+| ERP approve | Employee Entry is open | The next products read is approved. Bonus Calc has Sec. Qty and Closing Stock. Extra Qty is unchanged | `entry_approved` opens that product | Pass — `testSubmitApproveWritesBonusCalcWithoutTouchingExtraQty`, `testOfficeEditReachesTheAppAndApprovalLeavesExtraQty` |
+| ERP reject with a comment | Employee Entry is open | The next products read is rejected, the comment is on the card, and `resubmitUntil` is set | `entry_rejected` opens that product | Pass — `testRejectReopensOnlyThatProductForTwoDays` |
+| Resubmit after reject | Approvals detail is open | The next approval read is submitted again. A different product outside the window stays closed | `entry_submitted` | Pass — same reject test. The approval page reloads when the window is focused |
+| Office edit of Sec. Qty and Closing Stock | Employee Entry is open | The next products read has the office quantities. Extra Qty is not on the phone | `office_edit` opens that product | Pass — `testOfficeEditReachesTheAppAndApprovalLeavesExtraQty` |
+| Days 1–5, 6–10, 11–15, and the lock | Entry and Home are open as the clock moves | Home and Entry copy follow `canSubmit` and the rejected-product window. After the 15th the month is read-only and a save is HTTP 409 | Deadline notices are one per day | Pass — `window.test.js`, `testAfterTheFifteenthThePreviousMonthStaysVisibleReadOnly`, `AppDeadlineService` |
+| Bonus Calc money | The month sheet is open | Reopening the month loads the saved lines. An open sheet is not replaced underneath unsaved quantities | None | Pass for the formula — `bonus.test.js`. Open for a live overwrite of an unsaved sheet |
+| Notification list, badge, mark read | Entry is open when the comment is created | The next notification read has the comment notice. Mark read drops it from the unread list. The badge refreshes with the screen | Tap opens the product | Fixed — the comment test marks the notice read. Badge refresh is on tab load and when the app becomes active |
+| Targeted announcement | Announcements is open | The next list and detail read include a published notice aimed at that login | `announcement_published` opens that notice | Pass — `testTargetedAnnouncementReachesTheMatchingAppLogin`. The list and the detail reload on focus and when the app becomes active |
+| Profile change | Profile is open, then ERP approves or rejects | The next profile read replaces the pending request. Unsaved profile fields are kept | `profile_change_approved` or `profile_change_rejected` opens Profile | Pass — `testForgotPasswordLocksOutAndASecondProfileRequestConflicts` for the pending conflict. The profile screen reloads on focus. ERP Profile Requests reloads when the window is focused |
+| Devices and push registration | Profile is open | The next devices read is the current token list. Push registration still runs after a forced password change | None | Pass — `testDeviceLogoutRevokesOnlyThatDevice`. A real Expo push was not sent |
+| Language and theme | The open screen | Copy and colours follow the saved language and theme. They are not server state | None | Pass — `keys.test.js`. Light and dark shots are the same fixture |
+
+### Not proven on two physical phones
+
+- Both handsets were not in this environment, so the Android and iPhone session was not repeated on hardware. The API refetch and the Entry card binding are what that session was missing.
+- Expo push delivery. The in-app notice is stored and the tray sentence is built. Nothing here sends it to FCM or APNs.
+- Bonus Calc left open with unsaved quantities. A background reload would discard that draft, so the sheet still loads when the month is opened again.
+
+Screenshots, light and dark, in `/opt/cursor/artifacts/qa-pairs/`: `app-entry-submitted` (Yori Syrup stays Submitted, Kiran Patel's comment on the card), `app-notifications` (the comment sentence with name, product, and snippet), and `app-login-error` (the red banner reads "The email or password is incorrect.").

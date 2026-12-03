@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -17,6 +17,7 @@ import {
   rollupStatusVariant,
 } from '../../data/appAdmin.js'
 import { formatDateTime } from '../../data/selectors.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 export default function ProfileRequestsPage() {
   const [status, setStatus] = useState('pending')
@@ -28,11 +29,16 @@ export default function ProfileRequestsPage() {
   const [rejecting, setRejecting] = useState(null)
   const [comment, setComment] = useState('')
 
-  async function reload() {
+  const reload = useCallback(async () => {
     const payload = await fetchProfileRequests(status)
     setRows(payload.requests ?? [])
     setError(null)
-  }
+  }, [status])
+
+  const quietReload = useCallback(() => {
+    reload().catch(() => {})
+  }, [reload])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false

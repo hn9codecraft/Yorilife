@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as ImagePicker from 'expo-image-picker'
 import { AppButton, AppField, AppText, Card, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
+import { useNotifications } from '../../src/context/NotificationsContext.js'
 import { fetchNotificationPreferences, fetchProfile, requestProfileChange, saveNotificationPreference, uploadPhoto } from '../../src/api/app.js'
 import { PUSH_CATEGORIES } from '../../src/notifications/copy.js'
 import { fetchDevices, logoutDevice } from '../../src/api/auth.js'
@@ -21,6 +23,7 @@ export default function ProfileScreen() {
   const { t } = useTranslation()
   const tabBarHeight = useTabBarHeight()
   const { token, user, setLanguage, language, signOut, refreshUser, expireAndHold } = useSession()
+  const { refresh: refreshNotes } = useNotifications()
   const [profile, setProfile] = useState(user?.employee || null)
   const [pending, setPending] = useState(null)
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '' })
@@ -70,6 +73,7 @@ export default function ProfileScreen() {
       } else if (!isAuthFailure(preferenceResult.reason)) {
         setError(preferenceResult.reason?.message || t('common.network'))
       }
+      refreshNotes()
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -80,7 +84,7 @@ export default function ProfileScreen() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t, expireAndHold])
+  }, [token, t, expireAndHold, refreshNotes])
 
   const opened = useRef(false)
   useFocusEffect(useCallback(() => {
@@ -88,6 +92,7 @@ export default function ProfileScreen() {
     opened.current = true
     load(soft)
   }, [load]))
+  useRefreshOnActive(load)
 
   const onRequest = async () => {
     const fields = {}

@@ -103,6 +103,14 @@ final class AppEntryRepository extends Repository
         );
     }
 
+    public function productLabel(int $productId): string
+    {
+        $row = $this->one('SELECT name FROM products WHERE id = ?', [$productId]);
+        $name = isset($row['name']) ? trim((string) $row['name']) : '';
+
+        return $name;
+    }
+
     public function addComment(int $entryId, int $authorId, string $body, string $now): int
     {
         return $this->insertRow('app_entry_comments', [

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useRefreshOnActive } from '../../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -24,13 +25,13 @@ export default function AnnouncementDetailScreen() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (soft = false) => {
     if (!token || !noticeId) {
       setLoading(false)
       setError(t('announcement.missing'))
       return
     }
-    setLoading(true)
+    if (!soft) setLoading(true)
     setError('')
     try {
       setItem(await fetchAnnouncement(token, noticeId))
@@ -43,6 +44,7 @@ export default function AnnouncementDetailScreen() {
   }, [token, noticeId, t])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   return (
     <Screen>

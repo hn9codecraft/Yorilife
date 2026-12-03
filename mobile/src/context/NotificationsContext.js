@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AppState } from 'react-native'
 import { useRouter } from 'expo-router'
 import { fetchNotifications, markNotificationRead } from '../api/app.js'
 import { useSession } from './SessionContext.js'
@@ -26,6 +27,14 @@ export function NotificationsProvider({ children }) {
 
   useEffect(() => {
     refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    if (typeof AppState?.addEventListener !== 'function') return undefined
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh()
+    })
+    return () => sub.remove()
   }, [refresh])
 
   const open = useCallback(async (item) => {

@@ -68,6 +68,14 @@ final class NotificationDeliveryTest extends TestCase
         self::assertStringNotContainsString('password', strtolower($copy['body']));
         $reset = NotificationCatalog::pushCopy('password_reset_completed', []);
         self::assertStringNotContainsString('oneTime', $reset['body']);
+        $comment = NotificationCatalog::pushCopy('entry_comment', [
+            'authorName' => 'Kiran Patel',
+            'productName' => 'Yori Syrup',
+            'snippet' => 'Please check the closing stock once more.',
+        ]);
+        self::assertStringContainsString('Kiran Patel', $comment['body']);
+        self::assertStringContainsString('Yori Syrup', $comment['body']);
+        self::assertStringContainsString('closing stock', $comment['body']);
         self::assertSame('entries', NotificationCatalog::category('entry_approved'));
         self::assertSame('deadlines', NotificationCatalog::category('month_locked'));
         self::assertContains('entry_submitted', NotificationCatalog::ERP_TYPES);
