@@ -156,3 +156,32 @@ Mobile UI only. The web ERP theme was not changed.
 | An employee sees Stockists and Notifications. A manager sees Notifications, Employees, and Team Stockists, plus My Stockists when they have their own stockist or sales entry. Team counts are omitted from an employee's payload. | `GET /api/mobile/v1/month` `summary` |
 
 Pass — `testHomeSummaryFollowsTheRoleAndUsesTheSharedDeadlines`, `homeSummary.test.js`, `clock.test.js`, `chrome.test.js`, `titleCase.test.js`.
+
+## Round 5 — Profile, header icon, Open Month wording, Profile Requests (5 December 2026)
+
+Mobile UI plus backend behaviour. The web ERP design was not changed; the Profile Requests table only uses existing `DataTable` options.
+
+| Change | Where |
+| --- | --- |
+| The Home title showed an empty circle. Expo Router reports Home as the bare `(tabs)` group, which had no icon. Groups are now skipped and Home maps to the home icon; unknown names fall back to home, never a blank circle. | `headerIcon.js` `screenFromSegments` |
+| Profile top row: photo on the left with a pencil badge on its top-right corner; name with the employee code in brackets, designation below. The "Change photo" button is gone. | Profile hero |
+| The pencil opens a bottom sheet: Take Photo (camera, with permission), Upload Photo (gallery), and "JPEG or PNG, up to 5 MB." Upload validation and the API are unchanged. A saved photo now loads again after a restart (`GET /api/mobile/v1/profile/photo`, data URL). | Photo sheet |
+| "Request a change" is now "Profile Details". Its note sits at the bottom of the card; the "photo updates immediately" sentence is removed. | Profile Details card |
+| One status line only: green "Request sent" right after sending, otherwise amber "A change is waiting for office approval." (it was shown twice). | Profile Details card |
+| Employees can always edit. A pending request no longer locks the form; the form shows the values that are waiting. Sending again replaces the pending request: the older one is closed as rejected with "Replaced by a newer request from the app." (no schema change; the one-pending unique key still holds). | `AppProfileService::requestChange`, `AppProfileRepository::supersedePending` |
+| Devices / sign out other devices is removed from the app. The backend endpoints are unchanged. | Profile |
+| Push switches: the optimistic update now adds a missing category row, reverts on failure, and uses `ios_backgroundColor`; Android thumb colours come from theme tokens. | `withPreference` |
+| Cards are opaque (`surface` / `border`) on Android and iOS. The see-through glass let the Android elevation shadow bleed through and looked muddy in light mode. Web keeps the glass. | `Card` |
+| More space between fields and buttons, and above Sign Out. | Profile |
+| Open Month: every deadline row looks the same for employees and managers; the role's own highlighted lead line is removed. Copy reads "Employees submit by 5th of the month", "Managers approve by 10th of the month", "Office closes by 15th of the month" (Gujarati and Hindi: "મહિનાની 5 તારીખ", "महीने की 5 तारीख"). | Home, `ordinal.js` |
+| Profile Requests (ERP): Employee column pinned, Actions pinned on the right, Reviewed column and truncated Review comment in non-pending views, so Approve and Reject stay visible when the table scrolls sideways. | `ProfileRequestsPage` |
+
+Why app requests did not show in the ERP on the office PC: the phone app talks to the test API (port 8002, database `yorilife_erp_test`), while the ERP opened in Chrome (port 5173) talks to the live API (port 8000, database `yorilife_erp`). The requests were saved, in the test database. The listing code itself was correct. For QA a second ERP dev server runs on port 5174 against the test API (`frontend/vite.test-erp.config.mjs`, local only); app-submitted requests show there.
+
+Why the Today date stayed on 3 November: Metro had been started with `EXPO_PUBLIC_TEST_TODAY=2026-11-03`, so the development bundle sent `X-Test-Today` and the testing API used it. Metro now runs without it and Home shows the real date.
+
+Pass — backend PHPUnit 207 tests (3528 assertions) including `testForgotPasswordLocksOutAndASecondProfileRequestReplacesThePendingOne` and `testAppSubmittedProfileRequestShowsInTheErpListAndAReplacementKeepsOneRow`; frontend unit 135; mobile unit 40 (`form.test.js`, `ordinal.test.js`, `chrome.test.js` added or extended).
+
+Not run — the Playwright e2e suite (needs `E2E_PASSWORD` and reseeds the shared test database). Camera capture was not exercised on hardware; the web build only shows the sheet.
+
+Follow-up on 5 December 2026: the Profile Requests Employee column is now exactly as wide as the name (no ellipsis, no fixed cap). The cap and ellipsis stay only on Bonus Calc's year list. Mobile icons now use the ERP's Bootstrap Icons 1.13.2 font (vendored, no new package): Home is the Dashboard speedometer, Entry is clipboard-check, Team/Employees are people, Notices are the megaphone, Profile is person, Notifications are the bell, Stockists are the shop, and photo actions use pencil, camera and image.
