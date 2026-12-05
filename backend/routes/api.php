@@ -252,6 +252,10 @@ $router->put('/api/mobile/v1/entries', [MobileAppController::class, 'saveDraft']
 $router->post('/api/mobile/v1/entries/submit', [MobileAppController::class, 'submit'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'comments'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'addComment'], [$auth, $mobile]);
+$mobileApprove = AuthMiddleware::can('app.approve');
+$router->post('/api/mobile/v1/entries/bulk-approve', [MobileAppController::class, 'bulkApproveEntries'], [$auth, $mobile, $mobileApprove]);
+$router->post('/api/mobile/v1/entries/{id}/approve', [MobileAppController::class, 'approveEntry'], [$auth, $mobile, $mobileApprove]);
+$router->post('/api/mobile/v1/entries/{id}/reject', [MobileAppController::class, 'rejectEntry'], [$auth, $mobile, $mobileApprove]);
 $router->get('/api/notifications', [NotificationController::class, 'index'], [$auth]);
 $router->post('/api/notifications/read-all', [NotificationController::class, 'readAll'], [$auth]);
 $router->post('/api/notifications/{id}/read', [NotificationController::class, 'read'], [$auth]);

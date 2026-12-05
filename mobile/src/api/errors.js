@@ -7,6 +7,9 @@ export const ERROR_KEYS = {
   submit_closed: 'entry.submitClosed',
   resubmit_closed: 'entry.resubmitClosed',
   month_locked: 'entry.monthLocked',
+  approve_window_closed: 'team.reasonWindow',
+  not_approver: 'team.reasonNotApprover',
+  not_submittable: 'team.notSubmittable',
   unauthenticated: 'session.expired',
   invalid_token: 'session.expired',
 }

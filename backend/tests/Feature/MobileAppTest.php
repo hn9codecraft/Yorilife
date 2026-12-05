@@ -685,6 +685,238 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame(401, $after['status'], $after['raw']);
     }
 
+    public function testManagerApprovesAndRejectsFromTheAppOnlyForTheTeamInTheWindow(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $submittedA = $this->submitProduct($fx, $fx['productId'], '10', '4');
+        $submittedB = $this->submitProduct($fx, $fx['productIdB'], '6', '1');
+        $pdo = Database::connection();
+        $pdo->prepare(
+            'INSERT INTO bonus_calc_rows (financial_year, sales_employee_id, created_at, updated_at) VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute(['2026-27', $fx['employeeId']]);
+        $pdo->prepare(
+            'INSERT INTO bonus_calc_lines (financial_year, sales_employee_id, month, stockist_id, product_id, product_name, pts, scheme, sec_qty, extra_qty, closing_stock, created_at, updated_at)
+             VALUES (?, ?, 11, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+        )->execute(['2026-27', $fx['employeeId'], $fx['stockistId'], $fx['productId'], 'Yori Tablet', '70.00', '1+0', '1.00', '2.50', '1.00']);
+
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $url = '/api/mobile/v1/team/' . $fx['employeeId'];
+
+        // Day 3: the manager is the approver, but the window (days 6-10) is closed.
+        $early = $manager['client']->request('GET', $url, null, $manager['headers'], false);
+        self::assertSame(200, $early['status'], $early['raw']);
+        self::assertFalse($early['body']['data']['canApproveEmployee'] ?? true);
+        $row = $this->productRow($early['body']['data']['stockists'][0]['products'], $fx['productId']);
+        self::assertFalse($row['canApprove']);
+        self::assertFalse($row['canReject']);
+        self::assertSame('approve_window_closed', $row['disabledCode']);
+        self::assertIsString($row['disabledReason']);
+        $tooEarly = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], $manager['headers'], false);
+        self::assertError($tooEarly, 409, 'approve_window_closed');
+
+        // Someone outside the team, and the employee, cannot approve.
+        $peer = $fx['admin']->request('POST', '/api/sales-employees', [
+            'firstName' => 'Asha',
+            'lastName' => 'Rao',
+            'email' => 'asha.rao@example.test',
+            'employeeCode' => 'BO-200',
+            'designation' => 'BO',
+        ]);
+        self::assertSame(201, $peer['status'], $peer['raw']);
+        MonthClock::$fixedToday = '2026-12-07';
+        $peerApp = $this->fieldMobile('asha.rao@example.test', $peer['body']['data']['employee']['oneTimePassword'], 'Peer-Field-Pass-26', '2026-12-07');
+        $denied = $peerApp['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], $peerApp['headers'], false);
+        self::assertError($denied, 403, 'not_approver');
+        $fx['client']->today = '2026-12-07';
+        $own = $fx['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], ['Authorization' => 'Bearer ' . $fx['token']], false);
+        self::assertError($own, 403, 'not_approver');
+
+        // Day 7: the manager sees the buttons and approves.
+        $manager['client']->today = '2026-12-07';
+        $open = $manager['client']->request('GET', $url, null, $manager['headers'], false);
+        self::assertTrue($open['body']['data']['canApproveEmployee'] ?? false);
+        $row = $this->productRow($open['body']['data']['stockists'][0]['products'], $fx['productId']);
+        self::assertTrue($row['canApprove']);
+        self::assertTrue($row['canReject']);
+        self::assertNull($row['disabledReason']);
+        self::assertNull($row['disabledCode']);
+
+        $approved = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], $manager['headers'], false);
+        self::assertSame(200, $approved['status'], $approved['raw']);
+        self::assertSame('approved', $approved['body']['data']['entry']['status'] ?? null);
+        self::assertSame(1, $this->notificationCount($fx['employeeUserId'], 'entry_approved'));
+        $line = $pdo->prepare('SELECT sec_qty, extra_qty, closing_stock FROM bonus_calc_lines WHERE sales_employee_id = ? AND product_id = ? AND month = 11');
+        $line->execute([$fx['employeeId'], $fx['productId']]);
+        $bonus = $line->fetch();
+        self::assertSame('10.00', $bonus['sec_qty']);
+        self::assertSame('4.00', $bonus['closing_stock']);
+        self::assertSame('2.50', $bonus['extra_qty']);
+
+        $again = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], $manager['headers'], false);
+        self::assertError($again, 409, 'not_submittable');
+
+        // Reject needs a reason, reopens only that product for 2 days, and cannot repeat.
+        $noReason = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedB['id'] . '/reject', ['comment' => ' '], $manager['headers'], false);
+        self::assertError($noReason, 422, 'validation_failed');
+        $rejected = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedB['id'] . '/reject', [
+            'comment' => 'Please recount the syrup.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $rejected['status'], $rejected['raw']);
+        self::assertSame('rejected', $rejected['body']['data']['entry']['status'] ?? null);
+        self::assertSame('2026-12-09', $rejected['body']['data']['entry']['resubmitUntil'] ?? null);
+        self::assertSame(1, $this->notificationCount($fx['employeeUserId'], 'entry_rejected'));
+        $twice = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedB['id'] . '/reject', [
+            'comment' => 'Again.',
+        ], $manager['headers'], false);
+        self::assertError($twice, 409, 'not_submittable');
+
+        // The manager still cannot change the employee's numbers.
+        $edit = $manager['client']->request('PUT', '/api/mobile/v1/entries', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+            'secQty' => '99',
+            'closingStock' => '99',
+        ], $manager['headers'], false);
+        self::assertError($edit, 422, 'validation_failed');
+
+        $after = $manager['client']->request('GET', $url, null, $manager['headers'], false);
+        $row = $this->productRow($after['body']['data']['stockists'][0]['products'], $fx['productId']);
+        self::assertSame('approved', $row['entry']['status'] ?? null);
+        self::assertFalse($row['canApprove']);
+        self::assertSame('not_submitted', $row['disabledCode']);
+    }
+
+    public function testManagerApproveAllFromTheAppAndDayElevenHandsOverToSuperAdmin(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $submittedA = $this->submitProduct($fx, $fx['productId'], '3', '1');
+        $submittedB = $this->submitProduct($fx, $fx['productIdB'], '2', '0');
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+
+        // Day 11: escalated. The manager sees why and the API refuses.
+        MonthClock::$fixedToday = '2026-12-11';
+        $manager['client']->today = '2026-12-11';
+        $late = $manager['client']->request('GET', '/api/mobile/v1/team/' . $fx['employeeId'], null, $manager['headers'], false);
+        self::assertSame(200, $late['status'], $late['raw']);
+        $row = $this->productRow($late['body']['data']['stockists'][0]['products'], $fx['productId']);
+        self::assertFalse($row['canApprove']);
+        self::assertSame('escalated', $row['disabledCode']);
+        $refused = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedA['id'] . '/approve', [], $manager['headers'], false);
+        self::assertError($refused, 403, 'not_approver');
+
+        // Back on day 8, Approve All approves both products in one call.
+        MonthClock::$fixedToday = '2026-12-08';
+        $manager['client']->today = '2026-12-08';
+        $bulk = $manager['client']->request('POST', '/api/mobile/v1/entries/bulk-approve', [
+            'ids' => [$submittedA['id'], $submittedB['id']],
+        ], $manager['headers'], false);
+        self::assertSame(200, $bulk['status'], $bulk['raw']);
+        self::assertCount(2, $bulk['body']['data']['approved'] ?? []);
+        self::assertSame([], $bulk['body']['data']['failed'] ?? null);
+        $repeat = $manager['client']->request('POST', '/api/mobile/v1/entries/bulk-approve', [
+            'ids' => [$submittedA['id']],
+        ], $manager['headers'], false);
+        self::assertSame(200, $repeat['status'], $repeat['raw']);
+        self::assertSame('not_submittable', $repeat['body']['data']['failed'][0]['code'] ?? null);
+    }
+
+    public function testHistoryKeepsWhoSubmittedApprovedAndRejectedWithRolesAndReasons(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $submittedA = $this->submitProduct($fx, $fx['productId'], '10', '4');
+        $submittedB = $this->submitProduct($fx, $fx['productIdB'], '6', '1');
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $employeeHeaders = ['Authorization' => 'Bearer ' . $fx['token']];
+
+        // Day 7: the manager rejects B with a reason.
+        MonthClock::$fixedToday = '2026-12-07';
+        $manager['client']->today = '2026-12-07';
+        $rejected = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedB['id'] . '/reject', [
+            'comment' => 'Please recount the syrup.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $rejected['status'], $rejected['raw']);
+
+        // Day 8: the employee resubmits B, the Super Admin approves A in the ERP, the manager leaves a comment on B.
+        MonthClock::$fixedToday = '2026-12-08';
+        $fx['client']->today = '2026-12-08';
+        $resubmitted = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+            'secQty' => '5',
+            'closingStock' => '1',
+        ], $employeeHeaders, false);
+        self::assertSame(200, $resubmitted['status'], $resubmitted['raw']);
+        $fx['admin']->today = '2026-12-08';
+        $approved = $fx['admin']->request('POST', '/api/app/admin/entries/bulk-approve', ['ids' => [(int) $submittedA['id']]]);
+        self::assertSame(200, $approved['status'], $approved['raw']);
+        self::assertCount(1, $approved['body']['data']['approved'] ?? []);
+        $manager['client']->today = '2026-12-08';
+        $comment = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $submittedB['id'] . '/comments', [
+            'body' => 'Thanks, looks fine now.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $comment['status'], $comment['raw']);
+
+        // The raw rows: one event per action, role snapshot, reject reason kept as the note.
+        $events = Database::connection()->prepare('SELECT event, actor_role, note FROM app_entry_events WHERE entry_id = ? ORDER BY id');
+        $events->execute([(int) $submittedA['id']]);
+        self::assertSame([
+            ['event' => 'submitted', 'actor_role' => 'employee', 'note' => null],
+            ['event' => 'approved', 'actor_role' => 'super_admin', 'note' => null],
+        ], $events->fetchAll());
+        $events->execute([(int) $submittedB['id']]);
+        self::assertSame([
+            ['event' => 'submitted', 'actor_role' => 'employee', 'note' => null],
+            ['event' => 'rejected', 'actor_role' => 'manager', 'note' => 'Please recount the syrup.'],
+            ['event' => 'submitted', 'actor_role' => 'employee', 'note' => null],
+        ], $events->fetchAll());
+
+        $byEntry = static function (array $products, int $entryId): array {
+            foreach ($products as $row) {
+                if ((int) ($row['entry']['id'] ?? 0) === $entryId) {
+                    return $row;
+                }
+            }
+            self::fail('Entry ' . $entryId . ' was not in the payload.');
+        };
+        $summary = static fn (array $history): array => array_map(
+            static fn (array $line): string => $line['kind'] . ':' . ($line['actorRole'] ?? '-'),
+            $history,
+        );
+
+        // ERP detail: same history plus the counts over every stockist of the employee.
+        $detail = $fx['admin']->request('GET', '/api/app/admin/employees/' . $fx['employeeId'] . '/months/2026-27/11');
+        self::assertSame(200, $detail['status'], $detail['raw']);
+        $products = $detail['body']['data']['stockists'][0]['products'];
+        $rowA = $byEntry($products, (int) $submittedA['id']);
+        self::assertSame(['submitted:employee', 'approved:super_admin'], $summary($rowA['history']));
+        self::assertFalse($rowA['history'][0]['isResubmission']);
+        $rowB = $byEntry($products, (int) $submittedB['id']);
+        self::assertSame(['submitted:employee', 'rejected:manager', 'submitted:employee', 'comment:manager'], $summary($rowB['history']));
+        self::assertSame('Please recount the syrup.', $rowB['history'][1]['note']);
+        self::assertStringContainsString('Kiran', (string) $rowB['history'][1]['actorName']);
+        self::assertFalse($rowB['history'][0]['isResubmission']);
+        self::assertTrue($rowB['history'][2]['isResubmission']);
+        self::assertSame('Thanks, looks fine now.', $rowB['history'][3]['note']);
+        self::assertNotEmpty($rowB['history'][0]['at']);
+        $counts = $detail['body']['data']['counts'] ?? [];
+        self::assertSame(2, $counts['total'] ?? null);
+        self::assertSame(1, $counts['approved'] ?? null);
+        self::assertSame(1, $counts['submitted'] ?? null);
+        self::assertSame(0, $counts['rejected'] ?? null);
+        self::assertSame(0, $counts['missing'] ?? null);
+        self::assertSame(0, $counts['draft'] ?? null);
+        self::assertIsInt($counts['late'] ?? null);
+
+        // The phone gets the very same history on the team screen.
+        $team = $manager['client']->request('GET', '/api/mobile/v1/team/' . $fx['employeeId'], null, $manager['headers'], false);
+        self::assertSame(200, $team['status'], $team['raw']);
+        $phoneB = $byEntry($team['body']['data']['stockists'][0]['products'], (int) $submittedB['id']);
+        self::assertSame($rowB['history'], $phoneB['history']);
+    }
+
     /**
      * @param array<string, mixed> $fx
      * @return array<string, mixed>

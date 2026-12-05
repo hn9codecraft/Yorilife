@@ -128,7 +128,7 @@ export const NAV_MENU = [
     label: 'App Administration',
     icon: 'bi-phone',
     basePath: '/app-administration',
-    description: 'Office tools for the Yorilife Team app: approvals, profile changes, password resets and app logins.',
+    description: 'Office tools for the Yorilife Team app: approvals, app requests (profile changes and password resets) and app logins.',
     items: [
       {
         path: '/app-administration/approvals',
@@ -137,19 +137,13 @@ export const NAV_MENU = [
         permission: 'app.approve',
         description: 'Review submitted secondary sales and closing stock by employee and month. Approve or reject products, with comments, in the 6–10 day window.',
       },
+      // Profile Requests and Password Resets share one page (?type=profile|password).
       {
-        path: '/app-administration/profile-requests',
-        label: 'Profile Requests',
+        path: '/app-administration/requests',
+        label: 'App Requests',
         icon: 'bi-person-gear',
         permission: 'app.admin',
-        description: 'Approve or reject field-staff profile changes. Photos apply immediately; other fields wait for office approval.',
-      },
-      {
-        path: '/app-administration/password-resets',
-        label: 'Password Resets',
-        icon: 'bi-key',
-        permission: 'app.admin',
-        description: 'Complete app password reset requests and issue a new one-time password.',
+        description: 'Field-staff requests from the app. Profile Requests: approve or reject profile changes (photos apply immediately). Password Resets: complete a reset to issue a new one-time password.',
       },
       {
         path: '/app-administration/app-users',

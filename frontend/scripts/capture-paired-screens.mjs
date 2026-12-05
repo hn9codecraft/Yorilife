@@ -265,7 +265,7 @@ for (const theme of ['light', 'dark']) {
   await page.getByText('ye26.mobile@example.test').waitFor()
   await save(page, `erp-app-users-${theme}`, { fullPage: false })
 
-  await page.goto(`${ERP}/app-administration/profile-requests`)
+  await page.goto(`${ERP}/app-administration/requests`)
   await page.getByText('9876543210').waitFor()
   await page.getByText('Meera Shah').first().waitFor()
   await save(page, `erp-profile-requests-${theme}`, { fullPage: false })

@@ -30,6 +30,21 @@ export const REQUEST_STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
 ]
 
+// App Requests page (App Administration): one page, two request types.
+export const APP_REQUESTS_PATH = '/app-administration/requests'
+export const REQUEST_TYPES = [
+  { value: 'profile', label: 'Profile Requests' },
+  { value: 'password', label: 'Password Resets' },
+]
+
+export function requestTypeOf(value) {
+  return REQUEST_TYPES.some((option) => option.value === value) ? value : 'profile'
+}
+
+export function appRequestsHref(type = 'profile') {
+  return requestTypeOf(type) === 'password' ? `${APP_REQUESTS_PATH}?type=password` : APP_REQUESTS_PATH
+}
+
 export function rollupStatusLabel(status) {
   return ({
     notStarted: 'Not started',
@@ -56,6 +71,25 @@ export function rollupStatusVariant(status) {
     late: 'warning',
     escalated: 'danger',
   })[status] ?? 'secondary'
+}
+
+export function historyRoleLabel(role) {
+  return ({
+    employee: 'Employee',
+    manager: 'Manager',
+    super_admin: 'Super Admin',
+  })[role] ?? role ?? ''
+}
+
+// One line of a product entry's history (submitted, approved, rejected or a comment).
+export function historyEventLabel(event) {
+  switch (event?.kind) {
+    case 'submitted': return event.isResubmission ? 'Resubmitted' : 'Submitted'
+    case 'approved': return 'Approved'
+    case 'rejected': return 'Rejected'
+    case 'comment': return 'Comment'
+    default: return event?.kind ?? ''
+  }
 }
 
 export function loginStatusLabel(status) {

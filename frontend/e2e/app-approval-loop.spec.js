@@ -53,8 +53,8 @@ test('approving a submitted product updates the status on the detail screen', as
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.getByText('Neha Desai').click()
   await expect(page).toHaveURL(/\/app-administration\/approvals\/2026-27\/\d+\/11/)
-  await expect(page.getByRole('columnheader', { name: 'Sec. sales' }).first()).toBeVisible()
-  await expect(page.getByText('₹ 480.00').first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Status' }).first()).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Sec. sales' })).toHaveCount(0)
   await expect(page.locator('.status-badge', { hasText: 'Submitted' })).toHaveCount(1)
 
   await page.getByRole('checkbox', { name: 'Select Yori Tablet', disabled: false }).check()

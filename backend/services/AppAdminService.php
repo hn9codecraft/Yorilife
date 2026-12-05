@@ -167,7 +167,9 @@ final class AppAdminService
         $entries = $this->indexEntries($this->allEntriesForEmployeeMonth($month, $employeeId));
         $escalatedMonth = AppClock::shouldEscalate($monthStart);
         $canApprovePerson = $this->approvers->canApprove($actor, $employeeId, $escalatedMonth);
-        $window = $this->approveWindow($monthStart, $escalatedMonth);
+        $window = self::approveWindow($monthStart, $escalatedMonth);
+        $histories = $this->submissions->historyFor(array_map(static fn (array $row): int => (int) $row['id'], array_values($entries)));
+        $counts = ['total' => 0, 'missing' => 0, 'draft' => 0, 'submitted' => 0, 'approved' => 0, 'rejected' => 0, 'late' => 0];
         $groups = [];
         foreach ($stockists as $stockist) {
             $stockistId = (int) $stockist['id'];
@@ -177,9 +179,14 @@ final class AppAdminService
                 $entry = $entries[$stockistId . ':' . $productId] ?? null;
                 $presented = $entry !== null ? $this->submissions->presentEntry($entry, $month) : null;
                 $status = $presented['status'] ?? 'missing';
-                $act = $this->actionState($actor, $canApprovePerson, $window, $status, $monthStart, $escalatedMonth);
+                $act = self::actionState($actor, $canApprovePerson, $window, $status, $monthStart, $escalatedMonth);
                 $comments = $entry !== null ? $this->submissions->presentComments((int) $entry['id'])['comments'] : [];
                 $bonus = $this->bonusLine($financialYear, $employeeId, $monthNumber, $stockistId, $productId);
+                $counts['total']++;
+                $counts[$status] = ($counts[$status] ?? 0) + 1;
+                if (($presented['isLate'] ?? false) === true) {
+                    $counts['late']++;
+                }
                 $items[] = [
                     'product' => [
                         'id' => $productId,
@@ -201,6 +208,7 @@ final class AppAdminService
                     'canReject' => $act['canReject'],
                     'disabledReason' => $act['reason'],
                     'comments' => $comments,
+                    'history' => $entry !== null ? ($histories[(int) $entry['id']] ?? []) : [],
                 ];
             }
             $groups[] = [
@@ -215,6 +223,7 @@ final class AppAdminService
             'managers' => $this->presentManagers($employee),
             'canApproveEmployee' => $canApprovePerson && $window['open'],
             'approveWindow' => $window,
+            'counts' => $counts,
             'stockists' => $groups,
         ];
     }
@@ -558,8 +567,12 @@ final class AppAdminService
         ];
     }
 
-    /** @return array{open: bool, reason: ?string, label: string} */
-    private function approveWindow(string $monthStart, bool $escalated): array
+    /**
+     * Shared with the mobile Team member screen (AppSubmissionService::teamMember).
+     *
+     * @return array{open: bool, reason: ?string, label: string}
+     */
+    public static function approveWindow(string $monthStart, bool $escalated): array
     {
         if (MonthClock::isEntryLocked(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2))) {
             return ['open' => false, 'reason' => 'month_locked', 'label' => 'This month is locked (after the 15th). Figures are read-only.'];
@@ -578,7 +591,7 @@ final class AppAdminService
      * @param array{open: bool, reason: ?string, label: string} $window
      * @return array{canApprove: bool, canReject: bool, reason: ?string}
      */
-    private function actionState(array $actor, bool $canApprovePerson, array $window, string $status, string $monthStart, bool $escalated): array
+    public static function actionState(array $actor, bool $canApprovePerson, array $window, string $status, string $monthStart, bool $escalated): array
     {
         if ($status !== 'submitted') {
             return ['canApprove' => false, 'canReject' => false, 'reason' => $status === 'missing' ? 'Not yet submitted.' : 'Only submitted figures can be approved or rejected.'];

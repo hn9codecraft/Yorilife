@@ -135,7 +135,7 @@ export default function AppUsersPage() {
           <SearchableSelect id="user-status" className="filter-bar__control" label="Login status" labelHidden ariaLabel="Login status" value={status} onChange={(value) => setStatus(value ?? '')} options={LOGIN_STATUS_OPTIONS.filter((item) => item.value)} placeholder="All login statuses" />
         </FilterBar>
         {loading && !data ? <LoadingIndicator label="Loading app users" /> : (
-          <DataTable columns={columns} rows={rows} caption="Sales employees and their app logins" emptyText="No employees match these filters." emptyIcon="bi-person-vcard" />
+          <DataTable scroll scrollAfter={0} columns={columns} rows={rows} caption="Sales employees and their app logins" emptyText="No employees match these filters." emptyIcon="bi-person-vcard" />
         )}
       </TableCard>
 

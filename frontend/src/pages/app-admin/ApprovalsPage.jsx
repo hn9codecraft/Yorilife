@@ -4,8 +4,6 @@ import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
-import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
-import StatusBadge from '../../components/StatusBadge.jsx'
 import SearchableSelect from '../../components/SearchableSelect.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import {
@@ -13,21 +11,10 @@ import {
   approvalDetailPath,
   fetchOverview,
   rollupStatusLabel,
-  rollupStatusVariant,
 } from '../../data/appAdmin.js'
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 const EMPTY_FILTERS = { monthStart: '', status: '', employeeId: '', managerId: '', stockistId: '', headquartersId: '', q: '' }
-
-function badges(row) {
-  return (
-    <span className="d-inline-flex flex-wrap gap-1 align-items-center">
-      <StatusBadge variant={rollupStatusVariant(row.status)}>{rollupStatusLabel(row.status)}</StatusBadge>
-      {row.isLate && <StatusBadge variant="warning">Late</StatusBadge>}
-      {row.isEscalated && <StatusBadge variant="danger">Escalated</StatusBadge>}
-    </span>
-  )
-}
 
 export default function ApprovalsPage() {
   const navigate = useNavigate()
@@ -70,7 +57,6 @@ export default function ApprovalsPage() {
   }, [filters.monthStart, filters.status, filters.employeeId, filters.managerId, filters.stockistId, filters.headquartersId])
 
   const options = data?.options ?? { months: [], employees: [], managers: [], stockists: [], headquarters: [] }
-  const counts = data?.counts ?? {}
   const rows = useMemo(() => {
     const list = data?.employees ?? []
     const q = filters.q.trim().toLowerCase()
@@ -98,8 +84,18 @@ export default function ApprovalsPage() {
     ) },
     { key: 'managers', header: 'Manager', truncate: true, render: (row) => (row.managers ?? []).map((item) => item.name).filter(Boolean).join(', ') || '—' },
     { key: 'stockists', header: 'Stockists', truncate: true, render: (row) => (row.stockists ?? []).map((item) => item.name).filter(Boolean).join(', ') || '—' },
-    { key: 'progress', header: 'Progress', width: 'compact', align: 'end', render: (row) => `${row.filledCount}/${row.slotCount}` },
-    { key: 'status', header: 'Status', nowrap: true, render: badges },
+    { key: 'actions', header: 'Actions', sticky: 'end', render: (row) => (
+      <div className="table-actions">
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-primary"
+          aria-label={`View ${row.employeeName}`}
+          onClick={(event) => { event.stopPropagation(); navigate(approvalDetailPath(row)) }}
+        >
+          View
+        </button>
+      </div>
+    ) },
   ]
 
   return (
@@ -109,15 +105,6 @@ export default function ApprovalsPage() {
           <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" /> {error}
         </div>
       )}
-      <StatCardGroup label="This month">
-        <StatCard label="Employees" value={counts.employees ?? 0} tone="primary" hint="In the queue" />
-        <StatCard label="Submitted" value={counts.productSubmitted ?? 0} tone="info" hint="To approve" />
-        <StatCard label="Approved" value={counts.productApproved ?? 0} tone="success" hint="Products" />
-        <StatCard label="Rejected" value={counts.productRejected ?? 0} tone="danger" hint="Products" />
-        <StatCard label="Draft" value={counts.productDraft ?? 0} tone="warning" hint="Not submitted" />
-        <StatCard label="Late" value={counts.late ?? 0} tone="warning" hint={counts.escalated ? `${counts.escalated} escalated` : 'Past due day'} />
-      </StatCardGroup>
-
       <TableCard title={monthLabel ? `Approvals · ${monthLabel}` : 'Approvals'} count={rows.length}>
         <FilterBar
           search={{ value: filters.q, onChange: (value) => setFilters((c) => ({ ...c, q: value })), label: 'Search employees', placeholder: 'Search by name or code' }}
@@ -146,6 +133,8 @@ export default function ApprovalsPage() {
         </FilterBar>
         {loading && !data ? <LoadingIndicator label="Loading approvals" /> : (
           <DataTable
+            scroll
+            scrollAfter={0}
             columns={columns}
             rows={rows}
             caption="Employee submissions for the selected month"

@@ -171,7 +171,6 @@ $catalogue = [
     ['YL-025', 'YORI-PROTEIN POWDER (CHOCOLATE)', 'Powder', 'New Launch', '200 GM', 499.00, '6+1', 60.00, '2026-10', 25, 'launch', null, []],
     ['YL-026', 'DAPAYOR-10 TABLET', 'Tablet', 'New Launch', '1x10', 210.00, '10+2', 26.00, '2026-11', 60, 'launch', null,
         [['2026-12', 205.00, null, 25.00, 'Post-launch price correction from December.']]],
-    ['YL-027', "YORILIFE KID'S MULTIVITAMIN & OMEGA-3 SYRUP (ORANGE FLAVOUR, SUGAR-FREE) 200 ML", 'Syrup', 'New Launch', '200 ML', 225.00, '10+2', 27.00, '2026-11', 40, 'launch', null, []],
     ['YL-028', 'SITAYOR-50 TABLET', 'Tablet', 'New Launch', '1x15', 270.00, '10+2', 33.00, '2026-12', 80, 'launch', null, []],
     ['YL-029', 'YORIFLU NASAL SPRAY', 'Spray', 'New Launch', '10 ML', 165.00, '10+2', 20.00, '2027-01', 50, 'launch', null, []],
 ];
@@ -337,7 +336,6 @@ foreach ($people as [$key, $first, $last, $code, $designation, $stateCodes, $hqC
 $stockistDefs = [
     ['Shree Ambica Pharma Distributors Pvt. Ltd. (C&F)', 'STK-AHD-001', 'AHD', 'bo_harsh', 60.0, 1.0, 'mega', 'ok'],
     ['Navkar Medical Agency', 'STK-AHD-002', 'AHD', 'bo_harsh', 1.4, 0.9, 'full', 'd30'],
-    ["Shri Sai Krupa Medical & General Stores (Wholesale) – Maninagar / C.G. Road Branch", 'STK-AHD-003', 'AHD', 'bo_harsh', 0.9, 0.85, 'full', 'ok'],
     ['Jalaram Medicose', 'STK-AHD-004', 'AHD', 'bo_krunal', 1.1, 0.8, 'full', 'd60'],
     ['Umiya Pharma', 'STK-AHD-005', 'AHD', 'bo_krunal', 0.8, 0.4, 'partial', 'ok'],
     ['Om Sai Medical Stores', 'STK-AHD-006', 'AHD', 'abm_ahd', 0.6, 0.6, 'zero', 'expired'],

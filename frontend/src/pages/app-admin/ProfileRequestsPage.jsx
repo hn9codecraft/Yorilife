@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
@@ -19,7 +18,12 @@ import {
 import { formatDateTime } from '../../data/selectors.js'
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
-export default function ProfileRequestsPage() {
+/**
+ * Profile tab of App Administration > App Requests (AppRequestsPage).
+ * typeControl: the Profile / Password switch, shown at the top of the card.
+ * onChanged: called after an approve or reject so the tab counts refresh.
+ */
+export default function ProfileRequestsPanel({ typeControl = null, onChanged }) {
   const [status, setStatus] = useState('pending')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState([])
@@ -96,9 +100,10 @@ export default function ProfileRequestsPage() {
   ]
 
   return (
-    <PageShell>
+    <>
       {error && <div className="alert alert-danger" role="alert"><i className="bi bi-exclamation-octagon-fill" aria-hidden="true" /> {error}</div>}
       <TableCard title="Profile change requests" count={shown.length}>
+        {typeControl}
         <FilterBar
           search={{ value: query, onChange: setQuery, label: 'Search requests', placeholder: 'Search by employee' }}
           chips={status && status !== 'pending' ? [{ key: 'status', label: `Status: ${REQUEST_STATUS_OPTIONS.find((item) => item.value === status)?.label}`, onRemove: () => setStatus('pending') }] : []}
@@ -109,7 +114,7 @@ export default function ProfileRequestsPage() {
           <SearchableSelect id="profile-status" className="filter-bar__control" label="Status" labelHidden ariaLabel="Status" value={status} onChange={(value) => setStatus(value || 'pending')} options={REQUEST_STATUS_OPTIONS} clearable={false} />
         </FilterBar>
         {loading ? <LoadingIndicator label="Loading profile requests" /> : (
-          <DataTable columns={columns} rows={shown} caption="Profile change requests" emptyText="No profile requests in this status." emptyIcon="bi-person-gear" rowKey={(row) => row.id} />
+          <DataTable scroll scrollAfter={0} columns={columns} rows={shown} caption="Profile change requests" emptyText="No profile requests in this status." emptyIcon="bi-person-gear" rowKey={(row) => row.id} />
         )}
       </TableCard>
 
@@ -119,7 +124,7 @@ export default function ProfileRequestsPage() {
         title="Apply these profile changes?"
         confirmLabel="Approve"
         variant="success"
-        onConfirm={async () => { await approveProfileRequest(approving.id); await reload().catch(() => {}) }}
+        onConfirm={async () => { await approveProfileRequest(approving.id); await reload().catch(() => {}); onChanged?.() }}
       >
         The new values will replace the current employee record in the ERP.
       </ConfirmDialog>
@@ -138,6 +143,7 @@ export default function ProfileRequestsPage() {
               await rejectProfileRequest(rejecting.id, comment.trim())
               setRejecting(null)
               await reload().catch(() => {})
+              onChanged?.()
             }}
           >
             <label className="form-label" htmlFor="profile-reject-reason">Reason (optional)</label>
@@ -145,6 +151,6 @@ export default function ProfileRequestsPage() {
           </form>
         )}
       />
-    </PageShell>
+    </>
   )
 }
