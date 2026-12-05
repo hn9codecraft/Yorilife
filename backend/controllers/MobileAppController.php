@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Services\AppAdminService;
 use App\Services\AppAnnouncementReadService;
 use App\Services\AppClock;
 use App\Services\AppNotificationService;
@@ -65,6 +66,30 @@ final class MobileAppController
     {
         $id = Input::pathId($request->params, 'Entry not found.');
         JsonResponse::success((new AppSubmissionService())->addComment($request->user ?? [], $id, $request->json()));
+    }
+
+    /**
+     * Manager approval from the app. Same service and rules as the ERP
+     * (/api/app/admin/entries/{id}/approve): immediate manager on days 6-10,
+     * 409 when already handled, Sec. Qty and Closing Stock written to Bonus Calc.
+     */
+    public function approveEntry(Request $request): void
+    {
+        $id = Input::pathId($request->params, 'Entry not found.');
+        JsonResponse::success(['entry' => (new AppSubmissionService())->approve($request->user ?? [], $id)]);
+    }
+
+    /** Reject with a reason (required, 1-1000 characters). Reopens only that product for 2 days. */
+    public function rejectEntry(Request $request): void
+    {
+        $id = Input::pathId($request->params, 'Entry not found.');
+        JsonResponse::success(['entry' => (new AppSubmissionService())->reject($request->user ?? [], $id, $request->json())]);
+    }
+
+    /** Approve several entries (for example every submitted product of one team member). */
+    public function bulkApproveEntries(Request $request): void
+    {
+        JsonResponse::success((new AppAdminService())->bulkApprove($request->user ?? [], $request->json()));
     }
 
     public function notifications(Request $request): void

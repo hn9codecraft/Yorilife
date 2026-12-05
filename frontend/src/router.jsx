@@ -35,8 +35,7 @@ import AnnouncementEmployeesPage from './pages/announcements/EmployeesPage.jsx'
 import SalesEmployeesPage from './pages/sales-office/EmployeesPage.jsx'
 import ApprovalsPage from './pages/app-admin/ApprovalsPage.jsx'
 import ApprovalDetailPage from './pages/app-admin/ApprovalDetailPage.jsx'
-import ProfileRequestsPage from './pages/app-admin/ProfileRequestsPage.jsx'
-import PasswordResetsPage from './pages/app-admin/PasswordResetsPage.jsx'
+import AppRequestsPage from './pages/app-admin/AppRequestsPage.jsx'
 import AppUsersPage from './pages/app-admin/AppUsersPage.jsx'
 import { HOME_PATH, NAV_GROUPS, NAV_ITEMS } from './config/navigation.js'
 
@@ -64,8 +63,7 @@ const PAGE_ELEMENTS = {
   '/announcements/templates': <AnnouncementTemplatesPage />,
   '/announcements/employees': <AnnouncementEmployeesPage />,
   '/app-administration/approvals': <ApprovalsPage />,
-  '/app-administration/profile-requests': <ProfileRequestsPage />,
-  '/app-administration/password-resets': <PasswordResetsPage />,
+  '/app-administration/requests': <AppRequestsPage />,
   '/app-administration/app-users': <AppUsersPage />,
 }
 
@@ -126,6 +124,9 @@ export const router = createBrowserRouter([
       { path: '/sales-app/overview', element: <Navigate to={HOME_PATH} replace /> },
       { path: '/sales-app/submission-status', element: <Navigate to={HOME_PATH} replace /> },
       { path: '/sales-app/history', element: <Navigate to={HOME_PATH} replace /> },
+      // Profile Requests and Password Resets were merged into App Requests.
+      { path: '/app-administration/profile-requests', element: <Navigate to="/app-administration/requests" replace /> },
+      { path: '/app-administration/password-resets', element: <Navigate to="/app-administration/requests?type=password" replace /> },
       { path: '/app-administration/approvals/:financialYear/:employeeId/:month', element: <RequirePermission permission="app.approve"><ApprovalDetailPage /></RequirePermission> },
       { path: '/account/security', element: <SecurityPage /> },
       { path: '/products/list/:productId', element: <RequirePermission permission="products.view"><ProductRatePage /></RequirePermission> },

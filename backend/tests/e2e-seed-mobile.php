@@ -58,6 +58,7 @@ try {
     $employeeIds = array_map('intval', $idsStmt->fetchAll(PDO::FETCH_COLUMN));
     if ($employeeIds !== []) {
         $in = implode(',', $employeeIds);
+        $pdo->exec("DELETE FROM app_entry_events WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
         $pdo->exec("DELETE FROM app_entry_comments WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
         $pdo->exec("DELETE FROM bonus_calc_lines WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM bonus_calc_rows WHERE sales_employee_id IN ($in)");
@@ -178,11 +179,19 @@ try {
     $insertEntry->execute([$employeeId, $stockistA, $syr, '2026-27', 10, '8.00', '2.00', 'submitted', $fixtureAt, $userId, null, null, null, null, null, null, $fixtureAt, $fixtureAt]);
     $submittedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistA, $cap, '2026-27', 10, '5.00', '1.00', 'approved', $fixtureAt, $userId, $fixtureAt, $managerUserId, null, null, null, null, $fixtureAt, $fixtureAt]);
+    $approvedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $tab, '2026-27', 10, '4.00', '2.00', 'rejected', $fixtureAt, $userId, null, null, $fixtureAt, $managerUserId, 'Please recount closing stock for City Pharma.', '2026-11-05', $fixtureAt, $fixtureAt]);
     $rejectedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $syr, '2026-27', 10, '2.00', '1.00', 'draft', null, null, null, null, null, null, null, null, $now, $now]);
     // Capsule at City Pharma is intentionally missing (not started).
 
+    // Dated history for the status pop-up (same events the API now records on submit, approve and reject).
+    $insertEvent = $pdo->prepare('INSERT INTO app_entry_events (entry_id, event, actor_user_id, actor_role, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    foreach ([$submittedId, $approvedId, $rejectedId] as $historyEntryId) {
+        $insertEvent->execute([$historyEntryId, 'submitted', $userId, 'employee', null, $fixtureAt, $fixtureAt]);
+    }
+    $insertEvent->execute([$approvedId, 'approved', $managerUserId, 'manager', null, $fixtureAt, $fixtureAt]);
+    $insertEvent->execute([$rejectedId, 'rejected', $managerUserId, 'manager', 'Please recount closing stock for City Pharma.', $fixtureAt, $fixtureAt]);
     $insertComment = $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)');
     $insertComment->execute([$submittedId, $managerUserId, 'Please check the closing stock once more.', $fixtureAt]);
     $submittedCommentId = (int) $pdo->lastInsertId();

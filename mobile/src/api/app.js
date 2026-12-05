@@ -47,6 +47,24 @@ export function addComment(token, entryId, body) {
   }).then((data) => data.comments ?? data)
 }
 
+/** Manager approval (days 6–10, immediate manager only; the API enforces the rules). */
+export function approveEntry(token, entryId) {
+  return request(`/api/mobile/v1/entries/${entryId}/approve`, { method: 'POST', token, body: {} }).then((data) => data.entry ?? data)
+}
+
+/** Reject with a reason (required). Reopens only that product for 2 days. */
+export function rejectEntry(token, entryId, comment) {
+  return request(`/api/mobile/v1/entries/${entryId}/reject`, { method: 'POST', token, body: { comment } }).then((data) => data.entry ?? data)
+}
+
+/** Approve several entries at once → { approved, failed }. */
+export function bulkApproveEntries(token, ids) {
+  return request('/api/mobile/v1/entries/bulk-approve', { method: 'POST', token, body: { ids } }).then((data) => ({
+    approved: data.approved ?? [],
+    failed: data.failed ?? [],
+  }))
+}
+
 export function fetchNotifications(token, { unread = false, limit = 50 } = {}) {
   const query = new URLSearchParams()
   if (unread) query.set('unread', '1')

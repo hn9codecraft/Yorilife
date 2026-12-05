@@ -10,8 +10,8 @@ test('office notices name the screen they open', () => {
   assert.equal(notificationHref(entry), '/app-administration/approvals/2026-27/12/11')
   assert.equal(notificationHref({ type: 'entry_escalated', payload: {} }), '/app-administration/approvals')
   assert.equal(notificationHref({ type: 'missed_submit', payload: { financialYear: '2026-27', salesEmployeeId: 4, month: 11 } }), '/app-administration/approvals/2026-27/4/11')
-  assert.equal(notificationHref({ type: 'profile_change_requested', payload: { requestId: 3 } }), '/app-administration/profile-requests')
-  assert.equal(notificationHref({ type: 'password_reset_requested', payload: { requestId: 8 } }), '/app-administration/password-resets')
+  assert.equal(notificationHref({ type: 'profile_change_requested', payload: { requestId: 3 } }), '/app-administration/requests')
+  assert.equal(notificationHref({ type: 'password_reset_requested', payload: { requestId: 8 } }), '/app-administration/requests?type=password')
   assert.equal(notificationHref({ type: 'month_locked', payload: { locked: true } }), '/app-administration/approvals')
 })
 

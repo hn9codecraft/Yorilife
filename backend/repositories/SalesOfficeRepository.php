@@ -9,7 +9,7 @@ final class SalesOfficeRepository extends Repository
 {
     private const STOCKIST_COLUMNS = 'id, name, code, address, pincode, phone, email, headquarters_id, location_headquarters_id, assigned_employee_id,
         drug_licence_no, drug_licence_valid_upto, drug_licence_20b_no, drug_licence_20b_valid_upto, drug_licence_21b_no, drug_licence_21b_valid_upto, food_licence_no, food_licence_valid_upto, fssai_licence_no, fssai_licence_valid_upto,
-        created_at, updated_at';
+        created_at, updated_at, deleted_at';
 
     /** @return list<array<string, mixed>> */
     public function headquarters(): array
@@ -51,13 +51,13 @@ final class SalesOfficeRepository extends Repository
     /** @return list<array<string, mixed>> */
     public function stockists(): array
     {
-        return $this->many('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists ORDER BY name, id');
+        return $this->many('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists WHERE deleted_at IS NULL ORDER BY name, id');
     }
 
     /** @return array<string, mixed>|null */
     public function findStockist(int $id): ?array
     {
-        return $this->one('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists WHERE id = ?', [$id]);
+        return $this->one('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists WHERE id = ? AND deleted_at IS NULL', [$id]);
     }
 
     /** @return array<string, mixed>|null */
@@ -82,7 +82,7 @@ final class SalesOfficeRepository extends Repository
     /** @return array<string, mixed>|null */
     public function findStockistByCode(string $code): ?array
     {
-        return $this->one('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists WHERE code = ?', [$code]);
+        return $this->one('SELECT ' . self::STOCKIST_COLUMNS . ' FROM stockists WHERE code = ? AND deleted_at IS NULL', [$code]);
     }
 
     /**

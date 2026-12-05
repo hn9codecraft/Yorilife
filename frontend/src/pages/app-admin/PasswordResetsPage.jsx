@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
@@ -12,7 +11,12 @@ import OneTimePasswordField from '../../components/OneTimePasswordField.jsx'
 import { REQUEST_STATUS_OPTIONS, completeResetRequest, fetchResetRequests, rollupStatusVariant } from '../../data/appAdmin.js'
 import { formatDateTime } from '../../data/selectors.js'
 
-export default function PasswordResetsPage() {
+/**
+ * Password tab of App Administration > App Requests (AppRequestsPage).
+ * typeControl: the Profile / Password switch, shown at the top of the card.
+ * onChanged: called after a reset is completed so the tab counts refresh.
+ */
+export default function PasswordResetsPanel({ typeControl = null, onChanged }) {
   const [status, setStatus] = useState('pending')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState([])
@@ -50,7 +54,7 @@ export default function PasswordResetsPage() {
     { key: 'status', header: 'Status', nowrap: true, render: (row) => <StatusBadge variant={row.status === 'completed' ? 'success' : rollupStatusVariant(row.status)}>{row.status === 'completed' ? 'Completed' : 'Pending'}</StatusBadge> },
     { key: 'createdAt', header: 'Requested', nowrap: true, render: (row) => formatDateTime(row.createdAt) },
     ...(status !== 'pending' ? [{ key: 'completedAt', header: 'Completed', nowrap: true, render: (row) => formatDateTime(row.completedAt) }] : []),
-    { key: 'actions', header: 'Actions', render: (row) => row.status === 'pending' ? (
+    { key: 'actions', header: 'Actions', sticky: 'end', render: (row) => row.status === 'pending' ? (
       <div className="table-actions">
         <span className="table-action" title="Complete reset">
           <button type="button" className="btn btn-sm btn-primary btn-icon" aria-label={`Complete reset for ${row.employeeName || row.email}`} onClick={() => setCompleting(row)}>
@@ -62,9 +66,10 @@ export default function PasswordResetsPage() {
   ]
 
   return (
-    <PageShell>
+    <>
       {error && <div className="alert alert-danger" role="alert"><i className="bi bi-exclamation-octagon-fill" aria-hidden="true" /> {error}</div>}
       <TableCard title="Password reset requests" count={shown.length}>
+        {typeControl}
         <FilterBar
           search={{ value: query, onChange: setQuery, label: 'Search reset requests', placeholder: 'Search by name or email' }}
           shown={shown.length}
@@ -74,7 +79,7 @@ export default function PasswordResetsPage() {
           <SearchableSelect id="reset-status" className="filter-bar__control" label="Status" labelHidden ariaLabel="Status" value={status} onChange={(value) => setStatus(value || 'pending')} options={REQUEST_STATUS_OPTIONS.filter((item) => item.value !== 'approved' && item.value !== 'rejected').concat([{ value: 'completed', label: 'Completed' }])} clearable={false} />
         </FilterBar>
         {loading ? <LoadingIndicator label="Loading reset requests" /> : (
-          <DataTable columns={columns} rows={shown} caption="App password reset requests" emptyText="No reset requests in this status." emptyIcon="bi-key" />
+          <DataTable scroll scrollAfter={0} columns={columns} rows={shown} caption="App password reset requests" emptyText="No reset requests in this status." emptyIcon="bi-key" />
         )}
       </TableCard>
 
@@ -87,6 +92,7 @@ export default function PasswordResetsPage() {
         onConfirm={async () => {
           const result = await completeResetRequest(completing.id)
           await reload()
+          onChanged?.()
           setIssued(result)
         }}
       >
@@ -107,6 +113,6 @@ export default function PasswordResetsPage() {
             : 'A one-time password was issued. Ask a Super Admin to reveal it on the App Users list.'}</p>
         )}
       </Modal>
-    </PageShell>
+    </>
   )
 }

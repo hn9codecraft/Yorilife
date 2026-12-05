@@ -226,6 +226,7 @@ final class AppSubmissionService
                     $this->entries->update($id, $fields);
                 }
                 $entry = $this->entries->find($id) ?? throw HttpException::notFound('Entry not found.');
+                $this->entries->recordEvent($id, 'submitted', (int) $user['id'], 'employee', null, $now);
 
                 return ['entry' => $entry, 'fresh' => true];
             },
@@ -309,6 +310,8 @@ final class AppSubmissionService
         foreach ($this->entries->forEmployeeMonth($open['financialYear'], $employeeId, $open['month']) as $row) {
             $entries[(int) $row['stockist_id'] . ':' . (int) $row['product_id']] = $row;
         }
+        $approval = $this->teamApprovalContext($actor, $employeeId, $open['monthStart']);
+        $histories = $this->historyFor(array_map(static fn (array $row): int => (int) $row['id'], array_values($entries)));
         $groups = [];
         foreach ($this->entries->assignedStockists($employeeId) as $stockist) {
             $items = [];
@@ -319,7 +322,8 @@ final class AppSubmissionService
                 if (is_array($item['entry']) && $item['entry'] !== []) {
                     $item['entry']['canEdit'] = false;
                 }
-                $items[] = $item;
+                $item['history'] = $histories[(int) ($entry['id'] ?? 0)] ?? [];
+                $items[] = $item + $this->teamActionState($actor, $approval, (string) ($entry['status'] ?? 'missing'), $open['monthStart']);
             }
             $groups[] = [
                 'id' => (int) $stockist['id'],
@@ -333,7 +337,67 @@ final class AppSubmissionService
             'month' => AppClock::monthPayload(),
             'employee' => $this->presentTeamEmployee($employee),
             'readOnly' => true,
+            'canApproveEmployee' => $approval['canApprovePerson'] && $approval['window']['open'],
+            'approveWindow' => $approval['window'],
             'stockists' => $groups,
+        ];
+    }
+
+    /**
+     * Who may approve this employee's open month from the app, and whether the
+     * window is open. Same rules as the ERP approval detail (AppAdminService).
+     *
+     * @param array<string, mixed> $actor
+     * @return array{canApprovePerson: bool, isImmediateApprover: bool, escalated: bool, window: array{open: bool, reason: ?string, label: string}}
+     */
+    private function teamApprovalContext(array $actor, int $employeeId, string $monthStart): array
+    {
+        $escalated = AppClock::shouldEscalate($monthStart);
+        $permitted = Authorization::can($actor, 'app.approve') || Authorization::can($actor, 'app.admin');
+        $canApprovePerson = $permitted && $this->approvers->canApprove($actor, $employeeId, $escalated);
+        $isImmediate = $permitted && ($canApprovePerson || $this->approvers->canApprove($actor, $employeeId, false));
+
+        return [
+            'canApprovePerson' => $canApprovePerson,
+            'isImmediateApprover' => $isImmediate,
+            'escalated' => $escalated,
+            'window' => AppAdminService::approveWindow($monthStart, $escalated),
+        ];
+    }
+
+    /**
+     * canApprove / canReject / disabledReason for one product on the Team
+     * member screen. disabledCode is a stable code the app translates:
+     * not_submitted, not_approver, approve_window_closed, month_locked, escalated.
+     *
+     * @param array<string, mixed> $actor
+     * @param array{canApprovePerson: bool, isImmediateApprover: bool, escalated: bool, window: array{open: bool, reason: ?string, label: string}} $approval
+     * @return array{canApprove: bool, canReject: bool, disabledReason: ?string, disabledCode: ?string}
+     */
+    private function teamActionState(array $actor, array $approval, string $status, string $monthStart): array
+    {
+        $act = AppAdminService::actionState($actor, $approval['canApprovePerson'], $approval['window'], $status, $monthStart, $approval['escalated']);
+        $code = null;
+        $reason = $act['reason'];
+        if (!$act['canApprove']) {
+            if ($status !== 'submitted') {
+                $code = 'not_submitted';
+            } elseif (!$approval['canApprovePerson'] && $approval['escalated'] && $approval['isImmediateApprover']) {
+                // From day 11 the month is escalated: only Super Admin can still act.
+                $code = 'escalated';
+                $reason = 'Day 10 has passed. Only Super Admin can approve this month now.';
+            } elseif (!$approval['canApprovePerson']) {
+                $code = 'not_approver';
+            } else {
+                $code = (string) ($approval['window']['reason'] ?? 'approve_window_closed');
+            }
+        }
+
+        return [
+            'canApprove' => $act['canApprove'],
+            'canReject' => $act['canReject'],
+            'disabledReason' => $reason,
+            'disabledCode' => $code,
         ];
     }
 
@@ -369,6 +433,7 @@ final class AppSubmissionService
                 'approved_by' => (int) $actor['id'],
                 'updated_at' => $now,
             ]);
+            $this->entries->recordEvent($entryId, 'approved', (int) $actor['id'], self::approverRole($actor), null, $now);
             $locked['status'] = 'approved';
             $this->writeToBonusCalc($locked, $actor);
 
@@ -436,6 +501,7 @@ final class AppSubmissionService
                 'updated_at' => $now,
             ]);
             $this->entries->addComment($entryId, (int) $actor['id'], $comment, $now);
+            $this->entries->recordEvent($entryId, 'rejected', (int) $actor['id'], self::approverRole($actor), $comment, $now);
         });
         $employeeUser = (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $entry['sales_employee_id']);
         if ($employeeUser !== null) {
@@ -994,6 +1060,78 @@ final class AppSubmissionService
         }
 
         return AppClock::canEmployeeSubmit($open['monthStart']);
+    }
+
+    /** Role shown in the history for someone approving or rejecting: Super Admin, otherwise Manager. */
+    private static function approverRole(array $actor): string
+    {
+        return ($actor['role_slug'] ?? '') === 'super_admin' ? 'super_admin' : 'manager';
+    }
+
+    /**
+     * Dated history per entry, oldest first: submitted, approved or rejected (with
+     * who, when, role and the reject reason) and the comments people posted.
+     * The comment saved with a rejection is shown once, as the rejection's reason.
+     *
+     * @param list<int> $entryIds
+     * @return array<int, list<array<string, mixed>>>
+     */
+    public function historyFor(array $entryIds): array
+    {
+        $buckets = [];
+        $rejections = [];
+        foreach ($this->entries->eventsForEntries($entryIds) as $row) {
+            $entryId = (int) $row['entry_id'];
+            $buckets[$entryId][] = [
+                'sort' => [(string) $row['occurred_at'], 0, (int) $row['id']],
+                'item' => [
+                    'kind' => (string) $row['event'],
+                    'at' => UtcTime::iso((string) $row['occurred_at']),
+                    'actorName' => $row['actor_name'] ?? null,
+                    'actorRole' => $row['actor_role'] ?? null,
+                    'note' => $row['note'] ?? null,
+                ],
+            ];
+            if ($row['event'] === 'rejected') {
+                $rejections[$entryId . '|' . (int) ($row['actor_user_id'] ?? 0) . '|' . (string) $row['occurred_at']] = (string) ($row['note'] ?? '');
+            }
+        }
+        foreach ($this->entries->commentsForEntries($entryIds) as $row) {
+            $entryId = (int) $row['entry_id'];
+            $key = $entryId . '|' . (int) $row['author_user_id'] . '|' . (string) $row['created_at'];
+            if (($rejections[$key] ?? null) === (string) $row['body']) {
+                continue;
+            }
+            $buckets[$entryId][] = [
+                'sort' => [(string) $row['created_at'], 1, (int) $row['id']],
+                'item' => [
+                    'kind' => 'comment',
+                    'at' => UtcTime::iso((string) $row['created_at']),
+                    'actorName' => $row['author_name'] ?? null,
+                    'actorRole' => $row['author_role'] ?? null,
+                    'note' => $row['body'],
+                ],
+            ];
+        }
+        $out = [];
+        foreach ($buckets as $entryId => $list) {
+            usort($list, static fn (array $a, array $b): int => $a['sort'] <=> $b['sort']);
+            $seenReject = false;
+            $items = [];
+            foreach ($list as $bucket) {
+                $item = $bucket['item'];
+                if ($item['kind'] === 'rejected') {
+                    $seenReject = true;
+                }
+                if ($item['kind'] === 'submitted') {
+                    $item['isResubmission'] = $seenReject;
+                }
+                $items[] = $item;
+            }
+            $out[$entryId] = $items;
+        }
+
+        return $out;
     }
 
     public function presentComments(int $entryId): array

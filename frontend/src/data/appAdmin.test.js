@@ -2,11 +2,16 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   LOGIN_STATUS_OPTIONS,
+  REQUEST_TYPES,
+  appRequestsHref,
   approvalDetailPath,
+  historyEventLabel,
+  historyRoleLabel,
   loginStatusLabel,
   maskSecret,
   productValues,
   rollupStatusLabel,
+  requestTypeOf,
   rollupStatusVariant,
   toQuery,
 } from './appAdmin.js'
@@ -50,5 +55,25 @@ describe('app admin helpers', () => {
     assert.equal(values.secSales, '987.30')
     assert.equal(values.secTotalLabel, '₹ 1,316.40')
     assert.equal(values.secSalesLabel, '₹ 987.30')
+  })
+
+  it('labels product history lines and the role of whoever acted', () => {
+    assert.equal(historyEventLabel({ kind: 'submitted', isResubmission: false }), 'Submitted')
+    assert.equal(historyEventLabel({ kind: 'submitted', isResubmission: true }), 'Resubmitted')
+    assert.equal(historyEventLabel({ kind: 'approved' }), 'Approved')
+    assert.equal(historyEventLabel({ kind: 'rejected' }), 'Rejected')
+    assert.equal(historyEventLabel({ kind: 'comment' }), 'Comment')
+    assert.equal(historyRoleLabel('super_admin'), 'Super Admin')
+    assert.equal(historyRoleLabel('manager'), 'Manager')
+    assert.equal(historyRoleLabel('employee'), 'Employee')
+    assert.equal(rollupStatusLabel('missing'), 'Not entered')
+  })
+  it('opens App Requests on the profile tab unless the password tab is asked for', () => {
+    assert.deepEqual(REQUEST_TYPES.map((option) => option.value), ['profile', 'password'])
+    assert.equal(requestTypeOf('password'), 'password')
+    assert.equal(requestTypeOf('anything'), 'profile')
+    assert.equal(requestTypeOf(undefined), 'profile')
+    assert.equal(appRequestsHref(), '/app-administration/requests')
+    assert.equal(appRequestsHref('password'), '/app-administration/requests?type=password')
   })
 })

@@ -32,13 +32,16 @@ The open month is always the **previous calendar month**, including after the 15
 | PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty, closingStock }` |
 | POST | `/api/mobile/v1/entries/submit` | Submit one product (both quantities required). After day 5, only a rejected product can be submitted, and only until `resubmitUntil`. Sending the same quantities again for a product that is already submitted returns that entry and does not notify the approver a second time. A different quantity returns 409 `already_submitted` |
 | GET | `/api/mobile/v1/team` | The signed-in manager's downward team for the open month, with status counts. An employee with no reports gets `members: []` |
-| GET | `/api/mobile/v1/team/{employeeId}` | Read-only stockists and products for one team member. `canEdit` is always false. A manager cannot change the employee's Sec. Qty or Closing Stock |
+| GET | `/api/mobile/v1/team/{employeeId}` | Read-only stockists and products for one team member. `canEdit` is always false. A manager cannot change the employee's Sec. Qty or Closing Stock. Each product also has `canApprove`, `canReject`, `disabledReason` (English) and `disabledCode` (`not_submitted`, `not_approver`, `approve_window_closed`, `month_locked`, `escalated`) for the signed-in manager. The top level has `canApproveEmployee` and `approveWindow` `{ open, reason, label }`. Each product also has `history`, the dated, read-only history oldest first: `{ kind, at, actorName, actorRole, note }` with `kind` `submitted` (plus `isResubmission`), `approved`, `rejected` (`note` is the reason) or `comment`, and `actorRole` `employee`, `manager` or `super_admin`. The app opens it from the product status badge |
+| POST | `/api/mobile/v1/entries/{id}/approve` | Manager approval from the app (permission `app.approve`). Same service and rules as the ERP route: only the immediate manager, only on days 6–10 of the following month. Writes Sec. Qty and Closing Stock to `bonus_calc_lines` (Extra Qty untouched) and notifies the employee (`entry_approved`). 409 `approve_window_closed` outside the window, 409 `not_submittable` when the product is not (or no longer) submitted, 403 `not_approver` for anyone else (including from day 11, when only Super Admin can act in the ERP) |
+| POST | `/api/mobile/v1/entries/{id}/reject` | `{ comment }` required (1–1000 characters), same rules as approve. Reopens only that product for 2 days (capped by the 15th) and notifies the employee (`entry_rejected` with `resubmitUntil`) |
+| POST | `/api/mobile/v1/entries/bulk-approve` | `{ ids }` → `{ approved, failed: [{ id, code, message }] }`. Used by Approve All on the Team member screen |
 | GET | `/api/mobile/v1/entries/{id}/comments` | Comments on one product |
 | POST | `/api/mobile/v1/entries/{id}/comments` | `{ body }` — notifies the employee or the approver |
 
 Statuses: `draft`, `submitted`, `approved`, `rejected`. Extra Qty is office-only and is never written from the app.
 
-`GET /api/mobile/v1/auth/me` includes `managesTeam`. The app shows the Team tab only when that is true. A manager's comment on `POST /api/mobile/v1/entries/{id}/comments` notifies the employee (`entry_comment`). The employee sees comments read-only. Approval itself stays in ERP App Administration (days 6–10 for the immediate manager, then Super Admin until the 15th). Approved Sec. Qty and Closing Stock are written to `bonus_calc_lines`. Extra Qty already on that line is left as it is. Sec. Total Value and Sec. Sales Value are not stored; they are computed the same way as Bonus Calc.
+`GET /api/mobile/v1/auth/me` includes `managesTeam`. The app shows the Team tab only when that is true. A manager's comment on `POST /api/mobile/v1/entries/{id}/comments` notifies the employee (`entry_comment`). The employee sees comments read-only. The immediate manager approves or rejects in the app on days 6–10 (the same rules as ERP App Administration). From day 11 only Super Admin can approve, in the ERP, until the 15th. The status stays `submitted` until someone approves. Approved Sec. Qty and Closing Stock are written to `bonus_calc_lines`. Extra Qty already on that line is left as it is. Sec. Total Value and Sec. Sales Value are not stored; they are computed the same way as Bonus Calc.
 
 ## Notifications, push, announcements, profile
 
@@ -118,10 +121,10 @@ Permission `app.approve` (field staff, Admin, Super Admin) or `app.admin` (Admin
 | POST | `/api/app/admin/entries/{id}/approve` | Write Sec. Qty + Closing Stock to `bonus_calc_lines` (does not change Extra Qty) |
 | POST | `/api/app/admin/entries/{id}/reject` | `{ comment }` required. That product reopens for 2 days (capped by the 15th lock) |
 | GET/POST | `/api/app/admin/entries/{id}/comments` | Read or add a comment |
-| GET | `/api/app/admin/profile-requests` | Pending profile change requests |
+| GET | `/api/app/admin/profile-requests` | Pending profile change requests (ERP page App Administration > App Requests, Profile tab) |
 | POST | `/api/app/admin/profile-requests/{id}/approve` | Apply the fields to the employee record |
 | POST | `/api/app/admin/profile-requests/{id}/reject` | `{ comment? }` |
-| GET | `/api/app/admin/reset-requests` | Pending forgot-password requests |
+| GET | `/api/app/admin/reset-requests` | Pending forgot-password requests (ERP page App Administration > App Requests, Password tab) |
 | POST | `/api/app/admin/reset-requests/{id}/complete` | Issues a new one-time password (returned once) |
 | POST | `/api/sales-employees/{id}/app-login` | Create or reset the employee's app login; returns `{ oneTimePassword, userId }` |
 
@@ -132,7 +135,7 @@ Office screens under **App Administration** use the existing session cookie and 
 ## Endpoints added
 
 - `GET /api/app/admin/overview` — employee+month rollup, status counts, filter options (`monthStart`, `financialYear`+`month`, `status`, `employeeId`, `managerId`, `stockistId`, `headquartersId`).
-- `GET /api/app/admin/employees/{id}/months/{year}/{month}` — every assigned stockist × active product, quantities, rates, Extra Qty from Bonus Calc, comments, `canApprove` / `canReject` / `disabledReason`.
+- `GET /api/app/admin/employees/{id}/months/{year}/{month}` — every assigned stockist × active product, quantities, rates, Extra Qty from Bonus Calc, comments, `canApprove` / `canReject` / `disabledReason`, and the same `history` per product. The response also has `counts` `{ total, missing, draft, submitted, approved, rejected, late }` over all stockists of the employee. History is recorded in `app_entry_events` from migration 000045 on (older rows are backfilled from the latest submit, approve and reject on the entry).
 - `POST /api/app/admin/entries/bulk-approve` `{ ids }`
 - `POST /api/app/admin/entries/bulk-reject` `{ ids, comment }` (comment required)
 - `GET /api/app/admin/profile-requests?status=pending|approved|rejected|all` — each request includes `changes: [{ field, label, from, to }]`.

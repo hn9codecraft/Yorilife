@@ -39,9 +39,9 @@ export function notificationHref(notification) {
     case 'missed_submit':
       return detail || '/app-administration/approvals'
     case 'profile_change_requested':
-      return '/app-administration/profile-requests'
+      return '/app-administration/requests'
     case 'password_reset_requested':
-      return '/app-administration/password-resets'
+      return '/app-administration/requests?type=password'
     case 'month_locked':
       return '/app-administration/approvals'
     default:

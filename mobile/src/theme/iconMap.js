@@ -25,6 +25,9 @@ export const ERP_ICONS = {
   sent: 'check-circle',
   eye: 'eye',
   eyeOff: 'eye-slash',
+  approve: 'check-lg',
+  reject: 'x-lg',
+  approveAll: 'check2-all',
 }
 
 /** Sizes follow the ERP tokens: icon-size-md (16–18px), toolbar 1.25rem (20px). */

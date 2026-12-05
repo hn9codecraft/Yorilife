@@ -152,7 +152,7 @@ final class BonusCalcRepository extends Repository
             'SELECT ' . self::STOCKIST_SELECT . '
              FROM stockists s
              LEFT JOIN location_headquarters lh ON lh.id = s.location_headquarters_id
-             WHERE s.assigned_employee_id = ?
+             WHERE s.assigned_employee_id = ? AND s.deleted_at IS NULL
              ORDER BY s.name, s.code, s.id',
             [$employeeId]
         );

@@ -48,6 +48,7 @@ try {
     $employeeIds = array_map("intval", $idsStmt->fetchAll(\PDO::FETCH_COLUMN));
     if ($employeeIds !== []) {
         $in = implode(",", $employeeIds);
+        $pdo->exec("DELETE FROM app_entry_events WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
         $pdo->exec("DELETE FROM app_entry_comments WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
         $pdo->exec("DELETE FROM app_month_entries WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM app_profile_change_requests WHERE sales_employee_id IN ($in)");
@@ -130,10 +131,25 @@ try {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $insertEntry->execute([$employeeId, $stockistA, $productA, '2026-27', 11, '12.00', '3.00', 'submitted', $now, $now, $now]);
+    $entrySubmitted = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistA, $productB, '2026-27', 11, '6.00', '1.00', 'approved', $now, $now, $now]);
+    $entryApproved = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $productA, '2026-27', 11, '4.00', '2.00', 'rejected', $now, $now, $now]);
     $entryRejected = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $productB, '2026-27', 11, '2.00', '1.00', 'draft', null, $now, $now]);
+
+    // Dated history for the product status pop-up: who submitted, who approved or rejected, with the role.
+    $insertEvent = $pdo->prepare(
+        'INSERT INTO app_entry_events (entry_id, event, actor_user_id, actor_role, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    $employeeUserId = $user ? (int) $user['id'] : null;
+    $adminUserId = (int) ($actor['id'] ?? 0) ?: null;
+    $at = static fn (string $modify): string => (new \DateTimeImmutable($now))->modify($modify)->format('Y-m-d H:i:s');
+    foreach ([$entrySubmitted, $entryApproved, $entryRejected] as $submittedEntryId) {
+        $insertEvent->execute([$submittedEntryId, 'submitted', $employeeUserId, 'employee', null, $at('-2 days'), $at('-2 days')]);
+    }
+    $insertEvent->execute([$entryApproved, 'approved', $adminUserId, 'super_admin', null, $at('-1 day'), $at('-1 day')]);
+    $insertEvent->execute([$entryRejected, 'rejected', $adminUserId, 'manager', 'Please recount closing stock for City Pharma.', $now, $now]);
 
     $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)')
         ->execute([$entryRejected, (int) ($actor['id'] ?? 0), 'Please recount closing stock for City Pharma.', $now]);

@@ -134,6 +134,75 @@ final class AppEntryRepository extends Repository
         );
     }
 
+    /**
+     * One dated history row (submitted, approved or rejected) for a product entry.
+     * actorRole is the role at that moment: employee, manager or super_admin.
+     */
+    public function recordEvent(int $entryId, string $event, ?int $actorUserId, ?string $actorRole, ?string $note, string $at): int
+    {
+        return $this->insertRow('app_entry_events', [
+            'entry_id' => $entryId,
+            'event' => $event,
+            'actor_user_id' => $actorUserId,
+            'actor_role' => $actorRole,
+            'note' => $note,
+            'occurred_at' => $at,
+            'created_at' => $at,
+        ]);
+    }
+
+    /**
+     * @param list<int> $entryIds
+     * @return list<array<string, mixed>>
+     */
+    public function eventsForEntries(array $entryIds): array
+    {
+        $entryIds = array_values(array_unique(array_filter(array_map('intval', $entryIds), static fn (int $id): bool => $id > 0)));
+        if ($entryIds === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($entryIds), '?'));
+
+        return $this->many(
+            "SELECT v.id, v.entry_id, v.event, v.actor_user_id, v.actor_role, v.note, v.occurred_at, u.name AS actor_name
+             FROM app_entry_events v
+             LEFT JOIN users u ON u.id = v.actor_user_id
+             WHERE v.entry_id IN ({$marks})
+             ORDER BY v.occurred_at, v.id",
+            $entryIds,
+        );
+    }
+
+    /**
+     * Comments for many entries, each with the author's role toward that entry
+     * (employee = the entry's own employee, super_admin, otherwise manager).
+     *
+     * @param list<int> $entryIds
+     * @return list<array<string, mixed>>
+     */
+    public function commentsForEntries(array $entryIds): array
+    {
+        $entryIds = array_values(array_unique(array_filter(array_map('intval', $entryIds), static fn (int $id): bool => $id > 0)));
+        if ($entryIds === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($entryIds), '?'));
+
+        return $this->many(
+            "SELECT c.id, c.entry_id, c.author_user_id, c.body, c.created_at, u.name AS author_name,
+                    CASE WHEN u.sales_employee_id = e.sales_employee_id THEN 'employee'
+                         WHEN r.slug = 'super_admin' THEN 'super_admin'
+                         ELSE 'manager' END AS author_role
+             FROM app_entry_comments c
+             JOIN app_month_entries e ON e.id = c.entry_id
+             JOIN users u ON u.id = c.author_user_id
+             LEFT JOIN roles r ON r.id = u.role_id
+             WHERE c.entry_id IN ({$marks})
+             ORDER BY c.created_at, c.id",
+            $entryIds,
+        );
+    }
+
     public function recordedDeadlineEvent(string $kind, string $year, int $month, ?int $employeeId, ?int $entryId): bool
     {
         return $this->exists(
@@ -178,7 +247,7 @@ final class AppEntryRepository extends Repository
             'SELECT s.id, s.name, s.code, s.location_headquarters_id, h.name AS location_headquarters_name
              FROM stockists s
              LEFT JOIN location_headquarters h ON h.id = s.location_headquarters_id
-             WHERE s.assigned_employee_id = ?
+             WHERE s.assigned_employee_id = ? AND s.deleted_at IS NULL
              ORDER BY s.name, s.id',
             [$employeeId],
         );
@@ -200,7 +269,7 @@ final class AppEntryRepository extends Repository
         }
         $marks = implode(',', array_fill(0, count($employeeIds), '?'));
         $row = $this->one(
-            "SELECT COUNT(*) AS total FROM stockists WHERE assigned_employee_id IN ($marks)",
+            "SELECT COUNT(*) AS total FROM stockists WHERE assigned_employee_id IN ($marks) AND deleted_at IS NULL",
             $employeeIds,
         );
 
@@ -210,7 +279,7 @@ final class AppEntryRepository extends Repository
     public function stockistAssignedTo(int $stockistId, int $employeeId): bool
     {
         return $this->exists(
-            'SELECT 1 FROM stockists WHERE id = ? AND assigned_employee_id = ?',
+            'SELECT 1 FROM stockists WHERE id = ? AND assigned_employee_id = ? AND deleted_at IS NULL',
             [$stockistId, $employeeId],
         );
     }

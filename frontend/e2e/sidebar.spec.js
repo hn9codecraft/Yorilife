@@ -29,7 +29,7 @@ test('Dashboard is a single link; App Administration lists office screens; Annou
   await expect(appAdmin.locator('.sidebar-group__empty-label')).toHaveCount(0)
   await appToggle.click()
   await expect(appToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(appAdmin.locator('.sidebar-link')).toHaveText(['App Approvals', 'Profile Requests', 'Password Resets', 'App Users'])
+  await expect(appAdmin.locator('.sidebar-link')).toHaveText(['App Approvals', 'App Requests', 'App Users'])
   await expect(page).toHaveURL('/dashboard')
   await expect(page.locator('.app-sidebar').getByText('Application Details')).toHaveCount(0)
   await expect(page.locator('.app-sidebar').getByText('Sales Entry Overview')).toHaveCount(0)

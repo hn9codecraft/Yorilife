@@ -9,6 +9,9 @@ describe('mobile entry guards', () => {
     assert.equal(errorKey({ code: 'timeout' }), 'common.timeout')
     assert.equal(errorKey({ status: 401, code: 'http_error' }), 'session.expired')
     assert.equal(errorKey({ code: 'validation_failed', status: 422 }), null)
+    assert.equal(errorKey({ code: 'approve_window_closed', status: 409 }), 'team.reasonWindow')
+    assert.equal(errorKey({ code: 'not_approver', status: 403 }), 'team.reasonNotApprover')
+    assert.equal(errorKey({ code: 'not_submittable', status: 409 }), 'team.notSubmittable')
   })
 
   it('treats an expired or revoked device token as a sign-in failure', () => {
