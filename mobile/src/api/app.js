@@ -4,6 +4,13 @@ export function fetchMonth(token) {
   return request('/api/mobile/v1/month', { token }).then((data) => data.month ?? data)
 }
 
+export function fetchHome(token) {
+  return request('/api/mobile/v1/month', { token }).then((data) => ({
+    month: data.month ?? null,
+    summary: data.summary ?? null,
+  }))
+}
+
 export function fetchStockists(token) {
   return request('/api/mobile/v1/stockists', { token }).then((data) => data.stockists ?? [])
 }
@@ -97,6 +104,11 @@ export function requestProfileChange(token, fields) {
     token,
     body: fields,
   }).then((data) => data.request ?? data)
+}
+
+/** Saved profile photo as a data URL (null when there is none). */
+export function fetchProfilePhoto(token) {
+  return request('/api/mobile/v1/profile/photo', { token }).then((data) => data?.dataUrl || null)
 }
 
 export function uploadPhoto(token, file) {

@@ -267,6 +267,7 @@ $router->get('/api/mobile/v1/announcements', [MobileAppController::class, 'annou
 $router->get('/api/mobile/v1/announcements/{id}', [MobileAppController::class, 'announcement'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/profile', [MobileAppController::class, 'profile'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/profile/change-requests', [MobileAppController::class, 'requestProfileChange'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/profile/photo', [MobileAppController::class, 'photo'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/profile/photo', [MobileAppController::class, 'uploadPhoto'], [$auth, $mobile]);
 
 // ERP App Administration (session auth). UI comes later.

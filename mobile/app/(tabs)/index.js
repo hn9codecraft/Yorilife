@@ -1,12 +1,18 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
+import { AppIcon } from '../../src/theme/icons.js'
+import { iconSize } from '../../src/theme/iconMap.js'
 import { useSession } from '../../src/context/SessionContext.js'
-import { fetchMonth, fetchNotifications, fetchStockists } from '../../src/api/app.js'
+import { fetchHome, fetchNotifications } from '../../src/api/app.js'
+import { clockToday } from '../../src/entry/clock.js'
+import { homeBoxes, monthWindows } from '../../src/entry/homeSummary.js'
 import { formatDate } from '../../src/utils/format.js'
 import { space } from '../../src/theme/tokens.js'
+import { dayWords } from '../../src/entry/ordinal.js'
 import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
@@ -23,7 +29,7 @@ export default function HomeScreen() {
   const { open, unreadCount, refresh } = useNotifications()
   const language = i18n.resolvedLanguage || 'en'
   const [month, setMonth] = useState(null)
-  const [stockists, setStockists] = useState([])
+  const [summary, setSummary] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -34,13 +40,12 @@ export default function HomeScreen() {
     if (!soft) setLoading(true)
     setError('')
     try {
-      const [monthData, stockistData, notificationData] = await Promise.all([
-        fetchMonth(token),
-        fetchStockists(token),
+      const [homeData, notificationData] = await Promise.all([
+        fetchHome(token),
         fetchNotifications(token, { unread: true, limit: 8 }),
       ])
-      setMonth(monthData)
-      setStockists(stockistData)
+      setMonth(homeData.month)
+      setSummary(homeData.summary)
       setNotifications(notificationData.notifications)
       refresh()
     } catch (err) {
@@ -52,17 +57,22 @@ export default function HomeScreen() {
   }, [token, t, refresh])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerRight: () => <NotificationBellButton /> })
   }, [navigation, unreadCount])
 
   const name = user?.employee?.name || user?.name || ''
+  const designation = String(user?.employee?.designation || '').trim()
+  const windows = monthWindows(month)
+  const today = clockToday()
+  const boxes = homeBoxes(summary, unreadCount)
   const statusMessage = month?.locked
     ? t('home.locked')
     : month?.canSubmit
       ? t('home.canSubmit')
-      : t('home.readOnly')
+      : t('home.between')
 
   return (
     <Screen>
@@ -74,33 +84,42 @@ export default function HomeScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true) }} tintColor={colors.primary} />}
         >
           <ErrorBanner message={error} onRetry={load} />
-          <AppText muted size="sm">{t('home.hello')}</AppText>
-          <AppText heading size="2xl" weight="semibold">{name}</AppText>
+          <View style={styles.greeting}>
+            <AppText muted size="sm">{t('home.hello')}</AppText>
+            <View style={styles.nameRow}>
+              <AppText heading size="2xl" weight="semibold">{name}</AppText>
+              {designation ? <AppText size="sm" muted>({designation})</AppText> : null}
+            </View>
+          </View>
 
-          <Card style={{ gap: space[3] }}>
-            <AppText size="xs" weight="semibold" muted>{t('home.openMonth')}</AppText>
-            <AppText heading size="xl" weight="semibold">{month?.label || formatDate(month?.monthStart, language)}</AppText>
-            <AppText size="sm">{statusMessage}</AppText>
+          <Card testID="open-month" style={styles.monthCard}>
+            <View style={styles.sectionHead}>
+              <AppText size="xs" weight="semibold" muted>{t('home.openMonth')}</AppText>
+              <AppText heading size="xl" weight="semibold">{month?.label || formatDate(month?.monthStart, language)}</AppText>
+              <AppText size="sm">{statusMessage}</AppText>
+            </View>
             <View style={styles.deadlines}>
-              <Deadline label={t('home.today')} value={formatDate(month?.today, language)} />
-              <Deadline label={t('home.submitBy')} value={formatDate(month?.submitDeadline, language)} />
-              <Deadline label={t('home.approveBy')} value={formatDate(month?.approveDeadline, language)} />
-              <Deadline label={t('home.lockBy')} value={formatDate(month?.entryLockDate, language)} />
+              <Deadline label={t('home.today')} value={formatDate(today, language)} />
+              <Deadline label={t('home.timelineSubmit', dayWords(windows.submitDay))} value={formatDate(month?.submitDeadline, language)} />
+              <Deadline label={t('home.timelineApprove', dayWords(windows.approveDay))} value={formatDate(month?.approveDeadline, language)} />
+              <Deadline label={t('home.timelineOffice', dayWords(windows.officeCloseDay))} value={formatDate(month?.entryLockDate, language)} />
             </View>
             <AppButton title={t('home.goToEntry')} onPress={() => router.push('/(tabs)/entry')} />
           </Card>
 
           <View style={styles.stats}>
-            <Card style={styles.stat}>
-              <AppText size="3xl" weight="semibold" color={colors.primary}>{stockists.length}</AppText>
-              <AppText muted size="sm">{t('home.stockists')}</AppText>
-            </Card>
-            <Card style={styles.stat}>
-              <AppText size="3xl" weight="semibold" color={colors.info}>{unreadCount}</AppText>
-              <AppText muted size="sm">{t('home.notifications')}</AppText>
-            </Card>
+            {boxes.map((box) => (
+              <Card key={box.key} style={styles.stat} testID={`home-box-${box.key}`}>
+                <AppText size="3xl" weight="semibold" color={box.key === 'notifications' ? colors.info : colors.primary}>{box.value}</AppText>
+                <View style={styles.statLabel}>
+                  <AppIcon name={box.icon} size={iconSize.md} color={box.key === 'notifications' ? colors.info : colors.primary} />
+                  <AppText muted size="sm">{t(box.labelKey)}</AppText>
+                </View>
+              </Card>
+            ))}
           </View>
 
+          <View style={styles.section}>
           <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button">
             <AppText heading size="lg" weight="semibold">{t('home.notifications')}</AppText>
           </Pressable>
@@ -117,17 +136,19 @@ export default function HomeScreen() {
               </Pressable>
             )
           })}
+          </View>
         </ScrollView>
       )}
     </Screen>
   )
 }
 
+/** Every deadline row looks the same for employees and managers. */
 function Deadline({ label, value }) {
   const { colors } = useTheme()
   return (
     <View style={[styles.deadline, { borderTopColor: colors.border }]}>
-      <AppText size="xs" muted>{label}</AppText>
+      <AppText size="xs" muted style={styles.deadlineLabel}>{label}</AppText>
       <AppText size="sm" weight="medium">{value}</AppText>
     </View>
   )
@@ -135,15 +156,24 @@ function Deadline({ label, value }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: space[4], gap: space[4], paddingBottom: space[12] + space[8] },
+  content: { paddingHorizontal: space[5], paddingTop: space[5], gap: space[6], paddingBottom: space[12] + space[8] },
+  greeting: { gap: space[1] },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space[2] },
+  monthCard: { gap: space[4] },
+  sectionHead: { gap: space[1] },
+  section: { gap: space[3] },
   deadlines: { gap: space[2] },
   deadline: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: space[3],
-    paddingVertical: space[1],
+    paddingVertical: space[2],
+    paddingHorizontal: space[2],
     borderTopWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
   },
-  stats: { flexDirection: 'row', gap: space[3] },
-  stat: { flex: 1, alignItems: 'flex-start', gap: space[1] },
+  deadlineLabel: { flex: 1 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3] },
+  stat: { flexGrow: 1, flexBasis: '46%', alignItems: 'flex-start', gap: space[1], minWidth: 140 },
 })

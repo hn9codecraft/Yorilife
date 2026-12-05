@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
@@ -9,6 +9,7 @@ import SegmentedControl from '../../components/SegmentedControl.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
 import usePermission from '../../data/usePermission.js'
 import { api } from '../../api/client.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 import { ANNOUNCEMENT_STATUS, PRIORITIES, PRIORITY, TYPES, formatIst, statusCounts } from '../../utils/announcements.js'
 
 const TABS = ['all', 'draft', 'scheduled', 'published', 'expired', 'recalled']
@@ -21,6 +22,13 @@ export default function AnnouncementsListPage() {
   const [query, setQuery] = useState('')
   const [type, setType] = useState('')
   const [priority, setPriority] = useState('')
+
+  const quietReload = useCallback(() => {
+    api('/api/announcements')
+      .then((data) => setRows(data.announcements))
+      .catch(() => {})
+  }, [])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false

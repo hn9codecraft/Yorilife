@@ -26,6 +26,32 @@ final class AppSubmissionService
     ) {
     }
 
+    /**
+     * Counts for the Home boxes. Team counts are included only for a manager.
+     *
+     * @param array<string, mixed> $actor
+     * @param array<string, mixed> $employee
+     * @return array<string, mixed>
+     */
+    public function homeSummary(array $actor, array $employee): array
+    {
+        $employeeId = (int) ($employee['id'] ?? ($actor['sales_employee_id'] ?? 0));
+        $ownStockists = $employeeId > 0 ? count($this->entries->assignedStockists($employeeId)) : 0;
+        $ownEntries = $employeeId > 0 ? $this->entries->countForEmployee($employeeId) : 0;
+        $teamIds = $employeeId > 0 ? $this->approvers->downwardTeamIds($employeeId) : [];
+        $summary = [
+            'managesTeam' => $teamIds !== [],
+            'ownStockists' => $ownStockists,
+            'hasOwnSales' => $ownStockists > 0 || $ownEntries > 0,
+        ];
+        if ($teamIds !== []) {
+            $summary['teamEmployees'] = count($teamIds);
+            $summary['teamStockists'] = $this->entries->countStockistsForEmployees($teamIds);
+        }
+
+        return $summary;
+    }
+
     /** @param array<string, mixed> $employee */
     public function stockists(array $employee): array
     {
@@ -292,9 +318,6 @@ final class AppSubmissionService
                 $item['canEdit'] = false;
                 if (is_array($item['entry']) && $item['entry'] !== []) {
                     $item['entry']['canEdit'] = false;
-                    $item['comments'] = $this->presentComments((int) $item['entry']['id'])['comments'];
-                } else {
-                    $item['comments'] = [];
                 }
                 $items[] = $item;
             }
@@ -328,20 +351,29 @@ final class AppSubmissionService
             throw new HttpException(409, 'not_submittable', 'Only submitted figures can be approved.');
         }
         $escalated = (int) $entry['is_escalated'] === 1 || AppClock::shouldEscalate($monthStart);
-        if (!$this->approvers->canApprove($actor, (int) $entry['sales_employee_id'], $escalated && !Authorization::can($actor, 'app.admin') && ($actor['role_slug'] ?? '') !== 'super_admin')) {
+        if (!$this->approvers->canApprove($actor, (int) $entry['sales_employee_id'], $escalated)) {
             throw HttpException::forbidden('You cannot approve this submission.', 'not_approver');
         }
         if (!AppClock::canManagerApprove($monthStart, $escalated)) {
             throw new HttpException(409, 'approve_window_closed', 'The approval window for this month is not open.');
         }
         $now = UtcTime::now();
-        $this->entries->update($entryId, [
-            'status' => 'approved',
-            'approved_at' => $now,
-            'approved_by' => (int) $actor['id'],
-            'updated_at' => $now,
-        ]);
-        $this->writeToBonusCalc($entry, $actor);
+        $entry = $this->entries->transaction(function () use ($actor, $entryId, $now): array {
+            $locked = $this->entries->findForUpdate($entryId) ?? throw HttpException::notFound('Entry not found.');
+            if ($locked['status'] !== 'submitted') {
+                throw new HttpException(409, 'not_submittable', 'Only submitted figures can be approved.');
+            }
+            $this->entries->update($entryId, [
+                'status' => 'approved',
+                'approved_at' => $now,
+                'approved_by' => (int) $actor['id'],
+                'updated_at' => $now,
+            ]);
+            $locked['status'] = 'approved';
+            $this->writeToBonusCalc($locked, $actor);
+
+            return $locked;
+        });
         $employeeUser = (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $entry['sales_employee_id']);
         if ($employeeUser !== null) {
             $this->notifications->notify((int) $employeeUser['id'], 'entry_approved', [
@@ -377,7 +409,7 @@ final class AppSubmissionService
             throw new HttpException(409, 'not_submittable', 'Only submitted figures can be rejected.');
         }
         $escalated = (int) $entry['is_escalated'] === 1 || AppClock::shouldEscalate($monthStart);
-        if (!$this->approvers->canApprove($actor, (int) $entry['sales_employee_id'], $escalated && !Authorization::can($actor, 'app.admin') && ($actor['role_slug'] ?? '') !== 'super_admin')) {
+        if (!$this->approvers->canApprove($actor, (int) $entry['sales_employee_id'], $escalated)) {
             throw HttpException::forbidden('You cannot reject this submission.', 'not_approver');
         }
         if (!AppClock::canManagerApprove($monthStart, $escalated)) {
@@ -390,15 +422,21 @@ final class AppSubmissionService
         $today = MonthClock::today()->format('Y-m-d');
         $until = AppClock::resubmitUntilDate($today, $monthStart);
         $now = UtcTime::now();
-        $this->entries->update($entryId, [
-            'status' => 'rejected',
-            'rejected_at' => $now,
-            'rejected_by' => (int) $actor['id'],
-            'reject_reason' => $comment,
-            'resubmit_until' => $until,
-            'updated_at' => $now,
-        ]);
-        $this->entries->addComment($entryId, (int) $actor['id'], $comment, $now);
+        $this->entries->transaction(function () use ($entryId, $actor, $comment, $until, $now): void {
+            $locked = $this->entries->findForUpdate($entryId) ?? throw HttpException::notFound('Entry not found.');
+            if ($locked['status'] !== 'submitted') {
+                throw new HttpException(409, 'not_submittable', 'Only submitted figures can be rejected.');
+            }
+            $this->entries->update($entryId, [
+                'status' => 'rejected',
+                'rejected_at' => $now,
+                'rejected_by' => (int) $actor['id'],
+                'reject_reason' => $comment,
+                'resubmit_until' => $until,
+                'updated_at' => $now,
+            ]);
+            $this->entries->addComment($entryId, (int) $actor['id'], $comment, $now);
+        });
         $employeeUser = (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $entry['sales_employee_id']);
         if ($employeeUser !== null) {
             $this->notifications->notify((int) $employeeUser['id'], 'entry_rejected', [
@@ -438,20 +476,18 @@ final class AppSubmissionService
             throw HttpException::validation(['body' => 'Enter a comment of 1 to 2000 characters.']);
         }
         $id = $this->entries->addComment($entryId, (int) $actor['id'], $body, UtcTime::now());
+        $notice = $this->commentNotice($actor, $entry, $id, $body);
         if ($isOwner) {
             $approver = $this->approvers->resolve((int) $entry['sales_employee_id']);
             $this->notifications->notifyMany(
                 array_map(static fn (array $row): int => (int) $row['id'], $approver['users']),
                 'entry_comment',
-                ['entryId' => $entryId, 'commentId' => $id],
+                $notice,
             );
         } else {
             $employeeUser = (new \App\Repositories\UserRepository())->findBySalesEmployeeId((int) $entry['sales_employee_id']);
             if ($employeeUser !== null) {
-                $this->notifications->notify((int) $employeeUser['id'], 'entry_comment', [
-                    'entryId' => $entryId,
-                    'commentId' => $id,
-                ]);
+                $this->notifications->notify((int) $employeeUser['id'], 'entry_comment', $notice);
             }
         }
 
@@ -484,7 +520,7 @@ final class AppSubmissionService
                 continue;
             }
             $escalated = (int) $row['is_escalated'] === 1 || AppClock::shouldEscalate($open['monthStart']);
-            if (!$this->approvers->canApprove($actor, (int) $row['sales_employee_id'], $escalated && !Authorization::can($actor, 'app.admin') && ($actor['role_slug'] ?? '') !== 'super_admin')) {
+            if (!$this->approvers->canApprove($actor, (int) $row['sales_employee_id'], $escalated)) {
                 continue;
             }
             $out[] = $this->presentEntry($row, $open);
@@ -509,6 +545,8 @@ final class AppSubmissionService
             return;
         }
         $this->entries->update((int) $entry['id'], [
+            'sec_qty' => $newSec,
+            'closing_stock' => $newClosing,
             'office_edited_at' => UtcTime::now(),
             'office_edited_by' => isset($actor['id']) ? (int) $actor['id'] : null,
             'updated_at' => UtcTime::now(),
@@ -755,7 +793,7 @@ final class AppSubmissionService
         if ($existingRow === null) {
             $this->bonus->insertRowFor($year, $employeeId);
         }
-        $lines = $this->bonus->linesForMonth($year, $employeeId, $month);
+        $lines = $this->bonus->linesForMonthForUpdate($year, $employeeId, $month);
         $slot = null;
         foreach ($lines as $line) {
             if ((int) $line['stockist_id'] === $stockistId && (int) $line['product_id'] === $productId) {
@@ -796,7 +834,6 @@ final class AppSubmissionService
         } else {
             $this->bonus->updateLineQuantities((int) $slot['id'], [
                 'sec_qty' => $sec,
-                'extra_qty' => $this->qty($slot['extra_qty'] ?? null),
                 'closing_stock' => $closing,
             ]);
             EntityHistory::recordDiff('bonus_calc_line', (int) $slot['id'], (string) ($slot['product_name'] ?? $product['name'] ?? ''), [
@@ -859,6 +896,10 @@ final class AppSubmissionService
     private function presentProduct(array $product, ?array $entry, array $open): array
     {
         $presented = $entry !== null ? $this->presentEntry($entry, $open) : null;
+        $comments = [];
+        if (is_array($presented) && isset($presented['id'])) {
+            $comments = $this->presentComments((int) $presented['id'])['comments'];
+        }
 
         return [
             'id' => (int) $product['id'],
@@ -874,7 +915,36 @@ final class AppSubmissionService
             ],
             'canEdit' => $presented['canEdit'] ?? $this->canEditEntry(null, $open),
             'entry' => $presented,
+            'comments' => $comments,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $actor
+     * @param array<string, mixed> $entry
+     * @return array<string, mixed>
+     */
+    private function commentNotice(array $actor, array $entry, int $commentId, string $body): array
+    {
+        return [
+            'entryId' => (int) $entry['id'],
+            'commentId' => $commentId,
+            'stockistId' => (int) $entry['stockist_id'],
+            'productId' => (int) $entry['product_id'],
+            'authorName' => trim((string) ($actor['name'] ?? '')),
+            'productName' => $this->entries->productLabel((int) $entry['product_id']),
+            'snippet' => $this->commentSnippet($body),
+        ];
+    }
+
+    private function commentSnippet(string $body): string
+    {
+        $flat = trim((string) (preg_replace('/\s+/u', ' ', $body) ?? $body));
+        if (mb_strlen($flat) <= 80) {
+            return $flat;
+        }
+
+        return rtrim(mb_substr($flat, 0, 77)) . '...';
     }
 
     /**

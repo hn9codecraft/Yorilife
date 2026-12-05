@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRefreshOnActive } from '../../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +14,7 @@ import {
   StatusBadge,
 } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
+import { useNotifications } from '../../../src/context/NotificationsContext.js'
 import { addComment, fetchComments, fetchTeamMember } from '../../../src/api/app.js'
 import { errorKey, isAuthFailure } from '../../../src/api/errors.js'
 import { space } from '../../../src/theme/tokens.js'
@@ -31,6 +33,7 @@ export default function TeamMemberScreen() {
   const employeeId = Array.isArray(id) ? id[0] : id
   const { t } = useTranslation()
   const { token, expireAndHold } = useSession()
+  const { refresh: refreshNotes } = useNotifications()
   const tabBarHeight = useTabBarHeight()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -43,6 +46,7 @@ export default function TeamMemberScreen() {
     setError('')
     try {
       setData(await fetchTeamMember(token, employeeId))
+      refreshNotes()
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -53,9 +57,15 @@ export default function TeamMemberScreen() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, employeeId, t, expireAndHold])
+  }, [token, employeeId, t, expireAndHold, refreshNotes])
 
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  const opened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    const soft = opened.current
+    opened.current = true
+    load(soft)
+  }, [load]))
+  useRefreshOnActive(load)
 
   const employee = data?.employee
 
@@ -107,6 +117,10 @@ function TeamProduct({ product, token, onChanged }) {
   const status = entry?.status || 'missing'
   const [comments, setComments] = useState(product.comments || [])
   const [note, setNote] = useState('')
+
+  useEffect(() => {
+    setComments(product.comments || [])
+  }, [product.comments])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 

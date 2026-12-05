@@ -1,6 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { errorBannerModel } from './errorBanner.js'
+import { titleCase } from './titleCase.js'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../theme/icons.js'
+import { iconSize } from '../theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
 import { familyFor, fontSize, fontWeight, radius, shadow, space } from '../theme/tokens.js'
 import { useTheme } from '../theme/ThemeContext.js'
@@ -20,13 +23,15 @@ function useUiStyles() {
       backgroundImage: colors.pageGradient,
     },
     card: {
-      backgroundColor: colors.glass,
-      borderColor: colors.glassBorder,
+      // Glass only on web (backdrop blur). On Android/iOS a see-through card lets
+      // the elevation shadow bleed through and looks muddy in light mode.
+      backgroundColor: Platform.OS === 'web' ? colors.glass : colors.surface,
+      borderColor: Platform.OS === 'web' ? colors.glassBorder : colors.border,
       borderWidth: 1,
       borderRadius: radius.lg,
       padding: space[4],
       ...(Platform.OS === 'web'
-        ? { backdropFilter: 'blur(22px) saturate(1.6)', WebkitBackdropFilter: 'blur(22px) saturate(1.6)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.55), 0 16px 36px rgba(16, 32, 64, 0.18)' }
+        ? { backdropFilter: 'blur(22px) saturate(1.6)', WebkitBackdropFilter: 'blur(22px) saturate(1.6)', boxShadow: `inset 0 1px 0 ${colors.glassHighlight}, 0 16px 36px rgba(16, 32, 64, 0.18)` }
         : shadow.sm),
     },
     brandWrap: { alignItems: 'center' },
@@ -43,7 +48,7 @@ function useUiStyles() {
     button: {
       minHeight: 48,
       borderRadius: radius.md,
-      borderWidth: 1,
+      borderWidth: 0,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: space[4],
@@ -102,6 +107,11 @@ function useUiStyles() {
       color: colors.text,
       fontSize: fontSize.lg,
       paddingVertical: space[3],
+      ...(Platform.OS === 'web' ? { outlineStyle: 'none', outlineWidth: 0 } : null),
+    },
+    inputFocused: {
+      borderColor: colors.primary,
+      borderWidth: 2,
     },
     badge: {
       flexDirection: 'row',
@@ -125,6 +135,8 @@ function useUiStyles() {
       borderRadius: radius.md,
       padding: space[3],
       gap: space[3],
+      flexDirection: 'row',
+      alignItems: 'flex-start',
     },
     empty: {
       paddingVertical: space[10],
@@ -172,9 +184,9 @@ export function Screen({ children, style }) {
   return <View style={[styles.screen, style]}>{children}</View>
 }
 
-export function Card({ children, style, ...rest }) {
+export function Card({ children, style, ref, ...rest }) {
   const styles = useUiStyles()
-  return <View style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
+  return <View ref={ref} style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
 }
 
 export function BrandMark({ compact = false }) {
@@ -205,21 +217,22 @@ export function AppButton({
   const { colors } = useTheme()
   const styles = useUiStyles()
   const language = useLang()
+  const label = titleCase(title)
   const palette = variant === 'secondary'
-    ? { bg: colors.secondaryFill, fg: colors.onSecondary, border: colors.secondaryFill, gloss: false }
+    ? { bg: colors.secondaryFill, fg: colors.onSecondary, gloss: false }
     : variant === 'danger'
-      ? { bg: colors.danger, fg: colors.onPrimary, border: colors.danger, gloss: false }
+      ? { bg: colors.danger, fg: colors.onPrimary, gloss: false }
       : variant === 'ghost'
-        ? { bg: 'transparent', fg: colors.link, border: 'transparent', gloss: false }
+        ? { bg: 'transparent', fg: colors.link, gloss: false }
         : variant === 'outline'
-          ? { bg: colors.controlBg, fg: colors.link, border: colors.controlBorder, gloss: false }
-          : { bg: colors.primaryFill, fg: colors.onPrimary, border: 'transparent', gloss: true }
+          ? { bg: colors.controlBg, fg: colors.link, gloss: false }
+          : { bg: colors.primaryFill, fg: colors.onPrimary, gloss: true }
 
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label}
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed }) => [
@@ -227,7 +240,7 @@ export function AppButton({
         palette.gloss ? styles.buttonPrimary : null,
         {
           backgroundColor: palette.bg,
-          borderColor: palette.border,
+          borderWidth: 0,
           opacity: disabled ? 0.55 : pressed ? 0.88 : 1,
         },
       ]}
@@ -236,9 +249,9 @@ export function AppButton({
         <ActivityIndicator color={palette.fg} />
       ) : (
         <View style={styles.buttonInner}>
-          {icon ? <Ionicons name={icon} size={18} color={palette.fg} /> : null}
+          {icon ? <AppIcon name={icon} size={iconSize.md} color={palette.fg} /> : null}
           <Text style={{ color: palette.fg, fontFamily: familyFor(language, 'semibold'), fontSize: fontSize.md, fontWeight: fontWeight.semibold }}>
-            {title}
+            {label}
           </Text>
         </View>
       )}
@@ -264,7 +277,7 @@ export function IconButton({ name, label, onPress, disabled, color, testID, size
         { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
       ]}
     >
-      <Ionicons name={name} size={size} color={tone} />
+      <AppIcon name={name} size={size} color={tone} />
       {labeled && label ? (
         <AppText size="xs" weight="medium" color={tone} numberOfLines={1} style={styles.iconButtonLabel}>
           {label}
@@ -290,14 +303,17 @@ export function AppField({
 }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
+  const [focused, setFocused] = useState(false)
   return (
     <View style={styles.field}>
       {label ? <AppText size="sm" weight="medium" muted style={styles.fieldLabel}>{label}</AppText> : null}
-      <View style={[styles.inputWrap, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
+      <View style={[styles.inputWrap, focused && !error ? styles.inputFocused : null, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
         <TextInput
           testID={testID}
           value={value}
           onChangeText={onChangeText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder={placeholder}
           placeholderTextColor={colors.placeholder}
           secureTextEntry={secureTextEntry}
@@ -340,10 +356,11 @@ export function ErrorBanner({ message, onRetry }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
   const { t } = useTranslation()
-  if (!message) return null
+  const model = errorBannerModel(message)
+  if (!model) return null
   return (
-    <View style={styles.errorBanner}>
-      <AppText size="sm" color={colors.dangerText} style={{ flex: 1 }}>{message}</AppText>
+    <View testID="error-banner" style={[styles.errorBanner, model.containerStyle]}>
+      <AppText size="sm" color={colors.dangerText} style={model.textStyle}>{model.message}</AppText>
       {onRetry ? <AppButton title={t('common.retry')} onPress={onRetry} variant="outline" /> : null}
     </View>
   )

@@ -17,7 +17,7 @@ import useRouteMeta from '../../hooks/useRouteMeta.js'
 import { api } from '../../api/client.js'
 import { formatMoney } from '../../data/productList.js'
 import { monthKeyLabel, rateChangeSummary } from '../../data/productRates.js'
-import { closingStockValue, extraValue, secSalesValue, secTotalValue, sheetValueTotals } from '../../utils/bonus.js'
+import { rowSheetValue, sheetValueTotals } from '../../utils/bonus.js'
 import {
   MONTH_CSV,
   MONTHS,
@@ -505,7 +505,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Sec. Total Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(secTotalValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'secTotalValue')),
   }
 
   const extraValueColumn = {
@@ -513,7 +513,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Extra Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(extraValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'extraValue')),
   }
 
   const secSalesValueColumn = {
@@ -521,7 +521,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Sec. Sales Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(secSalesValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'secSalesValue')),
   }
 
   const closingStockValueColumn = {
@@ -529,7 +529,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Closing Stock Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(closingStockValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'closingStockValue')),
   }
 
   const computedAfter = {

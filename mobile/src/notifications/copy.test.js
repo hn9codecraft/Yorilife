@@ -10,6 +10,7 @@ const REQUIRED = [
   'entry_rejected',
   'entry_rejected_until',
   'entry_comment',
+  'entry_comment_detail',
   'announcement_published',
   'password_reset_completed',
   'month_locked',
@@ -26,8 +27,9 @@ const REQUIRED = [
 
 describe('notification centre', () => {
   it('opens the entry, the notice, or the profile', () => {
-    assert.equal(notificationRoute({ type: 'entry_approved', payload: { entryId: 4 } }), '/(tabs)/entry')
+    assert.equal(notificationRoute({ type: 'entry_approved', payload: { entryId: 4, productId: 7, stockistId: 3 } }), '/(tabs)/entry?productId=7&stockistId=3&entryId=4')
     assert.equal(notificationRoute({ type: 'entry_rejected', payload: { resubmitUntil: '2026-12-09' } }), '/(tabs)/entry')
+    assert.equal(notificationRoute({ type: 'entry_comment', payload: { entryId: 9, productId: 7, stockistId: 3, authorName: 'Kiran Patel', productName: 'Yori Syrup', snippet: 'Check the closing stock' } }), '/(tabs)/entry?productId=7&stockistId=3&entryId=9')
     assert.equal(notificationRoute({ type: 'announcement_published', payload: { announcementId: 12 } }), '/(tabs)/announcement/12')
     assert.equal(notificationRoute({ type: 'profile_change_rejected', payload: { requestId: 3 } }), '/(tabs)/profile')
     assert.equal(notificationRoute({ type: 'password_reset_completed', payload: {} }), '/(tabs)/profile')
@@ -42,6 +44,14 @@ describe('notification centre', () => {
     })
     assert.equal(notificationCopy({ type: 'month_locked', payload: { locked: false } }).key, 'notify.month_lock_due')
     assert.equal(notificationCopy({ type: 'announcement_published', payload: { title: 'Collection' } }).values.title, 'Collection')
+    assert.deepEqual(notificationCopy({
+      type: 'entry_comment',
+      payload: { authorName: 'Kiran Patel', productName: 'Yori Syrup', snippet: 'Check the closing stock' },
+    }), {
+      key: 'notify.entry_comment_detail',
+      values: { name: 'Kiran Patel', product: 'Yori Syrup', snippet: 'Check the closing stock' },
+    })
+    assert.equal(notificationCopy({ type: 'entry_comment', payload: { entryId: 9 } }).key, 'notify.entry_comment')
   })
 
   it('shows the resubmit date as a localised calendar date', () => {

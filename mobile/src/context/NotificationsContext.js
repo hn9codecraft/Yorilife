@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AppState } from 'react-native'
 import { useRouter } from 'expo-router'
 import { fetchNotifications, markNotificationRead } from '../api/app.js'
 import { useSession } from './SessionContext.js'
@@ -28,14 +29,22 @@ export function NotificationsProvider({ children }) {
     refresh()
   }, [refresh])
 
+  useEffect(() => {
+    if (typeof AppState?.addEventListener !== 'function') return undefined
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh()
+    })
+    return () => sub.remove()
+  }, [refresh])
+
   const open = useCallback(async (item) => {
     if (token && item?.id && !item.read) {
       try {
         await markNotificationRead(token, item.id)
+        setUnreadCount((count) => Math.max(0, count - 1))
       } catch {
-        // Opening the screen still works if marking read fails.
+        // Opening the screen still works. The badge stays until mark-read succeeds.
       }
-      setUnreadCount((count) => Math.max(0, count - 1))
     }
     router.push(notificationRoute(item))
   }, [token, router])

@@ -17,7 +17,10 @@ final class MobileAppController
 {
     public function month(Request $request): void
     {
-        JsonResponse::success(['month' => AppClock::monthPayload()]);
+        JsonResponse::success([
+            'month' => AppClock::monthPayload(),
+            'summary' => (new AppSubmissionService())->homeSummary($request->user ?? [], $request->employee ?? []),
+        ]);
     }
 
     public function stockists(Request $request): void
@@ -128,6 +131,11 @@ final class MobileAppController
     public function requestProfileChange(Request $request): void
     {
         JsonResponse::success(['request' => (new AppProfileService())->requestChange($request->user ?? [], $request->employee ?? [], $request->json())]);
+    }
+
+    public function photo(Request $request): void
+    {
+        JsonResponse::success((new AppProfileService())->photoData($request->employee ?? []));
     }
 
     public function uploadPhoto(Request $request): void

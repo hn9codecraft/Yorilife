@@ -10,10 +10,10 @@ use App\Utils\HttpException;
 /**
  * Read-only published announcements for the app.
  *
- * Decision: Sales Office employees are not yet in the announcement audience
- * picker (that still uses the older employees table). App users therefore
- * see company-wide (audience_all) published announcements, plus any
- * announcement that targeted their ERP user id.
+ * Company-wide posts are visible to every app login. A post that names an
+ * ERP user, or an employee-list person whose email matches an app login,
+ * is visible to that login. Publishing copies the matching app user onto
+ * the recipient list so the phone and the notification bell stay in step.
  */
 final class AppAnnouncementReadService
 {

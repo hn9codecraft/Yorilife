@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
@@ -15,6 +15,7 @@ import {
   rollupStatusLabel,
   rollupStatusVariant,
 } from '../../data/appAdmin.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 const EMPTY_FILTERS = { monthStart: '', status: '', employeeId: '', managerId: '', stockistId: '', headquartersId: '', q: '' }
 
@@ -34,6 +35,17 @@ export default function ApprovalsPage() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  const quietReload = useCallback(() => {
+    const { monthStart, status, employeeId, managerId, stockistId, headquartersId } = filters
+    fetchOverview({ monthStart, status, employeeId, managerId, stockistId, headquartersId })
+      .then((payload) => {
+        setData(payload)
+        setError(null)
+      })
+      .catch(() => {})
+  }, [filters.monthStart, filters.status, filters.employeeId, filters.managerId, filters.stockistId, filters.headquartersId])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false

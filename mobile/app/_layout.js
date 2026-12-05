@@ -92,6 +92,7 @@ function RootFonts() {
     NotoSansDevanagari_500Medium,
     NotoSansDevanagari_600SemiBold,
     NotoSansDevanagari_700Bold,
+    'bootstrap-icons': require('../assets/fonts/bootstrap-icons.ttf'),
   })
 
   if (!fontsLoaded) {

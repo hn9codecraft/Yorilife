@@ -33,7 +33,7 @@ test('approving a submitted product updates the status on the detail screen', as
     localStorage.setItem('yorilife.sidebarCollapsed', 'false')
     localStorage.setItem('yorilife.theme', 'light')
   })
-  await signIn(page, USERS.admin)
+  await signIn(page, USERS.owner)
   await expect(page).toHaveURL('/dashboard')
   await page.goto('/app-administration/approvals')
   await expect(page.locator('h1.page-header__title')).toHaveText('App Approvals')

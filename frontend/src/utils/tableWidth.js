@@ -26,6 +26,15 @@ export function stickyEndRight(columns = [], column) {
 }
 
 /**
+ * Index where the leftover-width filler goes: just before the first column
+ * pinned to the end, or just before Actions if it is not pinned. -1 means
+ * the filler is appended (the table has no Actions / end-pinned column).
+ */
+export function fillColumnIndex(columns = []) {
+  return columns.findIndex((column) => column.sticky === 'end' || column.key === 'actions')
+}
+
+/**
  * Pixel width of a name column: the longest label as a header or as a cell,
  * plus the table's horizontal cell padding. Capped in CSS at the pinned max.
  */

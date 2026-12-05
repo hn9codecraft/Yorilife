@@ -78,7 +78,7 @@ final class NotificationCatalog
             'entry_rejected' => $until !== ''
                 ? 'An entry was rejected. Resubmit by ' . $until . '.'
                 : 'An entry was rejected.',
-            'entry_comment' => 'A new comment was added on an entry.',
+            'entry_comment' => self::commentPush($payload),
             'entry_submitted' => 'A new submission is waiting for approval.',
             'office_edit' => 'The office updated figures after approval.',
             'announcement_published' => $title !== '' ? $title : 'A new announcement was published.',
@@ -99,5 +99,21 @@ final class NotificationCatalog
         };
 
         return ['title' => 'Yorilife Team', 'body' => $body];
+    }
+
+    /** @param array<string, mixed> $payload */
+    private static function commentPush(array $payload): string
+    {
+        $name = isset($payload['authorName']) && is_string($payload['authorName']) ? trim($payload['authorName']) : '';
+        $product = isset($payload['productName']) && is_string($payload['productName']) ? trim($payload['productName']) : '';
+        $snippet = isset($payload['snippet']) && is_string($payload['snippet']) ? trim($payload['snippet']) : '';
+        if ($name === '' && $product === '' && $snippet === '') {
+            return 'A new comment was added on an entry.';
+        }
+        $who = $name !== '' ? $name : 'Someone';
+        $where = $product !== '' ? ' on ' . $product : '';
+        $tail = $snippet !== '' ? ': ' . $snippet : '.';
+
+        return $who . ' commented' . $where . $tail;
     }
 }

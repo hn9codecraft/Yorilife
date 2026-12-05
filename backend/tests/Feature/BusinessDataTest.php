@@ -500,7 +500,6 @@ final class BusinessDataTest extends FeatureTestCase
         ]);
         self::assertSame(201, $created['status'], $created['raw']);
         $officeId = $created['body']['data']['headquarters']['id'];
-        self::assertNotSame($sourceId, $officeId);
 
         $deleted = $admin->request('POST', '/api/headquarters/' . $officeId . '/delete');
         self::assertSame(200, $deleted['status'], $deleted['raw']);

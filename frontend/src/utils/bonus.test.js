@@ -1,7 +1,7 @@
 // Run with: npm run test:unit
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closingStockValue, extraValue, parseScheme, secSalesValue, secTotalValue, sheetValueTotals } from './bonus.js'
+import { closingStockValue, extraValue, parseScheme, rowSheetValue, secSalesValue, secTotalValue, sheetValueTotals } from './bonus.js'
 
 test('parses a paid+free scheme, with or without spaces', () => {
   assert.deepEqual(parseScheme('20+10'), { paid: 20n, free: 10n })
@@ -81,6 +81,23 @@ test('grand totals add up each computed column over the rows', () => {
     secSalesValue: '1987.30',
     closingStockValue: '264.55',
   })
+})
+
+test('All stockists money is the sum of each stockist line, not the combined quantity', () => {
+  const combined = {
+    secQty: '2.00',
+    extraQty: '0',
+    closingStock: '1.00',
+    scheme: '1+0',
+    pts: '10.00',
+    sources: [
+      { secQty: '1', extraQty: '0', closingStock: '0.50', scheme: '1+0', pts: '10.00' },
+      { secQty: '1', extraQty: '0', closingStock: '0.50', scheme: '1+0', pts: '30.00' },
+    ],
+  }
+  assert.equal(rowSheetValue(combined, 'secTotalValue'), '40.00')
+  assert.equal(rowSheetValue(combined, 'closingStockValue'), '20.00')
+  assert.equal(secTotalValue(combined), '20.00')
 })
 
 test('grand totals are zero for no rows and keep a negative Sec. Sales Value', () => {

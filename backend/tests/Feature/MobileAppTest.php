@@ -548,6 +548,93 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame('Please check the closing stock once more.', $seen['body']['data']['comments'][0]['body'] ?? null);
     }
 
+    public function testEmployeeProductsRefreshIncludesAStandaloneManagerComment(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $submitted = $this->submitProduct($fx, $fx['productId'], '7', '2');
+        $entryId = (int) $submitted['id'];
+        $before = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $before['status'], $before['raw']);
+        $beforeProduct = $this->productRow($before['body']['data']['products'] ?? [], (int) $fx['productId']);
+        self::assertSame('submitted', $beforeProduct['entry']['status'] ?? null);
+        self::assertSame([], $beforeProduct['comments'] ?? null);
+
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $comment = $manager['client']->request('POST', '/api/mobile/v1/entries/' . $entryId . '/comments', [
+            'body' => 'Please check the closing stock once more.',
+        ], $manager['headers'], false);
+        self::assertSame(200, $comment['status'], $comment['raw']);
+
+        $after = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $after['status'], $after['raw']);
+        $afterProduct = $this->productRow($after['body']['data']['products'] ?? [], (int) $fx['productId']);
+        self::assertSame('submitted', $afterProduct['entry']['status'] ?? null);
+        self::assertSame($entryId, (int) ($afterProduct['entry']['id'] ?? 0));
+        self::assertSame('Please check the closing stock once more.', $afterProduct['comments'][0]['body'] ?? null);
+        self::assertStringContainsString('Kiran', (string) ($afterProduct['comments'][0]['authorName'] ?? ''));
+
+        $notes = $fx['client']->request('GET', '/api/mobile/v1/notifications', null, $headers, false);
+        self::assertSame(200, $notes['status'], $notes['raw']);
+        $notice = null;
+        foreach ($notes['body']['data']['notifications'] ?? [] as $row) {
+            if (($row['type'] ?? '') === 'entry_comment') {
+                $notice = $row;
+                break;
+            }
+        }
+        self::assertNotNull($notice);
+        self::assertSame('Kiran Patel', $notice['payload']['authorName'] ?? null);
+        self::assertSame('Yori Tablet', $notice['payload']['productName'] ?? null);
+        self::assertSame('Please check the closing stock once more.', $notice['payload']['snippet'] ?? null);
+        self::assertSame($entryId, (int) ($notice['payload']['entryId'] ?? 0));
+        self::assertSame((int) $fx['productId'], (int) ($notice['payload']['productId'] ?? 0));
+        self::assertGreaterThan(0, (int) ($notes['body']['data']['unreadCount'] ?? 0));
+
+        $read = $fx['client']->request('POST', '/api/mobile/v1/notifications/' . $notice['id'] . '/read', [], $headers, false);
+        self::assertSame(200, $read['status'], $read['raw']);
+        $again = $fx['client']->request('GET', '/api/mobile/v1/notifications?unread=1', null, $headers, false);
+        $still = array_column($again['body']['data']['notifications'] ?? [], 'id');
+        self::assertNotContains((int) $notice['id'], array_map('intval', $still));
+    }
+
+    public function testHomeSummaryFollowsTheRoleAndUsesTheSharedDeadlines(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $month = $fx['client']->request('GET', '/api/mobile/v1/month', null, $headers, false);
+        self::assertSame(200, $month['status'], $month['raw']);
+        $data = $month['body']['data'];
+        self::assertSame(5, $data['month']['deadlines']['submitDay'] ?? null);
+        self::assertSame(10, $data['month']['deadlines']['approveDay'] ?? null);
+        self::assertSame(15, $data['month']['deadlines']['officeCloseDay'] ?? null);
+        self::assertFalse($data['summary']['managesTeam'] ?? true);
+        self::assertSame(1, $data['summary']['ownStockists'] ?? null);
+        self::assertTrue($data['summary']['hasOwnSales'] ?? false);
+        self::assertArrayNotHasKey('teamEmployees', $data['summary']);
+        self::assertArrayNotHasKey('teamStockists', $data['summary']);
+
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $team = $manager['client']->request('GET', '/api/mobile/v1/month', null, $manager['headers'], false);
+        self::assertSame(200, $team['status'], $team['raw']);
+        $summary = $team['body']['data']['summary'];
+        self::assertTrue($summary['managesTeam'] ?? false);
+        self::assertSame(1, $summary['teamEmployees'] ?? null);
+        self::assertSame(1, $summary['teamStockists'] ?? null);
+        self::assertSame(0, $summary['ownStockists'] ?? null);
+        self::assertFalse($summary['hasOwnSales'] ?? true);
+
+        $this->insertStockist((int) $fx['managerId'], 'Kiran Counter', 'KR-1');
+        $own = $manager['client']->request('GET', '/api/mobile/v1/month', null, $manager['headers'], false);
+        self::assertSame(200, $own['status'], $own['raw']);
+        self::assertTrue($own['body']['data']['summary']['hasOwnSales'] ?? false);
+        self::assertSame(1, $own['body']['data']['summary']['ownStockists'] ?? null);
+        self::assertSame(1, $own['body']['data']['summary']['teamStockists'] ?? null);
+        self::assertSame(1, $own['body']['data']['summary']['teamEmployees'] ?? null);
+    }
+
     public function testDeviceLogoutRevokesOnlyThatDevice(): void
     {
         MonthClock::$fixedToday = '2026-12-03';
@@ -616,6 +703,20 @@ final class MobileAppTest extends FeatureTestCase
         return $submitted['body']['data']['entry'];
     }
 
+    /**
+     * @param list<array<string, mixed>> $products
+     * @return array<string, mixed>
+     */
+    private function productRow(array $products, int $productId): array
+    {
+        foreach ($products as $row) {
+            if ((int) ($row['id'] ?? 0) === $productId) {
+                return $row;
+            }
+        }
+        self::fail('Product ' . $productId . ' was not in the payload.');
+    }
+
     /** @return array{client: ApiClient, headers: array<string, string>, token: string} */
     private function fieldMobile(string $email, string $otp, string $newPassword, string $today): array
     {
@@ -647,6 +748,175 @@ final class MobileAppTest extends FeatureTestCase
         self::assertSame(200, $login['status'], $login['raw']);
 
         return $erp;
+    }
+
+    public function testOfficeEditReachesTheAppAndApprovalLeavesExtraQty(): void
+    {
+        MonthClock::$fixedToday = '2026-12-07';
+        $fx = $this->seedFieldGraph();
+        $fx['client']->today = '2026-12-03';
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $submit = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '10',
+            'closingStock' => '4',
+        ], $headers, false);
+        self::assertSame(200, $submit['status'], $submit['raw']);
+        $entryId = (int) $submit['body']['data']['entry']['id'];
+
+        $office = $this->signedInAs('admin', 'office.only@example.test');
+        $office->today = '2026-12-07';
+        $queue = $office->request('GET', '/api/app/admin/queue');
+        self::assertSame(200, $queue['status'], $queue['raw']);
+        $queuedIds = array_map(static fn (array $row): int => (int) $row['id'], $queue['body']['data']['entries'] ?? []);
+        self::assertNotContains($entryId, $queuedIds);
+        self::assertError($office->request('POST', '/api/app/admin/entries/' . $entryId . '/approve', []), 403, 'not_approver');
+
+        $fx['managerClient']->today = '2026-12-07';
+        $approved = $fx['managerClient']->request('POST', '/api/app/admin/entries/' . $entryId . '/approve', []);
+        self::assertSame(200, $approved['status'], $approved['raw']);
+        $again = $fx['managerClient']->request('POST', '/api/app/admin/entries/' . $entryId . '/approve', []);
+        self::assertError($again, 409, 'not_submittable');
+
+        $saved = $fx['managerClient']->request('PUT', '/api/bonus-calc/2026-27/' . $fx['employeeId'] . '/11', [
+            'lines' => [[
+                'stockistId' => $fx['stockistId'],
+                'productId' => $fx['productId'],
+                'secQty' => '12',
+                'extraQty' => '3',
+                'closingStock' => '5',
+            ]],
+        ]);
+        self::assertSame(200, $saved['status'], $saved['raw']);
+
+        $pdo = Database::connection();
+        $line = $pdo->prepare('SELECT sec_qty, extra_qty, closing_stock FROM bonus_calc_lines WHERE sales_employee_id = ? AND product_id = ? AND month = 11');
+        $line->execute([$fx['employeeId'], $fx['productId']]);
+        $row = $line->fetch();
+        self::assertSame('12.00', $row['sec_qty']);
+        self::assertSame('3.00', $row['extra_qty']);
+        self::assertSame('5.00', $row['closing_stock']);
+
+        $fx['client']->today = '2026-12-07';
+        $products = $fx['client']->request('GET', '/api/mobile/v1/stockists/' . $fx['stockistId'] . '/products', null, $headers, false);
+        self::assertSame(200, $products['status'], $products['raw']);
+        $match = null;
+        foreach ($products['body']['data']['products'] as $product) {
+            if ((int) $product['id'] === (int) $fx['productId']) {
+                $match = $product;
+            }
+        }
+        self::assertSame('12.00', $match['entry']['secQty'] ?? null);
+        self::assertSame('5.00', $match['entry']['closingStock'] ?? null);
+        self::assertSame('approved', $match['entry']['status'] ?? null);
+        self::assertArrayNotHasKey('extraQty', $match['entry']);
+    }
+
+    public function testForgotPasswordLocksOutAndASecondProfileRequestReplacesThePendingOne(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $first = $fx['client']->request('POST', '/api/mobile/v1/profile/change-requests', [
+            'phone' => '9876500000',
+        ], $headers, false);
+        self::assertSame(200, $first['status'], $first['raw']);
+        $firstId = (int) $first['body']['data']['request']['id'];
+
+        // While the first is still waiting, the employee can edit again; the
+        // newer request replaces the pending one (only one stays pending).
+        $second = $fx['client']->request('POST', '/api/mobile/v1/profile/change-requests', [
+            'phone' => '9876500001',
+            'email' => 'new.mail@example.test',
+        ], $headers, false);
+        self::assertSame(200, $second['status'], $second['raw']);
+        $secondId = (int) $second['body']['data']['request']['id'];
+        self::assertNotSame($firstId, $secondId);
+        self::assertSame('pending', $second['body']['data']['request']['status']);
+
+        $view = $fx['client']->request('GET', '/api/mobile/v1/profile', null, $headers, false);
+        self::assertSame(200, $view['status'], $view['raw']);
+        self::assertSame($secondId, (int) ($view['body']['data']['pendingRequest']['id'] ?? 0));
+        self::assertSame('9876500001', $view['body']['data']['pendingRequest']['fields']['phone'] ?? null);
+        $photo = $fx['client']->request('GET', '/api/mobile/v1/profile/photo', null, $headers, false);
+        self::assertSame(200, $photo['status'], $photo['raw']);
+        self::assertNull($photo['body']['data']['dataUrl']);
+
+        $old = Database::connection()->prepare('SELECT status, review_comment FROM app_profile_change_requests WHERE id = ?');
+        $old->execute([$firstId]);
+        $oldRow = $old->fetch(\PDO::FETCH_ASSOC);
+        self::assertSame('rejected', $oldRow['status']);
+        self::assertSame('Replaced by a newer request from the app.', $oldRow['review_comment']);
+        $pending = Database::connection()->prepare(
+            "SELECT COUNT(*) FROM app_profile_change_requests WHERE sales_employee_id = ? AND status = 'pending'"
+        );
+        $pending->execute([$fx['employeeId']]);
+        self::assertSame(1, (int) $pending->fetchColumn());
+
+        $mobile = new ApiClient();
+        for ($try = 1; $try <= 5; $try++) {
+            $ok = $mobile->request('POST', '/api/mobile/v1/auth/forgot-password', [
+                'email' => 'neha.desai@example.test',
+            ], [], false);
+            self::assertSame(200, $ok['status'], $ok['raw']);
+            self::assertTrue($ok['body']['data']['accepted'] ?? false);
+        }
+        $limited = $mobile->request('POST', '/api/mobile/v1/auth/forgot-password', [
+            'email' => 'neha.desai@example.test',
+        ], [], false);
+        self::assertError($limited, 429, 'too_many_attempts');
+    }
+
+    public function testTargetedAnnouncementReachesTheMatchingAppLogin(): void
+    {
+        $admin = $this->signedInAs('super_admin', 'announce-owner@example.test');
+        $created = $admin->request('POST', '/api/sales-employees', [
+            'firstName' => 'Riya',
+            'lastName' => 'Shah',
+            'email' => 'riya.shah.app@example.test',
+            'employeeCode' => 'BO-ANN',
+            'designation' => 'BO',
+        ]);
+        self::assertSame(201, $created['status'], $created['raw']);
+        $otp = $created['body']['data']['employee']['oneTimePassword'];
+        $listed = $admin->request('POST', '/api/employees', [
+            'name' => 'Riya Shah',
+            'email' => 'riya.shah.app@example.test',
+        ]);
+        self::assertSame(201, $listed['status'], $listed['raw']);
+        $draft = $admin->request('POST', '/api/announcements', [
+            'title' => 'November sheet reminder',
+            'bodyHtml' => '<p>Bring the November sheet.</p>',
+            'audienceAll' => false,
+            'audience' => ['employee' => [(int) $listed['body']['data']['employee']['id']]],
+        ]);
+        self::assertSame(201, $draft['status'], $draft['raw']);
+        $id = (int) $draft['body']['data']['announcement']['id'];
+        $published = $admin->request('POST', '/api/announcements/' . $id . '/publish', []);
+        self::assertSame(200, $published['status'], $published['raw']);
+
+        $mobile = new ApiClient();
+        $login = $mobile->request('POST', '/api/mobile/v1/auth/login', [
+            'email' => 'riya.shah.app@example.test',
+            'password' => $otp,
+            'deviceName' => 'Riya Phone',
+        ], [], false);
+        self::assertSame(200, $login['status'], $login['raw']);
+        $token = $login['body']['data']['token'];
+        $headers = ['Authorization' => 'Bearer ' . $token];
+        $mobile->request('POST', '/api/mobile/v1/auth/change-password', [
+            'currentPassword' => $otp,
+            'newPassword' => 'Field-Staff-Pass-26',
+        ], $headers, false);
+        $list = $mobile->request('GET', '/api/mobile/v1/announcements', null, $headers, false);
+        self::assertSame(200, $list['status'], $list['raw']);
+        $titles = array_column($list['body']['data']['announcements'] ?? [], 'title');
+        self::assertContains('November sheet reminder', $titles);
+        $notes = $mobile->request('GET', '/api/mobile/v1/notifications', null, $headers, false);
+        self::assertSame(200, $notes['status'], $notes['raw']);
+        $types = array_column($notes['body']['data']['notifications'] ?? [], 'type');
+        self::assertContains('announcement_published', $types);
     }
 
     private function notificationCount(int $userId, string $type): int

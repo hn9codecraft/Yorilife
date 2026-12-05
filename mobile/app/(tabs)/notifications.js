@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../../src/theme/icons.js'
+import { iconSize } from '../../src/theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
 import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
@@ -44,20 +46,25 @@ export default function NotificationsScreen() {
   }, [token, t, refresh])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => unreadCount > 0 ? (
-        <Pressable
+          <Pressable
           onPress={async () => {
             if (!token) return
-            await markAllNotificationsRead(token)
-            await load(true)
+            try {
+              await markAllNotificationsRead(token)
+              await load(true)
+            } catch (err) {
+              setError(err.message || t('common.network'))
+            }
           }}
           accessibilityLabel={t('notify.markAll')}
           style={{ paddingHorizontal: space[3] }}
         >
-          <AppText size="sm" color={colors.link}>{t('notify.markAll')}</AppText>
+          <AppText size="sm" color={colors.onPrimary}>{t('notify.markAll')}</AppText>
         </Pressable>
       ) : null,
     })
@@ -109,7 +116,7 @@ export function NotificationBellButton() {
       style={styles.bell}
       testID="notification-bell"
     >
-      <Ionicons name="notifications-outline" size={22} color={colors.heading} />
+      <AppIcon name="notifications" size={iconSize.toolbar} color={colors.onPrimary} />
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.danger }]}>
           <AppText size="xs" weight="semibold" color={colors.textInverse}>{badge}</AppText>

@@ -66,22 +66,29 @@ final class AppApprover
         ];
     }
 
-    /** Whether $actor may approve this employee's submissions (or is Super Admin / has app.admin). */
+    /**
+     * Days 6–10: the immediate manager, or an app administrator when nobody
+     * above has an active login. From day 11 (escalated): Super Admin and
+     * app administrators only. Super Admin may act in either window.
+     */
     public function canApprove(array $actor, int $employeeId, bool $escalated = false): bool
     {
         if (($actor['status'] ?? '') !== 'active') {
             return false;
         }
-        if (Authorization::can($actor, 'app.admin') || ($actor['role_slug'] ?? '') === 'super_admin') {
+        if (($actor['role_slug'] ?? '') === 'super_admin') {
             return true;
         }
         if ($escalated) {
-            return false;
+            return Authorization::can($actor, 'app.admin');
         }
         $resolved = $this->resolve($employeeId);
         $approverId = isset($resolved['user']['id']) ? (int) $resolved['user']['id'] : 0;
+        if ($approverId > 0 && $approverId === (int) ($actor['id'] ?? 0)) {
+            return true;
+        }
 
-        return $approverId > 0 && $approverId === (int) $actor['id'];
+        return ($resolved['kind'] ?? '') === 'super_admin' && Authorization::can($actor, 'app.admin');
     }
 
     /**

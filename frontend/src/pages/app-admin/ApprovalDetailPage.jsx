@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
@@ -21,6 +21,7 @@ import {
 } from '../../data/appAdmin.js'
 import { formatQuantity } from '../../data/bonusCalc.js'
 import { formatDateTime } from '../../data/selectors.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 function entryIdOf(item) {
   return item?.entry?.id ?? null
@@ -66,11 +67,16 @@ export default function ApprovalDetailPage() {
   const [rejectComment, setRejectComment] = useState('')
   const [note, setNote] = useState('')
 
-  async function reload() {
+  const reload = useCallback(async () => {
     const payload = await fetchApprovalDetail(financialYear, employeeId, month)
     setData(payload)
     setError(null)
-  }
+  }, [financialYear, employeeId, month])
+
+  const quietReload = useCallback(() => {
+    reload().catch(() => {})
+  }, [reload])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false

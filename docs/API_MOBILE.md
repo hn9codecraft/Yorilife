@@ -26,9 +26,9 @@ The open month is always the **previous calendar month**, including after the 15
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/mobile/v1/month` | Open month (always previous calendar month), deadlines, `canSubmit` / `canApprove` / `locked` / `readOnly` |
+| GET | `/api/mobile/v1/month` | Open month, deadlines (`submitDay` 5, `approveDay` 10, `officeCloseDay` 15), and a role-scoped `summary` for Home. A manager's summary adds `teamEmployees` and `teamStockists`. An employee summary does not. `hasOwnSales` is true when that person has a stockist or a sales entry. |
 | GET | `/api/mobile/v1/stockists` | Stockists assigned to the signed-in employee |
-| GET | `/api/mobile/v1/stockists/{id}/products` | Active products (rates read-only) plus this employee's figures, status, and `canEdit` |
+| GET | `/api/mobile/v1/stockists/{id}/products` | Active products (rates read-only) plus this employee's figures, status, `canEdit`, and `comments` on each product |
 | PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty, closingStock }` |
 | POST | `/api/mobile/v1/entries/submit` | Submit one product (both quantities required). After day 5, only a rejected product can be submitted, and only until `resubmitUntil`. Sending the same quantities again for a product that is already submitted returns that entry and does not notify the approver a second time. A different quantity returns 409 `already_submitted` |
 | GET | `/api/mobile/v1/team` | The signed-in manager's downward team for the open month, with status counts. An employee with no reports gets `members: []` |
@@ -67,7 +67,7 @@ Who is told:
 
 | Event | Who |
 | --- | --- |
-| Entry approved, rejected, or commented on | The employee. A rejection includes the resubmit date. An employee comment tells the approver |
+| Entry approved, rejected, or commented on | The employee. A rejection includes the resubmit date. An `entry_comment` payload includes `authorName`, `productName`, `snippet`, `productId`, `stockistId` and `entryId`. An employee comment tells the approver |
 | New or scheduled announcement, once it is published | App logins when it is company-wide, plus any ERP user named as a recipient |
 | Profile request approved or rejected | The employee |
 | Password reset completed | The employee. The new password is not in the notice |

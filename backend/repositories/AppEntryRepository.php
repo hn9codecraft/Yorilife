@@ -16,6 +16,12 @@ final class AppEntryRepository extends Repository
         return $this->one('SELECT ' . self::COLUMNS . ' FROM app_month_entries e WHERE e.id = ?', [$id]);
     }
 
+    /** Lock one entry for the rest of the current transaction. */
+    public function findForUpdate(int $id): ?array
+    {
+        return $this->one('SELECT ' . self::COLUMNS . ' FROM app_month_entries e WHERE e.id = ? FOR UPDATE', [$id]);
+    }
+
     public function findSlot(string $year, int $employeeId, int $month, int $stockistId, int $productId): ?array
     {
         return $this->one(
@@ -97,6 +103,14 @@ final class AppEntryRepository extends Repository
         );
     }
 
+    public function productLabel(int $productId): string
+    {
+        $row = $this->one('SELECT name FROM products WHERE id = ?', [$productId]);
+        $name = isset($row['name']) ? trim((string) $row['name']) : '';
+
+        return $name;
+    }
+
     public function addComment(int $entryId, int $authorId, string $body, string $now): int
     {
         return $this->insertRow('app_entry_comments', [
@@ -168,6 +182,29 @@ final class AppEntryRepository extends Repository
              ORDER BY s.name, s.id',
             [$employeeId],
         );
+    }
+
+    public function countForEmployee(int $employeeId): int
+    {
+        $row = $this->one('SELECT COUNT(*) AS total FROM app_month_entries WHERE sales_employee_id = ?', [$employeeId]);
+
+        return (int) ($row['total'] ?? 0);
+    }
+
+    /** @param list<int> $employeeIds */
+    public function countStockistsForEmployees(array $employeeIds): int
+    {
+        $employeeIds = array_values(array_filter(array_map('intval', $employeeIds), static fn (int $id): bool => $id > 0));
+        if ($employeeIds === []) {
+            return 0;
+        }
+        $marks = implode(',', array_fill(0, count($employeeIds), '?'));
+        $row = $this->one(
+            "SELECT COUNT(*) AS total FROM stockists WHERE assigned_employee_id IN ($marks)",
+            $employeeIds,
+        );
+
+        return (int) ($row['total'] ?? 0);
     }
 
     public function stockistAssignedTo(int $stockistId, int $employeeId): bool

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
+  AppButton,
   AppField,
   AppText,
   Card,
@@ -12,7 +13,12 @@ import {
   Screen,
   StatusBadge,
 } from '../../src/components/ui.js'
+import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
+import { cardComments } from '../../src/entry/comments.js'
+import { entryFocusFromParams, productMatchesFocus } from '../../src/entry/focus.js'
+import { monthStatusKey } from '../../src/entry/window.js'
 import { useSession } from '../../src/context/SessionContext.js'
+import { useNotifications } from '../../src/context/NotificationsContext.js'
 import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
 import { errorKey, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
 import { formatDate, formatMoney } from '../../src/utils/format.js'
@@ -33,8 +39,14 @@ export default function EntryScreen() {
   const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const { token, expireAndHold } = useSession()
+  const { refresh: refreshNotes } = useNotifications()
+  const params = useLocalSearchParams()
+  const focus = entryFocusFromParams(params)
+  const focusKey = `${focus.stockistId}|${focus.productId}|${focus.entryId}`
   const language = i18n.resolvedLanguage || 'en'
   const tabBarHeight = useTabBarHeight()
+  const scrollRef = useRef(null)
+  const highlightRef = useRef(null)
   const [month, setMonth] = useState(null)
   const [groups, setGroups] = useState([])
   const [error, setError] = useState('')
@@ -55,6 +67,7 @@ export default function EntryScreen() {
         stockist,
         products: sortProducts(packs[index]?.products ?? []),
       })))
+      refreshNotes()
     } catch (err) {
       if (isAuthFailure(err)) {
         await expireAndHold(null)
@@ -65,9 +78,31 @@ export default function EntryScreen() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t, expireAndHold])
+  }, [token, t, expireAndHold, refreshNotes])
 
-  useFocusEffect(useCallback(() => { load() }, [load]))
+  const opened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    const soft = opened.current
+    opened.current = true
+    load(soft)
+  }, [load]))
+  useRefreshOnActive(load)
+
+  useEffect(() => {
+    if (!focus.productId && !focus.stockistId && !focus.entryId) return undefined
+    load(true)
+    return undefined
+  }, [focusKey, focus.productId, focus.stockistId, focus.entryId, load])
+
+  useEffect(() => {
+    if (!focus.productId && !focus.entryId) return undefined
+    const node = highlightRef.current
+    if (!node || loading) return undefined
+    const timer = setTimeout(() => {
+      if (typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'center' })
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [groups, focus.productId, focus.entryId, focusKey, loading])
 
   const replaceProduct = (stockistId, productId, updater) => {
     setGroups((current) => current.map((group) => {
@@ -85,6 +120,7 @@ export default function EntryScreen() {
         <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
       ) : (
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true) }} tintColor={colors.primary} />}
         >
@@ -93,7 +129,7 @@ export default function EntryScreen() {
             <View style={{ gap: space[1] }}>
               <AppText heading size="xl" weight="semibold">{month.label || formatDate(month.monthStart, language)}</AppText>
               <AppText muted size="sm">
-                {month.locked ? t('home.locked') : month.canSubmit ? t('home.canSubmit') : t('entry.readOnlyHint')}
+                {t(monthStatusKey(month, groups.flatMap((group) => group.products)))}
               </AppText>
             </View>
           ) : null}
@@ -108,16 +144,21 @@ export default function EntryScreen() {
               </View>
               {group.products.length === 0 ? (
                 <EmptyState message={t('entry.emptyProducts')} />
-              ) : group.products.map((product) => (
+              ) : group.products.map((product) => {
+                const highlighted = productMatchesFocus(product, group.stockist.id, focus)
+                return (
                 <ProductCard
                   key={product.id}
                   product={product}
                   stockistId={group.stockist.id}
                   stockistCode={group.stockist.code}
                   token={token}
+                  highlighted={highlighted}
+                  highlightRef={highlighted ? highlightRef : undefined}
                   onUpdate={(next) => replaceProduct(group.stockist.id, product.id, next)}
                 />
-              ))}
+                )
+              })}
             </View>
           ))}
         </ScrollView>
@@ -137,7 +178,7 @@ function sortProducts(products) {
   })
 }
 
-function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
+function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highlighted = false, highlightRef }) {
   const { colors } = useTheme()
   const testKey = `${stockistCode || stockistId}-${product.code || product.id}`
   const draftKey = `${stockistId}-${product.id}`
@@ -155,25 +196,38 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
   const [error, setError] = useState(held?.error || '')
   const [busy, setBusy] = useState(false)
   const flight = useRef(false)
-  const [comments, setComments] = useState([])
-  const [commentsReady, setCommentsReady] = useState(!entry?.id)
+  const hasPayloadComments = Array.isArray(product.comments)
+  const [fallbackComments, setFallbackComments] = useState([])
+  const [fallbackReady, setFallbackReady] = useState(hasPayloadComments || !entry?.id)
+  const comments = cardComments(product, fallbackComments)
+  const commentsReady = hasPayloadComments || fallbackReady
 
   const loadComments = useCallback(async (entryId) => {
     if (!entryId) {
-      setCommentsReady(true)
+      setFallbackReady(true)
       return
     }
     try {
       const rows = await fetchComments(token, entryId)
-      setComments(Array.isArray(rows) ? rows : [])
+      setFallbackComments(Array.isArray(rows) ? rows : [])
     } catch {
-      setComments([])
+      setFallbackComments([])
     } finally {
-      setCommentsReady(true)
+      setFallbackReady(true)
     }
   }, [token])
 
-  useFocusish(entry?.id, loadComments)
+  useEffect(() => {
+    if (editing) return
+    setSecQty(entry?.secQty ?? '')
+    setClosingStock(entry?.closingStock ?? '')
+  }, [entry?.secQty, entry?.closingStock, editing])
+
+  useEffect(() => {
+    if (hasPayloadComments) return undefined
+    loadComments(entry?.id)
+    return undefined
+  }, [hasPayloadComments, entry?.id, entry?.status, loadComments])
 
   const applyEntry = (nextEntry, nextProduct = {}) => {
     onUpdate((current) => ({
@@ -212,7 +266,7 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
       applyEntry(next)
       setEditing(false)
       setMessage(t('entry.saved'))
-      if (next.id) loadComments(next.id)
+      if (next.id && !hasPayloadComments) loadComments(next.id)
     } catch (err) {
       if (isAuthFailure(err)) {
         await holdAndExpire('save', body)
@@ -246,7 +300,7 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
       applyEntry(next, { canEdit: false })
       setEditing(false)
       setMessage(t('entry.submitted'))
-      if (next.id) loadComments(next.id)
+      if (next.id && !hasPayloadComments) loadComments(next.id)
     } catch (err) {
       if (isAuthFailure(err)) {
         await holdAndExpire('submit', body)
@@ -265,7 +319,12 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
   const showStandaloneReason = Boolean(rejectReason) && commentsReady && !reasonInComments
 
   return (
-    <Card style={styles.card} testID={`entry-card-${testKey}`}>
+    <Card
+      ref={highlightRef}
+      style={[styles.card, highlighted ? { borderColor: colors.primary, borderWidth: 2 } : null]}
+      testID={`entry-card-${testKey}`}
+    >
+      {highlighted ? <View testID="entry-highlight" /> : null}
       <View style={styles.cardHead}>
         <View style={{ flex: 1, paddingRight: space[3], gap: space[0.5], minWidth: 0 }}>
           <AppText weight="semibold" size="md" numberOfLines={2}>{product.name}</AppText>
@@ -336,39 +395,20 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate }) {
         <View style={styles.actions}>
           <IconButton
             testID={`entry-edit-${testKey}`}
-            name="pencil-outline"
+            name="photoEdit"
             label={t('entry.edit')}
             labeled
             active={editing}
             onPress={() => setEditing(true)}
             disabled={busy}
+            color={colors.link}
           />
-          <IconButton
-            testID={`entry-save-${testKey}`}
-            name="save-outline"
-            label={t('entry.save')}
-            labeled
-            onPress={onSave}
-            disabled={busy}
-          />
-          <IconButton
-            testID={`entry-submit-${testKey}`}
-            name="send-outline"
-            label={t('entry.submit')}
-            labeled
-            onPress={onSubmit}
-            disabled={busy}
-          />
+          <AppButton testID={`entry-save-${testKey}`} title={t('entry.save')} onPress={onSave} disabled={busy} variant="secondary" />
+          <AppButton testID={`entry-submit-${testKey}`} title={t('entry.submit')} onPress={onSubmit} disabled={busy} />
         </View>
       ) : null}
     </Card>
   )
-}
-
-function useFocusish(id, loader) {
-  useEffect(() => {
-    if (id) loader(id)
-  }, [id, loader])
 }
 
 const styles = StyleSheet.create({
@@ -378,7 +418,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   inputs: { flexDirection: 'row', gap: space[3], alignItems: 'stretch' },
   inputCol: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', alignItems: 'stretch', gap: space[3], marginTop: space[1] },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], marginTop: space[1] },
   comments: { gap: space[2] },
   comment: {
     gap: space[0.5],

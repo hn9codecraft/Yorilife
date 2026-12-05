@@ -208,7 +208,7 @@ final class AppAuthService
         }
         $identifierHash = hash('sha256', 'mobile-reset:' . $email);
         $this->guardAgainstBruteForce($identifierHash, $ip);
-        $this->attempts->record($identifierHash, $ip, true);
+        $this->attempts->record($identifierHash, $ip, false);
 
         $user = $this->users->findByEmail($email);
         $userId = null;
@@ -259,6 +259,7 @@ final class AppAuthService
                 'phone' => $employee['phone'] ?? null,
                 'email' => $employee['email'] ?? null,
                 'designation' => $employee['designation'] ?? null,
+                'designationName' => SalesEmployeeService::designationFullName(isset($employee['designation']) ? (string) $employee['designation'] : null),
                 'hasPhoto' => !empty($employee['photo_path']),
             ],
             'managesTeam' => $this->managesTeam($employee),
