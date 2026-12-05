@@ -14,8 +14,8 @@ describe('home summary', () => {
 
   it('shows stockists and notifications for an employee', () => {
     assert.deepEqual(homeBoxes({ managesTeam: false, ownStockists: 2, hasOwnSales: true }, 3), [
-      { key: 'stockists', labelKey: 'home.stockists', value: 2 },
-      { key: 'notifications', labelKey: 'home.notifications', value: 3 },
+      { key: 'stockists', labelKey: 'home.stockists', value: 2, icon: 'stockists' },
+      { key: 'notifications', labelKey: 'home.notifications', value: 3, icon: 'notifications' },
     ])
   })
 

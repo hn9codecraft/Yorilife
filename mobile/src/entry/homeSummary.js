@@ -19,17 +19,17 @@ export function homeBoxes(summary, unreadCount) {
   const unread = Number(unreadCount) || 0
   if (summary?.managesTeam) {
     const boxes = [
-      { key: 'notifications', labelKey: 'home.notifications', value: unread },
-      { key: 'employees', labelKey: 'home.employees', value: Number(summary.teamEmployees) || 0 },
-      { key: 'teamStockists', labelKey: 'home.teamStockists', value: Number(summary.teamStockists) || 0 },
+      { key: 'notifications', labelKey: 'home.notifications', value: unread, icon: 'notifications' },
+      { key: 'employees', labelKey: 'home.employees', value: Number(summary.teamEmployees) || 0, icon: 'employees' },
+      { key: 'teamStockists', labelKey: 'home.teamStockists', value: Number(summary.teamStockists) || 0, icon: 'teamStockists' },
     ]
     if (summary.hasOwnSales) {
-      boxes.push({ key: 'myStockists', labelKey: 'home.myStockists', value: Number(summary.ownStockists) || 0 })
+      boxes.push({ key: 'myStockists', labelKey: 'home.myStockists', value: Number(summary.ownStockists) || 0, icon: 'myStockists' })
     }
     return boxes
   }
   return [
-    { key: 'stockists', labelKey: 'home.stockists', value: Number(summary?.ownStockists) || 0 },
-    { key: 'notifications', labelKey: 'home.notifications', value: unread },
+    { key: 'stockists', labelKey: 'home.stockists', value: Number(summary?.ownStockists) || 0, icon: 'stockists' },
+    { key: 'notifications', labelKey: 'home.notifications', value: unread, icon: 'notifications' },
   ]
 }

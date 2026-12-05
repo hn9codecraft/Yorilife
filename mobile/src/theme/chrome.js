@@ -1,19 +1,18 @@
 import { Text, View } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from './icons.js'
+import { iconSize } from './iconMap.js'
 import { useSegments } from 'expo-router'
-import { headerIconName } from './headerIcon.js'
+import { headerIconName, screenFromSegments } from './headerIcon.js'
 import { fontSize } from './tokens.js'
 
 function ScreenTitle({ children, tintColor, fontFamily }) {
   const segments = useSegments()
-  const names = segments.map(String)
-  const routeName = names[names.length - 1] || 'index'
-  const parentName = names.includes('team') ? 'team' : names.includes('announcement') ? 'announcement' : names[0] || ''
+  const { routeName, parentName } = screenFromSegments(segments)
   const icon = headerIconName(routeName, parentName)
   const color = tintColor || '#ffffff'
   return (
     <View testID="screen-header" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8 }}>
-      <Ionicons name={icon} size={20} color={color} />
+      <AppIcon name={icon} size={iconSize.toolbar} color={color} />
       <Text
         numberOfLines={1}
         style={{

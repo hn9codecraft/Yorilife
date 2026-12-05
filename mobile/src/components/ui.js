@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { errorBannerModel } from './errorBanner.js'
 import { titleCase } from './titleCase.js'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../theme/icons.js'
+import { iconSize } from '../theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
 import { familyFor, fontSize, fontWeight, radius, shadow, space } from '../theme/tokens.js'
 import { useTheme } from '../theme/ThemeContext.js'
@@ -22,8 +23,10 @@ function useUiStyles() {
       backgroundImage: colors.pageGradient,
     },
     card: {
-      backgroundColor: colors.glass,
-      borderColor: colors.glassBorder,
+      // Glass only on web (backdrop blur). On Android/iOS a see-through card lets
+      // the elevation shadow bleed through and looks muddy in light mode.
+      backgroundColor: Platform.OS === 'web' ? colors.glass : colors.surface,
+      borderColor: Platform.OS === 'web' ? colors.glassBorder : colors.border,
       borderWidth: 1,
       borderRadius: radius.lg,
       padding: space[4],
@@ -246,7 +249,7 @@ export function AppButton({
         <ActivityIndicator color={palette.fg} />
       ) : (
         <View style={styles.buttonInner}>
-          {icon ? <Ionicons name={icon} size={18} color={palette.fg} /> : null}
+          {icon ? <AppIcon name={icon} size={iconSize.md} color={palette.fg} /> : null}
           <Text style={{ color: palette.fg, fontFamily: familyFor(language, 'semibold'), fontSize: fontSize.md, fontWeight: fontWeight.semibold }}>
             {label}
           </Text>
@@ -274,7 +277,7 @@ export function IconButton({ name, label, onPress, disabled, color, testID, size
         { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
       ]}
     >
-      <Ionicons name={name} size={size} color={tone} />
+      <AppIcon name={name} size={size} color={tone} />
       {labeled && label ? (
         <AppText size="xs" weight="medium" color={tone} numberOfLines={1} style={styles.iconButtonLabel}>
           {label}

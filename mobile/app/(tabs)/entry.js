@@ -395,7 +395,7 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highl
         <View style={styles.actions}>
           <IconButton
             testID={`entry-edit-${testKey}`}
-            name="pencil-outline"
+            name="photoEdit"
             label={t('entry.edit')}
             labeled
             active={editing}

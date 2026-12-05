@@ -259,6 +259,7 @@ final class AppAuthService
                 'phone' => $employee['phone'] ?? null,
                 'email' => $employee['email'] ?? null,
                 'designation' => $employee['designation'] ?? null,
+                'designationName' => SalesEmployeeService::designationFullName(isset($employee['designation']) ? (string) $employee['designation'] : null),
                 'hasPhoto' => !empty($employee['photo_path']),
             ],
             'managesTeam' => $this->managesTeam($employee),

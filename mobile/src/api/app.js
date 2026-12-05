@@ -106,6 +106,11 @@ export function requestProfileChange(token, fields) {
   }).then((data) => data.request ?? data)
 }
 
+/** Saved profile photo as a data URL (null when there is none). */
+export function fetchProfilePhoto(token) {
+  return request('/api/mobile/v1/profile/photo', { token }).then((data) => data?.dataUrl || null)
+}
+
 export function uploadPhoto(token, file) {
   const form = new FormData()
   if (PlatformFile(file)) {

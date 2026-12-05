@@ -52,7 +52,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Yorilife Team uses your photo to update your profile picture."
+          "photosPermission": "Yorilife Team uses your photo to update your profile picture.",
+          "cameraPermission": "Yorilife Team uses the camera to take your profile picture."
         }
       ],
       [

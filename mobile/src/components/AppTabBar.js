@@ -1,18 +1,13 @@
 import { Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../theme/icons.js'
+import { iconSize } from '../theme/iconMap.js'
 import { AppText, useLang } from './ui.js'
 import { familyFor } from '../theme/tokens.js'
 import { useTheme } from '../theme/ThemeContext.js'
 import { useTabBarLayout } from '../theme/layout.js'
+import { headerIconName } from '../theme/headerIcon.js'
 
-const ICONS = {
-  index: 'home-outline',
-  entry: 'create-outline',
-  team: 'people-outline',
-  announcement: 'megaphone-outline',
-  profile: 'person-outline',
-}
 
 const TEST_IDS = {
   index: 'tab-home',
@@ -70,7 +65,7 @@ export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
             style={[styles.item, focused ? { backgroundColor: colors.primary50, borderColor: colors.primary, borderWidth: 1, borderRadius: 14 } : null]}
           >
             <View>
-              <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
+              <AppIcon name={headerIconName(route.name)} size={iconSize.tab} color={color} />
               {route.name === 'index' && unreadCount > 0 ? (
                 <View style={[styles.badge, { backgroundColor: colors.danger }]} accessibilityLabel={`${unreadCount}`}>
                   <AppText size="xs" weight="semibold" color={colors.textInverse}>

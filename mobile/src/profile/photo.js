@@ -2,6 +2,13 @@
 
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
 
+/** Compress at pick time so typical phone photos stay under 5 MB. No system crop. */
+export const PHOTO_PICKER_OPTIONS = {
+  mediaTypes: ['images'],
+  quality: 0.7,
+  allowsEditing: false,
+}
+
 const TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png'])
 
 export function photoRejection(asset) {
@@ -15,4 +22,12 @@ export function photoRejection(asset) {
     : (typeof asset.size === 'number' ? asset.size : null)
   if (size !== null && size > PHOTO_MAX_BYTES) return 'size'
   return null
+}
+
+export function photoFileFromAsset(asset) {
+  return {
+    uri: asset.uri,
+    name: asset.fileName || 'photo.jpg',
+    mimeType: asset.mimeType || 'image/jpeg',
+  }
 }

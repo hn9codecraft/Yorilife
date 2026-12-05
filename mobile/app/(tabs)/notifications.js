@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useState } from 'react'
 import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../../src/theme/icons.js'
+import { iconSize } from '../../src/theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
 import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
@@ -115,7 +116,7 @@ export function NotificationBellButton() {
       style={styles.bell}
       testID="notification-bell"
     >
-      <Ionicons name="notifications-outline" size={22} color={colors.onPrimary} />
+      <AppIcon name="notifications" size={iconSize.toolbar} color={colors.onPrimary} />
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.danger }]}>
           <AppText size="xs" weight="semibold" color={colors.textInverse}>{badge}</AppText>

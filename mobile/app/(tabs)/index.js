@@ -4,12 +4,15 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, V
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
+import { AppIcon } from '../../src/theme/icons.js'
+import { iconSize } from '../../src/theme/iconMap.js'
 import { useSession } from '../../src/context/SessionContext.js'
 import { fetchHome, fetchNotifications } from '../../src/api/app.js'
 import { clockToday } from '../../src/entry/clock.js'
 import { homeBoxes, monthWindows } from '../../src/entry/homeSummary.js'
 import { formatDate } from '../../src/utils/format.js'
 import { space } from '../../src/theme/tokens.js'
+import { dayWords } from '../../src/entry/ordinal.js'
 import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
@@ -62,7 +65,6 @@ export default function HomeScreen() {
 
   const name = user?.employee?.name || user?.name || ''
   const designation = String(user?.employee?.designation || '').trim()
-  const manages = Boolean(summary?.managesTeam)
   const windows = monthWindows(month)
   const today = clockToday()
   const boxes = homeBoxes(summary, unreadCount)
@@ -71,9 +73,6 @@ export default function HomeScreen() {
     : month?.canSubmit
       ? t('home.canSubmit')
       : t('home.between')
-  const lead = manages
-    ? t('home.approveLead', { day: windows.approveDay, date: formatDate(month?.approveDeadline, language) })
-    : t('home.submitLead', { day: windows.submitDay, date: formatDate(month?.submitDeadline, language) })
 
   return (
     <Screen>
@@ -99,14 +98,11 @@ export default function HomeScreen() {
               <AppText heading size="xl" weight="semibold">{month?.label || formatDate(month?.monthStart, language)}</AppText>
               <AppText size="sm">{statusMessage}</AppText>
             </View>
-            <View style={[styles.lead, { backgroundColor: colors.primary50 }]}>
-              <AppText size="sm" weight="semibold" color={colors.link}>{lead}</AppText>
-            </View>
             <View style={styles.deadlines}>
               <Deadline label={t('home.today')} value={formatDate(today, language)} />
-              <Deadline label={t('home.timelineSubmit', { day: windows.submitDay })} value={formatDate(month?.submitDeadline, language)} emphasis={!manages} />
-              <Deadline label={t('home.timelineApprove', { day: windows.approveDay })} value={formatDate(month?.approveDeadline, language)} emphasis={manages} />
-              <Deadline label={t('home.timelineOffice', { day: windows.officeCloseDay })} value={formatDate(month?.entryLockDate, language)} />
+              <Deadline label={t('home.timelineSubmit', dayWords(windows.submitDay))} value={formatDate(month?.submitDeadline, language)} />
+              <Deadline label={t('home.timelineApprove', dayWords(windows.approveDay))} value={formatDate(month?.approveDeadline, language)} />
+              <Deadline label={t('home.timelineOffice', dayWords(windows.officeCloseDay))} value={formatDate(month?.entryLockDate, language)} />
             </View>
             <AppButton title={t('home.goToEntry')} onPress={() => router.push('/(tabs)/entry')} />
           </Card>
@@ -115,7 +111,10 @@ export default function HomeScreen() {
             {boxes.map((box) => (
               <Card key={box.key} style={styles.stat} testID={`home-box-${box.key}`}>
                 <AppText size="3xl" weight="semibold" color={box.key === 'notifications' ? colors.info : colors.primary}>{box.value}</AppText>
-                <AppText muted size="sm">{t(box.labelKey)}</AppText>
+                <View style={styles.statLabel}>
+                  <AppIcon name={box.icon} size={iconSize.md} color={box.key === 'notifications' ? colors.info : colors.primary} />
+                  <AppText muted size="sm">{t(box.labelKey)}</AppText>
+                </View>
               </Card>
             ))}
           </View>
@@ -144,11 +143,12 @@ export default function HomeScreen() {
   )
 }
 
-function Deadline({ label, value, emphasis = false }) {
+/** Every deadline row looks the same for employees and managers. */
+function Deadline({ label, value }) {
   const { colors } = useTheme()
   return (
-    <View style={[styles.deadline, { borderTopColor: colors.border }, emphasis ? { backgroundColor: colors.surfaceMuted } : null]}>
-      <AppText size="xs" muted={!emphasis} weight={emphasis ? 'semibold' : 'regular'} style={styles.deadlineLabel}>{label}</AppText>
+    <View style={[styles.deadline, { borderTopColor: colors.border }]}>
+      <AppText size="xs" muted style={styles.deadlineLabel}>{label}</AppText>
       <AppText size="sm" weight="medium">{value}</AppText>
     </View>
   )
@@ -161,7 +161,6 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space[2] },
   monthCard: { gap: space[4] },
   sectionHead: { gap: space[1] },
-  lead: { borderRadius: 12, paddingHorizontal: space[3], paddingVertical: space[3] },
   section: { gap: space[3] },
   deadlines: { gap: space[2] },
   deadline: {

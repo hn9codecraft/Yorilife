@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { Link } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../src/theme/icons.js'
+import { iconSize } from '../src/theme/iconMap.js'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppButton, AppField, AppText, BrandMark, Card, ErrorBanner, Screen } from '../src/components/ui.js'
 import { useSession } from '../src/context/SessionContext.js'
@@ -78,7 +79,7 @@ export default function LoginScreen() {
                 onPress={() => setShowPassword((value) => !value)}
                 hitSlop={8}
               >
-                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+                <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={iconSize.toolbar} color={colors.textMuted} />
               </Pressable>
             )}
           />
