@@ -26,6 +26,32 @@ final class AppSubmissionService
     ) {
     }
 
+    /**
+     * Counts for the Home boxes. Team counts are included only for a manager.
+     *
+     * @param array<string, mixed> $actor
+     * @param array<string, mixed> $employee
+     * @return array<string, mixed>
+     */
+    public function homeSummary(array $actor, array $employee): array
+    {
+        $employeeId = (int) ($employee['id'] ?? ($actor['sales_employee_id'] ?? 0));
+        $ownStockists = $employeeId > 0 ? count($this->entries->assignedStockists($employeeId)) : 0;
+        $ownEntries = $employeeId > 0 ? $this->entries->countForEmployee($employeeId) : 0;
+        $teamIds = $employeeId > 0 ? $this->approvers->downwardTeamIds($employeeId) : [];
+        $summary = [
+            'managesTeam' => $teamIds !== [],
+            'ownStockists' => $ownStockists,
+            'hasOwnSales' => $ownStockists > 0 || $ownEntries > 0,
+        ];
+        if ($teamIds !== []) {
+            $summary['teamEmployees'] = count($teamIds);
+            $summary['teamStockists'] = $this->entries->countStockistsForEmployees($teamIds);
+        }
+
+        return $summary;
+    }
+
     /** @param array<string, mixed> $employee */
     public function stockists(array $employee): array
     {

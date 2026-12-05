@@ -4,6 +4,13 @@ export function fetchMonth(token) {
   return request('/api/mobile/v1/month', { token }).then((data) => data.month ?? data)
 }
 
+export function fetchHome(token) {
+  return request('/api/mobile/v1/month', { token }).then((data) => ({
+    month: data.month ?? null,
+    summary: data.summary ?? null,
+  }))
+}
+
 export function fetchStockists(token) {
   return request('/api/mobile/v1/stockists', { token }).then((data) => data.stockists ?? [])
 }

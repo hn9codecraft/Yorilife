@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { ApiError } from './apiError.js'
+import { testTodayHeader } from '../entry/clock.js'
 
 export { ApiError }
 
@@ -69,9 +70,9 @@ async function requestOnce(path, { method = 'GET', token, body, formData, header
   if (token) {
     nextHeaders.Authorization = `Bearer ${token}`
   }
-  const testToday = process.env.EXPO_PUBLIC_TEST_TODAY
-  if (testToday && String(testToday).trim()) {
-    nextHeaders['X-Test-Today'] = String(testToday).trim()
+  const testToday = testTodayHeader()
+  if (testToday) {
+    nextHeaders['X-Test-Today'] = testToday
   }
 
   const init = { method, headers: nextHeaders }

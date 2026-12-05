@@ -17,7 +17,10 @@ final class MobileAppController
 {
     public function month(Request $request): void
     {
-        JsonResponse::success(['month' => AppClock::monthPayload()]);
+        JsonResponse::success([
+            'month' => AppClock::monthPayload(),
+            'summary' => (new AppSubmissionService())->homeSummary($request->user ?? [], $request->employee ?? []),
+        ]);
     }
 
     public function stockists(Request $request): void

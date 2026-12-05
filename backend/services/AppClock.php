@@ -162,6 +162,11 @@ final class AppClock
             'submitDeadline' => self::submitDeadlineDate($start),
             'approveDeadline' => self::approveDeadlineDate($start),
             'entryLockDate' => MonthClock::entryDeadline($open['financialYear'], $open['month']),
+            'deadlines' => [
+                'submitDay' => self::SUBMIT_DEADLINE_DAY,
+                'approveDay' => self::APPROVE_DEADLINE_DAY,
+                'officeCloseDay' => MonthClock::ENTRY_CUTOFF_DAY,
+            ],
             'locked' => $locked,
             'readOnly' => $locked || !$canSubmit,
             'canSubmit' => $canSubmit,

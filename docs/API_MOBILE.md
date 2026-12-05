@@ -26,7 +26,7 @@ The open month is always the **previous calendar month**, including after the 15
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/mobile/v1/month` | Open month (always previous calendar month), deadlines, `canSubmit` / `canApprove` / `locked` / `readOnly` |
+| GET | `/api/mobile/v1/month` | Open month, deadlines (`submitDay` 5, `approveDay` 10, `officeCloseDay` 15), and a role-scoped `summary` for Home. A manager's summary adds `teamEmployees` and `teamStockists`. An employee summary does not. `hasOwnSales` is true when that person has a stockist or a sales entry. |
 | GET | `/api/mobile/v1/stockists` | Stockists assigned to the signed-in employee |
 | GET | `/api/mobile/v1/stockists/{id}/products` | Active products (rates read-only) plus this employee's figures, status, `canEdit`, and `comments` on each product |
 | PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty, closingStock }` |

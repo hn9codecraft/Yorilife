@@ -158,6 +158,7 @@ try {
     $insertStockist->execute(['Jay Medico', 'YE26-STK1', $employeeId, $now, $now]);
     $stockistA = (int) $pdo->lastInsertId();
     $insertStockist->execute(['City Pharma', 'YE26-STK2', $employeeId, $now, $now]);
+    $insertStockist->execute(['Kiran Counter', 'YE26-STK-MGR', $managerId, $now, $now]);
     $stockistB = (int) $pdo->lastInsertId();
 
     // Open month under X-Test-Today: 2026-11-03 is October 2026 (FY 2026-27).

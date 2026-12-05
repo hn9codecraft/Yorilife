@@ -141,3 +141,18 @@ A manager on Android and an employee on iPhone, both on the test API. The employ
 - Bonus Calc left open with unsaved quantities. A background reload would discard that draft, so the sheet still loads when the month is opened again.
 
 Screenshots, light and dark, in `/opt/cursor/artifacts/qa-pairs/`: `app-entry-submitted` (Yori Syrup stays Submitted, Kiran Patel's comment on the card), `app-notifications` (the comment sentence with name, product, and snippet), and `app-login-error` (the red banner reads "The email or password is incorrect.").
+
+## Round 4 — Home and headers (5 December 2026)
+
+Mobile UI only. The web ERP theme was not changed.
+
+| Change | Where |
+| --- | --- |
+| Every stack and tab title is left-aligned, with the screen icon before the name, on iOS, Android, and the web build. | `stackHeaderOptions` |
+| Home reads "Hello," then the name, then the designation in brackets when the employee record has one. | Home greeting |
+| The Today line uses the device date. `EXPO_PUBLIC_TEST_TODAY` is sent to the API only in a development bundle. A production bundle ignores it. | `clockToday` |
+| The open-month card labels the shared deadlines: employees submit on day 5, managers approve on day 10, the office closes on day 15. The signed-in role's own deadline is the prominent line. The day numbers come from `AppClock` and `MonthClock`. | Month payload `deadlines` |
+| Buttons use Title Case and have no border. | `AppButton` |
+| An employee sees Stockists and Notifications. A manager sees Notifications, Employees, and Team Stockists, plus My Stockists when they have their own stockist or sales entry. Team counts are omitted from an employee's payload. | `GET /api/mobile/v1/month` `summary` |
+
+Pass — `testHomeSummaryFollowsTheRoleAndUsesTheSharedDeadlines`, `homeSummary.test.js`, `clock.test.js`, `chrome.test.js`, `titleCase.test.js`.

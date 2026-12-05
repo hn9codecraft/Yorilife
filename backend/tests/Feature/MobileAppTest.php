@@ -599,6 +599,42 @@ final class MobileAppTest extends FeatureTestCase
         self::assertNotContains((int) $notice['id'], array_map('intval', $still));
     }
 
+    public function testHomeSummaryFollowsTheRoleAndUsesTheSharedDeadlines(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $month = $fx['client']->request('GET', '/api/mobile/v1/month', null, $headers, false);
+        self::assertSame(200, $month['status'], $month['raw']);
+        $data = $month['body']['data'];
+        self::assertSame(5, $data['month']['deadlines']['submitDay'] ?? null);
+        self::assertSame(10, $data['month']['deadlines']['approveDay'] ?? null);
+        self::assertSame(15, $data['month']['deadlines']['officeCloseDay'] ?? null);
+        self::assertFalse($data['summary']['managesTeam'] ?? true);
+        self::assertSame(1, $data['summary']['ownStockists'] ?? null);
+        self::assertTrue($data['summary']['hasOwnSales'] ?? false);
+        self::assertArrayNotHasKey('teamEmployees', $data['summary']);
+        self::assertArrayNotHasKey('teamStockists', $data['summary']);
+
+        $manager = $this->fieldMobile($fx['managerEmail'], $fx['managerOtp'], 'Manager-Field-Pass-26', '2026-12-03');
+        $team = $manager['client']->request('GET', '/api/mobile/v1/month', null, $manager['headers'], false);
+        self::assertSame(200, $team['status'], $team['raw']);
+        $summary = $team['body']['data']['summary'];
+        self::assertTrue($summary['managesTeam'] ?? false);
+        self::assertSame(1, $summary['teamEmployees'] ?? null);
+        self::assertSame(1, $summary['teamStockists'] ?? null);
+        self::assertSame(0, $summary['ownStockists'] ?? null);
+        self::assertFalse($summary['hasOwnSales'] ?? true);
+
+        $this->insertStockist((int) $fx['managerId'], 'Kiran Counter', 'KR-1');
+        $own = $manager['client']->request('GET', '/api/mobile/v1/month', null, $manager['headers'], false);
+        self::assertSame(200, $own['status'], $own['raw']);
+        self::assertTrue($own['body']['data']['summary']['hasOwnSales'] ?? false);
+        self::assertSame(1, $own['body']['data']['summary']['ownStockists'] ?? null);
+        self::assertSame(1, $own['body']['data']['summary']['teamStockists'] ?? null);
+        self::assertSame(1, $own['body']['data']['summary']['teamEmployees'] ?? null);
+    }
+
     public function testDeviceLogoutRevokesOnlyThatDevice(): void
     {
         MonthClock::$fixedToday = '2026-12-03';

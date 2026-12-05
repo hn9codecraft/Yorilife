@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { errorBannerModel } from './errorBanner.js'
+import { titleCase } from './titleCase.js'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +45,7 @@ function useUiStyles() {
     button: {
       minHeight: 48,
       borderRadius: radius.md,
-      borderWidth: 1,
+      borderWidth: 0,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: space[4],
@@ -213,21 +214,22 @@ export function AppButton({
   const { colors } = useTheme()
   const styles = useUiStyles()
   const language = useLang()
+  const label = titleCase(title)
   const palette = variant === 'secondary'
-    ? { bg: colors.secondaryFill, fg: colors.onSecondary, border: colors.secondaryFill, gloss: false }
+    ? { bg: colors.secondaryFill, fg: colors.onSecondary, gloss: false }
     : variant === 'danger'
-      ? { bg: colors.danger, fg: colors.onPrimary, border: colors.danger, gloss: false }
+      ? { bg: colors.danger, fg: colors.onPrimary, gloss: false }
       : variant === 'ghost'
-        ? { bg: 'transparent', fg: colors.link, border: 'transparent', gloss: false }
+        ? { bg: 'transparent', fg: colors.link, gloss: false }
         : variant === 'outline'
-          ? { bg: colors.controlBg, fg: colors.link, border: colors.controlBorder, gloss: false }
-          : { bg: colors.primaryFill, fg: colors.onPrimary, border: 'transparent', gloss: true }
+          ? { bg: colors.controlBg, fg: colors.link, gloss: false }
+          : { bg: colors.primaryFill, fg: colors.onPrimary, gloss: true }
 
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={label}
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed }) => [
@@ -235,7 +237,7 @@ export function AppButton({
         palette.gloss ? styles.buttonPrimary : null,
         {
           backgroundColor: palette.bg,
-          borderColor: palette.border,
+          borderWidth: 0,
           opacity: disabled ? 0.55 : pressed ? 0.88 : 1,
         },
       ]}
@@ -246,7 +248,7 @@ export function AppButton({
         <View style={styles.buttonInner}>
           {icon ? <Ionicons name={icon} size={18} color={palette.fg} /> : null}
           <Text style={{ color: palette.fg, fontFamily: familyFor(language, 'semibold'), fontSize: fontSize.md, fontWeight: fontWeight.semibold }}>
-            {title}
+            {label}
           </Text>
         </View>
       )}

@@ -37,7 +37,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --experimental-default-type=module --test src/api/errors.test.js src/api/apiError.test.js src/notifications/copy.test.js src/entry/window.test.js src/entry/comments.test.js src/entry/focus.test.js src/components/errorBanner.test.js src/profile/photo.test.js src/i18n/keys.test.js src/announcements/route.test.js"
+    "test": "node --experimental-default-type=module --test src/api/errors.test.js src/api/apiError.test.js src/notifications/copy.test.js src/entry/window.test.js src/entry/comments.test.js src/entry/focus.test.js src/entry/clock.test.js src/entry/homeSummary.test.js src/components/errorBanner.test.js src/components/titleCase.test.js src/theme/chrome.test.js src/profile/photo.test.js src/i18n/keys.test.js src/announcements/route.test.js"
   },
   "private": true
 }
