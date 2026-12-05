@@ -133,6 +133,11 @@ final class MobileAppController
         JsonResponse::success(['request' => (new AppProfileService())->requestChange($request->user ?? [], $request->employee ?? [], $request->json())]);
     }
 
+    public function photo(Request $request): void
+    {
+        JsonResponse::success((new AppProfileService())->photoData($request->employee ?? []));
+    }
+
     public function uploadPhoto(Request $request): void
     {
         JsonResponse::success((new AppProfileService())->uploadPhoto($request->employee ?? [], $_FILES['photo'] ?? null));

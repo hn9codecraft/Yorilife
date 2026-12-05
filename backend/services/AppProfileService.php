@@ -18,6 +18,8 @@ final class AppProfileService
 {
     public const MAX_BYTES = 5 * 1024 * 1024;
 
+    public const SUPERSEDED_COMMENT = 'Replaced by a newer request from the app.';
+
     private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png'];
 
     public function __construct(
@@ -54,9 +56,6 @@ final class AppProfileService
      */
     public function requestChange(array $user, array $employee, array $input): array
     {
-        if ($this->records->pendingForEmployee((int) $employee['id']) !== null) {
-            throw new HttpException(409, 'request_pending', 'A profile change is already waiting for office approval.');
-        }
         $errors = [];
         Input::onlyFields($input, ['firstName', 'lastName', 'phone', 'email'], $errors);
         $allowed = ['firstName' => 'first_name', 'lastName' => 'last_name', 'phone' => 'phone', 'email' => 'email'];
@@ -102,8 +101,16 @@ final class AppProfileService
         foreach ($fields as $api => $to) {
             $snapshots[$api] = ['from' => $current[$api] ?? null, 'to' => $to];
         }
+        // An employee may change their mind while the office has not reviewed yet:
+        // the newest request replaces (supersedes) the one still waiting.
+        $now = UtcTime::now();
+        $replaced = $this->records->supersedePending(
+            (int) $employee['id'],
+            self::SUPERSEDED_COMMENT,
+            $now,
+        );
         try {
-            $id = $this->records->insertRequest((int) $employee['id'], (int) $user['id'], $snapshots, UtcTime::now());
+            $id = $this->records->insertRequest((int) $employee['id'], (int) $user['id'], $snapshots, $now);
         } catch (\PDOException $e) {
             if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
                 throw new HttpException(409, 'request_pending', 'A profile change is already waiting for office approval.');
@@ -121,6 +128,7 @@ final class AppProfileService
             'action' => 'profile_change_request',
             'targetType' => 'app_profile_change_request',
             'targetId' => $id,
+            'details' => $replaced !== [] ? ['replacedRequestIds' => $replaced] : null,
         ]);
 
         return $this->presentRequest($this->records->findRequest($id) ?? []);
@@ -247,6 +255,31 @@ final class AppProfileService
         ]);
 
         return ['hasPhoto' => true];
+    }
+
+    /**
+     * The employee's own saved photo as a data URL so the app can show it after
+     * a restart (React Native web cannot send a bearer header on <Image>).
+     *
+     * @param array<string, mixed> $employee
+     * @return array{dataUrl: string|null}
+     */
+    public function photoData(array $employee): array
+    {
+        $path = $this->photoAbsolutePath($employee);
+        if ($path === null) {
+            return ['dataUrl' => null];
+        }
+        $content = file_get_contents($path);
+        if ($content === false || $content === '' || strlen($content) > self::MAX_BYTES) {
+            return ['dataUrl' => null];
+        }
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
+        if (!isset(self::TYPES[$mime])) {
+            return ['dataUrl' => null];
+        }
+
+        return ['dataUrl' => 'data:' . $mime . ';base64,' . base64_encode($content)];
     }
 
     public function photoAbsolutePath(array $employee): ?string

@@ -813,7 +813,7 @@ final class MobileAppTest extends FeatureTestCase
         self::assertArrayNotHasKey('extraQty', $match['entry']);
     }
 
-    public function testForgotPasswordLocksOutAndASecondProfileRequestConflicts(): void
+    public function testForgotPasswordLocksOutAndASecondProfileRequestReplacesThePendingOne(): void
     {
         MonthClock::$fixedToday = '2026-12-03';
         $fx = $this->seedFieldGraph();
@@ -822,10 +822,37 @@ final class MobileAppTest extends FeatureTestCase
             'phone' => '9876500000',
         ], $headers, false);
         self::assertSame(200, $first['status'], $first['raw']);
+        $firstId = (int) $first['body']['data']['request']['id'];
+
+        // While the first is still waiting, the employee can edit again; the
+        // newer request replaces the pending one (only one stays pending).
         $second = $fx['client']->request('POST', '/api/mobile/v1/profile/change-requests', [
             'phone' => '9876500001',
+            'email' => 'new.mail@example.test',
         ], $headers, false);
-        self::assertError($second, 409, 'request_pending');
+        self::assertSame(200, $second['status'], $second['raw']);
+        $secondId = (int) $second['body']['data']['request']['id'];
+        self::assertNotSame($firstId, $secondId);
+        self::assertSame('pending', $second['body']['data']['request']['status']);
+
+        $view = $fx['client']->request('GET', '/api/mobile/v1/profile', null, $headers, false);
+        self::assertSame(200, $view['status'], $view['raw']);
+        self::assertSame($secondId, (int) ($view['body']['data']['pendingRequest']['id'] ?? 0));
+        self::assertSame('9876500001', $view['body']['data']['pendingRequest']['fields']['phone'] ?? null);
+        $photo = $fx['client']->request('GET', '/api/mobile/v1/profile/photo', null, $headers, false);
+        self::assertSame(200, $photo['status'], $photo['raw']);
+        self::assertNull($photo['body']['data']['dataUrl']);
+
+        $old = Database::connection()->prepare('SELECT status, review_comment FROM app_profile_change_requests WHERE id = ?');
+        $old->execute([$firstId]);
+        $oldRow = $old->fetch(\PDO::FETCH_ASSOC);
+        self::assertSame('rejected', $oldRow['status']);
+        self::assertSame('Replaced by a newer request from the app.', $oldRow['review_comment']);
+        $pending = Database::connection()->prepare(
+            "SELECT COUNT(*) FROM app_profile_change_requests WHERE sales_employee_id = ? AND status = 'pending'"
+        );
+        $pending->execute([$fx['employeeId']]);
+        self::assertSame(1, (int) $pending->fetchColumn());
 
         $mobile = new ApiClient();
         for ($try = 1; $try <= 5; $try++) {

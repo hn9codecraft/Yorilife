@@ -1835,8 +1835,8 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .table--banded > :not(caption) > tr > .table-col--sticky-start {
-  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  max-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  width: var(--table-name-col, max-content);
+  max-width: var(--table-name-col, max-content);
 }
 
 /* Shrink to the token or the heading, whichever is wider. Leftover stays in the filler. */
@@ -3156,13 +3156,13 @@ select.filter-bar__control {
   white-space: nowrap;
 }
 
-/* Pinned first column is the longest name or the header, plus cell padding,
-   and never the leftover width of the table. Past --table-col-pinned-max the
-   text ends with … and a tooltip. DataTable sets --table-name-col. */
+/* Pinned first column is exactly as wide as the longest name or the header,
+   plus cell padding, and never the leftover width of the table. DataTable
+   sets --table-name-col. Names are not truncated and the width is not fixed. */
 .table > :not(caption) > tr > .table-col--sticky-start {
-  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  max-width: min(var(--table-name-col, var(--table-col-pinned-max)), var(--table-col-pinned-max));
+  width: var(--table-name-col, max-content);
+  min-width: var(--table-name-col, max-content);
+  max-width: var(--table-name-col, max-content);
   white-space: nowrap;
 }
 
@@ -3190,17 +3190,25 @@ select.filter-bar__control {
 
 .table-pinned {
   display: block;
-  max-width: calc(var(--table-col-pinned-max) - 2 * var(--table-cell-padding-x));
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: none;
+  overflow: visible;
   white-space: nowrap;
 }
 
-.table-pinned .cell-stack,
-.table-pinned .cell-stack > *,
-.table-pinned .table-truncate {
+/* Bonus Calc's year list still caps and ellipsizes the name so months stay visible. */
+.bonus-year .table > :not(caption) > tr > .table-col--sticky-start,
+.bonus-year .table--banded > :not(caption) > tr > .table-col--sticky-start {
+  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  max-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+}
+
+.bonus-year .table-pinned,
+.bonus-year .table-pinned .cell-stack,
+.bonus-year .table-pinned .cell-stack > *,
+.bonus-year .table-pinned .table-truncate {
   min-width: 0;
-  max-width: 100%;
+  max-width: calc(var(--table-col-pinned-max) - 2 * var(--table-cell-padding-x));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

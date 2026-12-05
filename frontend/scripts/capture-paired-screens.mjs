@@ -141,7 +141,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByText('(BO)').first().waitFor()
     await page.getByTestId('home-box-stockists').waitFor()
     await page.getByTestId('home-box-notifications').waitFor()
-    await page.getByText('You submit entries by day 5').waitFor()
+    await page.getByText('Employees submit by 5th of the month').waitFor()
     await save(page, `app-home-${theme}`)
 
   await page.getByTestId('tab-entry').click()
@@ -187,8 +187,6 @@ for (const theme of ['light', 'dark']) {
   await save(page, `app-profile-${theme}`)
   await page.getByText('Appearance').scrollIntoViewIfNeeded()
   await save(page, `app-appearance-${theme}`)
-  await page.getByText('Office tablet').scrollIntoViewIfNeeded()
-  await save(page, `app-devices-${theme}`)
   await page.getByText('Push notifications').scrollIntoViewIfNeeded()
   await save(page, `app-push-mute-${theme}`)
   }
@@ -207,7 +205,7 @@ for (const theme of ['light', 'dark']) {
   await page.getByTestId('tab-home').click()
   await page.getByText('Kiran Patel').first().waitFor()
   await page.getByText('(ABM)').first().waitFor()
-  await page.getByText('You approve your team by day 10').waitFor()
+  await page.getByText('Managers approve by 10th of the month').waitFor()
   await page.getByTestId('home-box-employees').waitFor()
   await page.getByTestId('home-box-teamStockists').waitFor()
   await page.getByTestId('home-box-myStockists').waitFor()

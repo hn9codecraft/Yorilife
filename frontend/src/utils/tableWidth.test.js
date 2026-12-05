@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { stickyEndRight, tableMinWidth } from './tableWidth.js'
+import { fillColumnIndex, stickyEndRight, tableMinWidth } from './tableWidth.js'
 
 test('table min-width adds up every column, actions and the select column', () => {
   const columns = [{ key: 'name', width: 'xl' }, { key: 'mrp', width: 'money' }, { key: 'scheme' }, { key: 'actions' }]
@@ -29,4 +29,17 @@ test('a sticky money total keeps its width and sits to the left of pinned action
   assert.equal(stickyEndRight(columns, columns[2]), 'calc(var(--table-col-actions))')
   assert.equal(stickyEndRight(columns, columns[3]), '0px')
   assert.equal(stickyEndRight(columns, columns[1]), undefined)
+})
+test('the leftover column sits just before Actions, even when Actions is not pinned', () => {
+  assert.equal(fillColumnIndex([
+    { key: 'name', sticky: 'start' },
+    { key: 'email' },
+    { key: 'actions' },
+  ]), 2)
+  assert.equal(fillColumnIndex([
+    { key: 'name' },
+    { key: 'total', width: 'money', sticky: 'end' },
+    { key: 'actions', sticky: 'end' },
+  ]), 1)
+  assert.equal(fillColumnIndex([{ key: 'name' }, { key: 'status' }]), -1)
 })

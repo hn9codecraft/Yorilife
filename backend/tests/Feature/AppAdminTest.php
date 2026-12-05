@@ -140,6 +140,51 @@ final class AppAdminTest extends FeatureTestCase
         self::assertSame('approved', $approved['body']['data']['request']['status'] ?? null);
     }
 
+    public function testAppSubmittedProfileRequestShowsInTheErpListAndAReplacementKeepsOneRow(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $first = $fx['client']->request('POST', '/api/mobile/v1/profile/change-requests', [
+            'firstName' => 'Neha',
+            'phone' => '9876500010',
+        ], $headers, false);
+        self::assertSame(200, $first['status'], $first['raw']);
+        $second = $fx['client']->request('POST', '/api/mobile/v1/profile/change-requests', [
+            'phone' => '9876500011',
+        ], $headers, false);
+        self::assertSame(200, $second['status'], $second['raw']);
+        $secondId = (int) $second['body']['data']['request']['id'];
+
+        $pending = $fx['admin']->request('GET', '/api/app/admin/profile-requests?status=pending');
+        self::assertSame(200, $pending['status'], $pending['raw']);
+        $mine = array_values(array_filter(
+            $pending['body']['data']['requests'] ?? [],
+            static fn (array $row): bool => (int) $row['salesEmployeeId'] === (int) $fx['employeeId'],
+        ));
+        self::assertCount(1, $mine);
+        self::assertSame($secondId, (int) $mine[0]['id']);
+        self::assertNotSame('', (string) $mine[0]['employeeName']);
+        self::assertNotNull($mine[0]['createdAt']);
+        self::assertSame('9876500011', $mine[0]['changes'][0]['to'] ?? null);
+
+        $all = $fx['admin']->request('GET', '/api/app/admin/profile-requests?status=all');
+        self::assertSame(200, $all['status'], $all['raw']);
+        $statuses = [];
+        foreach ($all['body']['data']['requests'] ?? [] as $row) {
+            if ((int) $row['salesEmployeeId'] === (int) $fx['employeeId']) {
+                $statuses[(int) $row['id']] = [$row['status'], $row['reviewComment']];
+            }
+        }
+        self::assertCount(2, $statuses);
+        self::assertSame(['pending', null], $statuses[$secondId]);
+        self::assertSame(['rejected', 'Replaced by a newer request from the app.'], $statuses[(int) $first['body']['data']['request']['id']]);
+
+        $rejected = $fx['admin']->request('POST', '/api/app/admin/profile-requests/' . $secondId . '/reject', ['comment' => 'Use office phone.']);
+        self::assertSame(200, $rejected['status'], $rejected['raw']);
+        self::assertSame('rejected', $rejected['body']['data']['request']['status'] ?? null);
+    }
+
     public function testUsersDirectoryStoresAndRevealsOneTimePasswordForSuperAdminOnly(): void
     {
         MonthClock::$fixedToday = '2026-12-08';

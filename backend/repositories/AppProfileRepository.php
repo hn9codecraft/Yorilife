@@ -65,6 +65,34 @@ final class AppProfileRepository extends Repository
         );
     }
 
+    /**
+     * Close every request still waiting for this employee so a newer one can
+     * take its place. Returns the ids that were closed.
+     *
+     * @return list<int>
+     */
+    public function supersedePending(int $employeeId, string $comment, string $now): array
+    {
+        $ids = array_map(
+            static fn (array $row): int => (int) $row['id'],
+            $this->many(
+                'SELECT id FROM app_profile_change_requests WHERE sales_employee_id = ? AND status = \'pending\'',
+                [$employeeId],
+            ),
+        );
+        if ($ids === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $this->pdo()->prepare(
+            "UPDATE app_profile_change_requests
+             SET status = 'rejected', review_comment = ?, reviewed_at = ?, updated_at = ?
+             WHERE status = 'pending' AND id IN ($marks)"
+        )->execute([$comment, $now, $now, ...$ids]);
+
+        return $ids;
+    }
+
     /** @param array<string, mixed> $fields */
     public function updateRequest(int $id, array $fields): void
     {
