@@ -7,11 +7,9 @@ import {
   MONTH_CSV,
   addMoney,
   bonusCsvRecord,
-  entryOpenText,
   financialYearMonthYear,
   financialYearOfMonthKey,
   fyMonthLabel,
-  lockedMonthText,
   fyMonthOptions,
   monthCsvRecord,
   columnTotal,
@@ -64,14 +62,6 @@ test('a month key belongs to the financial year April to March', () => {
   assert.equal(financialYearOfMonthKey('2000-01'), '1999-00')
   assert.equal(financialYearOfMonthKey('2026-13'), '')
   assert.equal(financialYearOfMonthKey(''), '')
-})
-
-test('entry hints say when a month stops accepting entries', () => {
-  assert.equal(entryOpenText('15 Dec 2026'), 'Entry open till 15 Dec 2026')
-  assert.equal(entryOpenText(''), '')
-  assert.equal(entryOpenText(undefined), '')
-  assert.equal(lockedMonthText('Nov 2026', '15 Dec 2026'), 'Nov 2026 is locked: entries closed after 15 Dec 2026.')
-  assert.equal(lockedMonthText('', null), 'This month is locked.')
 })
 
 test('quantities reject negatives, extra decimals and huge amounts', () => {

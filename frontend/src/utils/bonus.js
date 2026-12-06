@@ -89,3 +89,30 @@ export function sheetValueTotals(rows = []) {
   }
   return Object.fromEntries(Object.entries(sums).map(([key, cents]) => [key, formatSigned(cents)]))
 }
+
+const VALUE_FNS = {
+  secTotalValue,
+  extraValue,
+  secSalesValue,
+  closingStockValue,
+}
+
+/**
+ * Money for one sheet row. "All stockists" rows carry `sources` (one line per
+ * stockist). Sum each source's own formula so a different PTS, or half-up
+ * rounding, is not lost by pricing the combined quantity at the first rate.
+ * Null when every source has no value.
+ */
+export function rowSheetValue(row, key) {
+  const compute = VALUE_FNS[key]
+  const lines = Array.isArray(row?.sources) && row.sources.length > 0 ? row.sources : [row]
+  let total = 0n
+  let any = false
+  for (const line of lines) {
+    const value = compute(line)
+    if (value === null) continue
+    any = true
+    total += signedCents(value)
+  }
+  return any ? formatSigned(total) : null
+}

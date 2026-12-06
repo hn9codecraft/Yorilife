@@ -2,16 +2,20 @@ import { useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { Link } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../src/theme/icons.js'
+import { iconSize } from '../src/theme/iconMap.js'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppButton, AppField, AppText, BrandMark, ErrorBanner, Screen } from '../src/components/ui.js'
+import { AppButton, AppField, AppText, BrandMark, Card, ErrorBanner, Screen } from '../src/components/ui.js'
 import { useSession } from '../src/context/SessionContext.js'
 import { ApiError } from '../src/api/client.js'
-import { colors, space } from '../src/theme/tokens.js'
+import { errorText } from '../src/api/errors.js'
+import { space } from '../src/theme/tokens.js'
+import { useTheme } from '../src/theme/ThemeContext.js'
 
 export default function LoginScreen() {
+  const { colors } = useTheme()
   const { t } = useTranslation()
-  const { signIn } = useSession()
+  const { signIn, sessionNote } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -35,7 +39,7 @@ export default function LoginScreen() {
         email: details.email,
         password: details.password,
       })
-      setFormError(error.message || t('common.network'))
+      setFormError(errorText(error, t, { session: false }))
     } finally {
       setBusy(false)
     }
@@ -45,11 +49,14 @@ export default function LoginScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+          <Card style={styles.panel}>
           <BrandMark />
           <View style={styles.copy}>
             <AppText heading size="2xl" weight="semibold">{t('login.title')}</AppText>
-            <AppText muted>{t('login.subtitle')}</AppText>
+            <AppText muted style={{ textAlign: 'center' }}>{t('login.subtitle')}</AppText>
           </View>
+          {sessionNote === 'save' ? <ErrorBanner message={t('session.resignInSave')} /> : null}
+          {sessionNote === 'ended' ? <ErrorBanner message={t('session.resignIn')} /> : null}
           <ErrorBanner message={formError} />
           <AppField
             testID="login-email"
@@ -73,7 +80,7 @@ export default function LoginScreen() {
                 onPress={() => setShowPassword((value) => !value)}
                 hitSlop={8}
               >
-                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textMuted} />
+                <AppIcon name={showPassword ? 'eyeOff' : 'eye'} size={iconSize.toolbar} color={colors.textMuted} />
               </Pressable>
             )}
           />
@@ -83,6 +90,7 @@ export default function LoginScreen() {
               <AppText color={colors.link} weight="medium" style={{ textAlign: 'center' }}>{t('login.forgot')}</AppText>
             </Pressable>
           </Link>
+          </Card>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Screen>
@@ -96,5 +104,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space[4],
   },
+  panel: { gap: space[4] },
   copy: { gap: space[2], alignItems: 'center' },
 })

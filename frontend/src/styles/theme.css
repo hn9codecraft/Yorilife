@@ -540,6 +540,113 @@ pre code {
   gap: var(--space-2);
 }
 
+/* Header icon buttons follow the surface in light and dark. The bell panel
+   uses the same tokens so it is not a white card on a dark header. */
+.app-header .btn-outline-secondary {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.app-header .btn-outline-secondary:hover,
+.app-header .btn-outline-secondary:focus-visible,
+.app-header .btn-outline-secondary.show {
+  background-color: var(--color-surface-hover);
+  color: var(--color-heading);
+  border-color: var(--color-border-strong);
+}
+
+.notify-bell {
+  position: relative;
+}
+
+.notify-bell__badge {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-pill, 999px);
+  background-color: var(--color-danger);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+.notify-bell__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(24rem, 70vh);
+  overflow: auto;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.notify-bell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.notify-bell__title {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-heading);
+}
+
+.notify-bell__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notify-bell__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.notify-bell__item:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.notify-bell__list .is-unread .notify-bell__item {
+  background-color: var(--color-primary-50);
+}
+
+.notify-bell__text {
+  font-size: var(--font-size-sm);
+}
+
+.notify-bell__time,
+.notify-bell__empty {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.notify-bell__time {
+  padding: 0;
+}
+
 .app-search {
   position: relative;
   order: 3;
@@ -941,6 +1048,16 @@ pre code {
   --bs-btn-active-border-color: var(--color-secondary-100);
   --bs-btn-disabled-color: var(--color-text-subtle);
   --bs-btn-disabled-border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-secondary);
+  border-color: var(--color-border-strong);
+}
+
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus-visible {
+  background-color: var(--color-secondary-50);
+  color: var(--color-secondary);
+  border-color: var(--color-secondary-100);
 }
 
 .btn-danger {
@@ -1558,14 +1675,46 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
      header labels) inside the scroll box instead of widening the page */
   position: relative;
   width: 100%;
-  overflow-x: auto;
-  /* overflow-x: auto would otherwise turn overflow-y into auto as well,
-     which draws a vertical scrollbar and squeezes the last column. */
-  overflow-y: hidden;
+  /* Standard list table (every page): the same max height, the same scroll on
+     both axes with the same thin scrollbar, and a sticky header row. */
+  max-height: var(--table-scroll-max-height);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
   -webkit-overflow-scrolling: touch;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* Header row stays at the top while the rows scroll. */
+.table-container > .table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.table-container::-webkit-scrollbar {
+  height: 0.75rem;
+  width: 0.75rem;
+}
+
+.table-container::-webkit-scrollbar-track {
+  background-color: var(--color-surface-muted);
+}
+
+.table-container::-webkit-scrollbar-thumb {
+  border: 2px solid var(--color-surface-muted);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text-subtle);
+}
+
+/* Opt-out (DataTable scroll={false}, only the App Approvals pop-up): the table
+   grows to its rows and only scrolls sideways. */
+.table-container.table-container--static {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .table {
@@ -1718,8 +1867,8 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .table--banded > :not(caption) > tr > .table-col--sticky-start {
-  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  max-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  width: var(--table-name-col, max-content);
+  max-width: var(--table-name-col, max-content);
 }
 
 /* Shrink to the token or the heading, whichever is wider. Leftover stays in the filler. */
@@ -1739,20 +1888,17 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .bonus-sheet .table--banded,
-.bonus-year .table--banded,
-.table-container--scroll > .table--banded {
+.bonus-year .table--banded {
   table-layout: auto;
 }
 
 .bonus-sheet .table-col--fill,
-.bonus-year .table-col--fill,
-.table-container--scroll .table-col--fill {
+.bonus-year .table-col--fill {
   display: none;
 }
 
 .bonus-sheet .table--banded > :not(caption) > tr > *,
-.bonus-year .table--banded > :not(caption) > tr > *,
-.table-container--scroll > .table--banded > :not(caption) > tr > * {
+.bonus-year .table--banded > :not(caption) > tr > * {
   width: auto;
   max-width: none;
 }
@@ -1825,14 +1971,6 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   --table-row-bg: var(--color-primary-100);
 }
 
-/* Opt-in vertical scroll with a sticky header (Bonus Calc year table).
-   Every other list grows to its rows and only scrolls sideways. */
-.table-container--scroll {
-  width: 100%;
-  max-height: var(--table-scroll-max-height);
-  overflow: auto;
-}
-
 /* Bonus Calc keeps its full-width sheets. List tables stay as wide as their columns. */
 .bonus-year .table-container,
 .bonus-sheet .table-container {
@@ -1845,52 +1983,10 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   --table-col-pinned-max: var(--table-col-pinned-max-dense);
 }
 
-/* Year list: later months stay reachable (sticky Employee / Total / Actions).
-   Always show a contrasting scrollbar so Apr–Dec are clearly off to the side.
-   overflow-y is not hidden here: this list uses .table-container--scroll
-   (max-height + sticky header). Hidden Y would clip the remaining employees
-   and block the wheel, because this selector wins over
-   .table-container--scroll { overflow: auto }. */
-.bonus-year .table-container {
-  overflow-x: scroll;
-  padding-bottom: var(--space-1);
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
-}
 
-.bonus-year .table-container.table-container--scroll {
-  overflow-x: scroll;
-  overflow-y: auto;
-}
-
-.bonus-year .table-container::-webkit-scrollbar {
-  height: 0.75rem;
-  width: 0.75rem;
-}
-
-.bonus-year .table-container::-webkit-scrollbar-track {
-  background-color: var(--color-surface-muted);
-  border-top: 1px solid var(--color-border);
-}
-
-.bonus-year .table-container::-webkit-scrollbar-thumb {
-  border: 2px solid var(--color-surface-muted);
-  border-radius: var(--radius-pill);
-  background-color: var(--color-text-subtle);
-}
-
-
-.table-container--scroll > .table,
 .bonus-year .table-container > .table,
 .bonus-sheet .table-container > .table {
   width: 100%;
-}
-
-.table-container--scroll > .table > thead > tr > th {
-  position: sticky;
-  top: 0;
-  z-index: 3;
 }
 
 /* Pinned first / last columns (and the select column before a pinned first
@@ -3039,13 +3135,13 @@ select.filter-bar__control {
   white-space: nowrap;
 }
 
-/* Pinned first column is the longest name or the header, plus cell padding,
-   and never the leftover width of the table. Past --table-col-pinned-max the
-   text ends with … and a tooltip. DataTable sets --table-name-col. */
+/* Pinned first column is exactly as wide as the longest name or the header,
+   plus cell padding, and never the leftover width of the table. DataTable
+   sets --table-name-col. Names are not truncated and the width is not fixed. */
 .table > :not(caption) > tr > .table-col--sticky-start {
-  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
-  max-width: min(var(--table-name-col, var(--table-col-pinned-max)), var(--table-col-pinned-max));
+  width: var(--table-name-col, max-content);
+  min-width: var(--table-name-col, max-content);
+  max-width: var(--table-name-col, max-content);
   white-space: nowrap;
 }
 
@@ -3073,17 +3169,25 @@ select.filter-bar__control {
 
 .table-pinned {
   display: block;
-  max-width: calc(var(--table-col-pinned-max) - 2 * var(--table-cell-padding-x));
-  overflow: hidden;
-  text-overflow: ellipsis;
+  max-width: none;
+  overflow: visible;
   white-space: nowrap;
 }
 
-.table-pinned .cell-stack,
-.table-pinned .cell-stack > *,
-.table-pinned .table-truncate {
+/* Bonus Calc's year list still caps and ellipsizes the name so months stay visible. */
+.bonus-year .table > :not(caption) > tr > .table-col--sticky-start,
+.bonus-year .table--banded > :not(caption) > tr > .table-col--sticky-start {
+  width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  min-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+  max-width: min(var(--table-name-col, max-content), var(--table-col-pinned-max));
+}
+
+.bonus-year .table-pinned,
+.bonus-year .table-pinned .cell-stack,
+.bonus-year .table-pinned .cell-stack > *,
+.bonus-year .table-pinned .table-truncate {
   min-width: 0;
-  max-width: 100%;
+  max-width: calc(var(--table-col-pinned-max) - 2 * var(--table-cell-padding-x));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4004,16 +4108,6 @@ legend.form-label {
   text-decoration: none;
 }
 
-.bonus-sheet .table > tbody > tr > td {
-  height: auto;
-}
-
-/* The shared table box scrolls on both axes once overflow-x is auto.
-   A stockist sheet grows to its rows and only scrolls sideways. */
-.bonus-sheet .table-container {
-  overflow-y: hidden;
-}
-
 .bonus-sheet .bonus-qty {
   width: var(--bonus-qty-width);
   min-width: var(--bonus-qty-width);
@@ -4477,7 +4571,8 @@ legend.form-label {
     text-align: left;
   }
 
-  .table-container--scroll:has(td[data-label]) {
+  .table-container:has(td[data-label]) {
+    /* phone label/value rows: the page scrolls, not the table box */
     max-height: none;
     overflow: visible;
   }
@@ -4683,6 +4778,11 @@ legend.form-label {
 
 /* Printing an announcement: only the A4 sheet */
 @media print {
+  .table-container {
+    max-height: none;
+    overflow: visible;
+  }
+
   .table-container:has(td[data-label]) {
     overflow-x: auto;
   }
@@ -5095,4 +5195,97 @@ legend.form-label {
 
 .dashboard-skeleton__panel {
   padding: var(--space-4);
+}
+
+/* Dark mode: the browser's native button face was painting header icons,
+   the account menu and row actions as white plates. Drop that face and
+   keep the existing surface colours. Sidebar labels use body text so they
+   stay readable on the dark rail. */
+.btn {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+[data-bs-theme="dark"] .app-header .btn-outline-secondary,
+[data-bs-theme="dark"] .app-user-menu,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger,
+[data-bs-theme="dark"] .notify-bell .btn {
+  --bs-btn-color: var(--color-text);
+  --bs-btn-bg: var(--color-surface);
+  --bs-btn-border-color: var(--color-border-strong);
+  --bs-btn-hover-color: var(--color-heading);
+  --bs-btn-hover-bg: var(--color-surface-hover);
+  --bs-btn-hover-border-color: var(--color-border-strong);
+  --bs-btn-active-color: var(--color-heading);
+  --bs-btn-active-bg: var(--color-surface-hover);
+  --bs-btn-active-border-color: var(--color-border-strong);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  background-image: none;
+  border-color: var(--color-border-strong);
+}
+
+[data-bs-theme="dark"] .app-header .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .app-header .btn-outline-secondary:focus-visible,
+[data-bs-theme="dark"] .app-header .btn-outline-secondary.show,
+[data-bs-theme="dark"] .app-user-menu:hover,
+[data-bs-theme="dark"] .app-user-menu.show,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .table-actions .btn-outline-secondary:focus-visible {
+  color: var(--color-heading);
+  background-color: var(--color-surface-hover);
+  background-image: none;
+  border-color: var(--color-border-strong);
+}
+
+[data-bs-theme="dark"] .table-actions .btn-outline-danger,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger:hover,
+[data-bs-theme="dark"] .table-actions .btn-outline-danger:focus-visible {
+  --bs-btn-color: var(--color-danger-text);
+  color: var(--color-danger-text);
+  background-color: var(--color-surface);
+  background-image: none;
+}
+
+[data-bs-theme="dark"] .table-actions .btn-success {
+  --bs-btn-color: var(--color-on-primary);
+  --bs-btn-bg: var(--color-success);
+  color: var(--color-on-primary);
+  background-color: var(--color-success);
+  background-image: none;
+  border-color: var(--color-success);
+}
+
+[data-bs-theme="dark"] .sidebar-group__toggle,
+[data-bs-theme="dark"] .sidebar-toplink,
+[data-bs-theme="dark"] .sidebar-link,
+[data-bs-theme="dark"] .sidebar-subgroup__toggle,
+[data-bs-theme="dark"] .sidebar-group__empty-label {
+  color: var(--color-text);
+}
+
+[data-bs-theme="dark"] .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-group__chevron {
+  color: var(--color-text-muted);
+}
+
+[data-bs-theme="dark"] .sidebar-link.active,
+[data-bs-theme="dark"] .sidebar-toplink.active,
+[data-bs-theme="dark"] .sidebar-group.is-active > .sidebar-group__toggle {
+  color: var(--color-on-subtle);
+}
+
+[data-bs-theme="dark"] .sidebar-toplink.active .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-group.is-active > .sidebar-group__toggle .sidebar-group__icon,
+[data-bs-theme="dark"] .sidebar-link.active {
+  color: var(--color-on-subtle);
+}
+
+[data-bs-theme="dark"] .notify-bell__panel,
+[data-bs-theme="dark"] .dropdown-menu {
+  --bs-dropdown-bg: var(--color-surface);
+  --bs-dropdown-color: var(--color-text);
+  background-color: var(--color-surface);
+  color: var(--color-text);
 }

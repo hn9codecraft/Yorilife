@@ -18,11 +18,6 @@ use App\Utils\Request;
 
 final class AppAdminController
 {
-    public function queue(Request $request): void
-    {
-        JsonResponse::success(['entries' => (new AppSubmissionService())->queue($request->user ?? [])]);
-    }
-
     public function overview(Request $request): void
     {
         JsonResponse::success((new AppAdminService())->overview($request->user ?? [], $_GET));
@@ -39,38 +34,14 @@ final class AppAdminController
         JsonResponse::success((new AppAdminService())->detail($request->user ?? [], $id, $year, $month));
     }
 
-    public function approve(Request $request): void
+    /**
+     * Super Admin correction of a submitted entry (ERP App Approvals screen).
+     * Body: { "secQty": "12.00", "closingStock": "3.00" }. Other roles get 403.
+     */
+    public function editEntry(Request $request): void
     {
         $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success(['entry' => (new AppSubmissionService())->approve($request->user ?? [], $id)]);
-    }
-
-    public function reject(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success(['entry' => (new AppSubmissionService())->reject($request->user ?? [], $id, $request->json())]);
-    }
-
-    public function bulkApprove(Request $request): void
-    {
-        JsonResponse::success((new AppAdminService())->bulkApprove($request->user ?? [], $request->json()));
-    }
-
-    public function bulkReject(Request $request): void
-    {
-        JsonResponse::success((new AppAdminService())->bulkReject($request->user ?? [], $request->json()));
-    }
-
-    public function comments(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success((new AppSubmissionService())->comments($request->user ?? [], $id));
-    }
-
-    public function addComment(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success((new AppSubmissionService())->addComment($request->user ?? [], $id, $request->json()));
+        JsonResponse::success((new AppSubmissionService())->adminEdit($request->user ?? [], $id, $request->json()));
     }
 
     public function profileRequests(Request $request): void

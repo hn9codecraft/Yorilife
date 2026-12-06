@@ -208,7 +208,7 @@ export default function SecurityPage() {
         </form>
         </div>
         <div className="table-container">
-          <table className="table table-sm mb-0">
+          <table className="table table-hover mb-0">
             <caption className="visually-hidden">Device tokens</caption>
             <thead>
               <tr>

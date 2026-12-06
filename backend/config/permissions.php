@@ -64,8 +64,8 @@ return [
         'settings.view' => 'View system settings',
         'settings.edit' => 'Edit company, general and retention settings',
         'privacy.manage' => 'Record consent and handle personal-data requests',
-        'app.approve' => 'Review and approve or reject Yorilife Team app submissions',
-        'app.admin' => 'Handle app password-reset and profile-change requests, and act as fallback approver',
+        'app.approve' => 'View Yorilife Team app submission status (Pending / Submitted)',
+        'app.admin' => 'Handle app password-reset and profile-change requests',
     ],
 
     'roles' => [

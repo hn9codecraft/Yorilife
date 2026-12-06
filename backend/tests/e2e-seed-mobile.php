@@ -58,7 +58,10 @@ try {
     $employeeIds = array_map('intval', $idsStmt->fetchAll(PDO::FETCH_COLUMN));
     if ($employeeIds !== []) {
         $in = implode(',', $employeeIds);
+        $pdo->exec("DELETE FROM app_entry_events WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
         $pdo->exec("DELETE FROM app_entry_comments WHERE entry_id IN (SELECT id FROM app_month_entries WHERE sales_employee_id IN ($in))");
+        $pdo->exec("DELETE FROM bonus_calc_lines WHERE sales_employee_id IN ($in)");
+        $pdo->exec("DELETE FROM bonus_calc_rows WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM app_month_entries WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM app_profile_change_requests WHERE sales_employee_id IN ($in)");
         $pdo->exec("DELETE FROM sales_employee_managers WHERE employee_id IN ($in) OR manager_employee_id IN ($in)");
@@ -66,6 +69,7 @@ try {
         $userIds = $pdo->query("SELECT id FROM users WHERE sales_employee_id IN ($in) OR email IN ('ye26.mobile@example.test', 'ye26.manager@example.test')")->fetchAll(PDO::FETCH_COLUMN);
         if ($userIds) {
             $uin = implode(',', array_map('intval', $userIds));
+            $pdo->exec("DELETE FROM app_notification_preferences WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_notifications WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_one_time_secrets WHERE user_id IN ($uin)");
             $pdo->exec("DELETE FROM app_password_reset_requests WHERE user_id IN ($uin)");
@@ -79,6 +83,7 @@ try {
     $leftoverUsers = $pdo->query("SELECT id FROM users WHERE email IN ('ye26.mobile@example.test', 'ye26.manager@example.test')")->fetchAll(PDO::FETCH_COLUMN);
     if ($leftoverUsers) {
         $uin = implode(',', array_map('intval', $leftoverUsers));
+        $pdo->exec("DELETE FROM app_notification_preferences WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_notifications WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_one_time_secrets WHERE user_id IN ($uin)");
         $pdo->exec("DELETE FROM app_password_reset_requests WHERE user_id IN ($uin)");
@@ -104,7 +109,7 @@ try {
     $products = [
         ['Yori Tablet', 'YE26-TAB', '120.00', '90.00', '80.00', '20+10', '80.00'],
         ['Yori Syrup', 'YE26-SYR', '90.00', '70.00', '60.00', '10+2', '60.00'],
-        ['Yori Capsule', 'YE26-CAP', '150.00', '110.00', '100.00', null, '100.00'],
+        ['Yori Capsule', 'YE26-CAP', '150.00', '110.00', '100.00', '10+5', '100.00'],
     ];
     $productIds = [];
     foreach ($products as $row) {
@@ -154,6 +159,7 @@ try {
     $insertStockist->execute(['Jay Medico', 'YE26-STK1', $employeeId, $now, $now]);
     $stockistA = (int) $pdo->lastInsertId();
     $insertStockist->execute(['City Pharma', 'YE26-STK2', $employeeId, $now, $now]);
+    $insertStockist->execute(['Kiran Counter', 'YE26-STK-MGR', $managerId, $now, $now]);
     $stockistB = (int) $pdo->lastInsertId();
 
     // Open month under X-Test-Today: 2026-11-03 is October 2026 (FY 2026-27).
@@ -171,14 +177,25 @@ try {
 
     $insertEntry->execute([$employeeId, $stockistA, $tab, '2026-27', 10, '12.00', '3.00', 'draft', null, null, null, null, null, null, null, null, $now, $now]);
     $insertEntry->execute([$employeeId, $stockistA, $syr, '2026-27', 10, '8.00', '2.00', 'submitted', $fixtureAt, $userId, null, null, null, null, null, null, $fixtureAt, $fixtureAt]);
+    $submittedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistA, $cap, '2026-27', 10, '5.00', '1.00', 'approved', $fixtureAt, $userId, $fixtureAt, $managerUserId, null, null, null, null, $fixtureAt, $fixtureAt]);
+    $approvedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $tab, '2026-27', 10, '4.00', '2.00', 'rejected', $fixtureAt, $userId, null, null, $fixtureAt, $managerUserId, 'Please recount closing stock for City Pharma.', '2026-11-05', $fixtureAt, $fixtureAt]);
     $rejectedId = (int) $pdo->lastInsertId();
     $insertEntry->execute([$employeeId, $stockistB, $syr, '2026-27', 10, '2.00', '1.00', 'draft', null, null, null, null, null, null, null, null, $now, $now]);
     // Capsule at City Pharma is intentionally missing (not started).
 
-    $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)')
-        ->execute([$rejectedId, $managerUserId, 'Please recount closing stock for City Pharma.', $fixtureAt]);
+    // Dated history for the status pop-up (same events the API now records on submit, approve and reject).
+    $insertEvent = $pdo->prepare('INSERT INTO app_entry_events (entry_id, event, actor_user_id, actor_role, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    foreach ([$submittedId, $approvedId, $rejectedId] as $historyEntryId) {
+        $insertEvent->execute([$historyEntryId, 'submitted', $userId, 'employee', null, $fixtureAt, $fixtureAt]);
+    }
+    $insertEvent->execute([$approvedId, 'approved', $managerUserId, 'manager', null, $fixtureAt, $fixtureAt]);
+    $insertEvent->execute([$rejectedId, 'rejected', $managerUserId, 'manager', 'Please recount closing stock for City Pharma.', $fixtureAt, $fixtureAt]);
+    $insertComment = $pdo->prepare('INSERT INTO app_entry_comments (entry_id, author_user_id, body, created_at) VALUES (?, ?, ?, ?)');
+    $insertComment->execute([$submittedId, $managerUserId, 'Please check the closing stock once more.', $fixtureAt]);
+    $submittedCommentId = (int) $pdo->lastInsertId();
+    $insertComment->execute([$rejectedId, $managerUserId, 'Please recount closing stock for City Pharma.', $fixtureAt]);
 
     $insertAnnouncement = $pdo->prepare(
         'INSERT INTO announcements (title, body_html, body_text, type, priority, status, is_pinned, audience_all, published_at, created_at, updated_at)
@@ -196,6 +213,7 @@ try {
         $fixtureAt,
         $fixtureAt,
     ]);
+    $noticeId = (int) $pdo->lastInsertId();
     $insertAnnouncement->execute([
         'YE26 New packing for Yori Syrup',
         '<p>Yori Syrup now ships in a 10x10 pack. Rates are unchanged for October.</p>',
@@ -212,7 +230,62 @@ try {
     $insertNote = $pdo->prepare('INSERT INTO app_notifications (user_id, type, payload, read_at, created_at) VALUES (?, ?, ?, NULL, ?)');
     $insertNote->execute([$userId, 'reminder_day3', json_encode(['financialYear' => '2026-27', 'month' => 10], JSON_UNESCAPED_UNICODE), $fixtureAt]);
     $insertNote->execute([$userId, 'entry_rejected', json_encode(['entryId' => $rejectedId, 'stockistId' => $stockistB, 'productId' => $tab], JSON_UNESCAPED_UNICODE), $fixtureAt]);
-    $insertNote->execute([$userId, 'entry_comment', json_encode(['entryId' => $rejectedId], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+    $insertNote->execute([$userId, 'entry_comment', json_encode([
+        'entryId' => $submittedId,
+        'commentId' => $submittedCommentId,
+        'stockistId' => $stockistA,
+        'productId' => $syr,
+        'authorName' => 'Kiran Patel',
+        'productName' => 'Yori Syrup',
+        'snippet' => 'Please check the closing stock once more.',
+    ], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+    $insertNote->execute([$userId, 'announcement_published', json_encode(['announcementId' => $noticeId, 'title' => 'YE26 Submit October figures by 5 November'], JSON_UNESCAPED_UNICODE), $fixtureAt]);
+
+    // The approved capsule is also on Bonus Calc, with an office-only Extra Qty.
+    // Sec. Qty 5.00 and Closing Stock 1.00 match the app. Scheme 10+5, PTS 100.
+    $pdo->prepare(
+        'INSERT INTO bonus_calc_rows (financial_year, sales_employee_id, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    )->execute(['2026-27', $employeeId, $fixtureAt, $fixtureAt]);
+    $pdo->prepare(
+        'INSERT INTO bonus_calc_lines (
+            financial_year, sales_employee_id, month, stockist_id, product_id,
+            product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
+            sec_qty, extra_qty, closing_stock, created_at, updated_at
+        ) VALUES (?, ?, 10, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        '2026-27', $employeeId, $stockistA, $cap,
+        'Yori Capsule', '10x10', '150.00', '110.00', '100.00', '10+5', '100.00',
+        '5.00', '2.00', '1.00', $fixtureAt, $fixtureAt,
+    ]);
+
+    $pdo->prepare(
+        'INSERT INTO app_profile_change_requests (sales_employee_id, user_id, status, fields, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $employeeId,
+        $userId,
+        'pending',
+        json_encode(['phone' => ['from' => '9000000022', 'to' => '9876543210']], JSON_UNESCAPED_UNICODE),
+        $fixtureAt,
+        $fixtureAt,
+    ]);
+
+    $pdo->prepare(
+        'INSERT INTO app_notification_preferences (user_id, category, push_enabled, updated_at) VALUES (?, ?, 0, ?)'
+    )->execute([$userId, 'entries', $fixtureAt]);
+
+    $pdo->prepare(
+        'INSERT INTO api_tokens (user_id, name, token_hash, token_prefix, expires_at, last_used_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )->execute([
+        $userId,
+        'Office tablet',
+        hash('sha256', 'ye26-office-tablet-fixture'),
+        'ylt_tab',
+        '2027-06-01 00:00:00',
+        $fixtureAt,
+        $fixtureAt,
+    ]);
 
     fwrite(STDOUT, "Seeded YE-26 mobile fixture in {$database}.\n");
     fwrite(STDOUT, 'Login: ' . YE26_EMAIL . " (must change password on first sign-in)\n");

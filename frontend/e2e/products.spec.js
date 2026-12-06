@@ -110,8 +110,10 @@ test('product list adds a product with type and group, filters it and blocks del
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(table.locator('tbody tr')).toContainText('Name Only')
   await clearOption(filters, 'Product Type')
-  await filters.getByRole('searchbox').fill('yc-1')
-  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table.getByRole('row', { name: /Yori Cap/ })).toBeVisible()
+  await filters.getByRole('searchbox').fill('YC-10')
+  await expect(table.getByRole('row', { name: /Yori Cap/ })).toBeVisible()
+  await expect(table.getByRole('row', { name: /Name Only/ })).toHaveCount(0)
   await expect(filters.getByRole('button', { name: 'Export CSV' })).toBeEnabled()
 
   // A group used by a product cannot be deleted.

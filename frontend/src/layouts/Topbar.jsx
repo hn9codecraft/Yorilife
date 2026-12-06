@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import useAuth from '../auth/useAuth.js'
 import GlobalSearch from '../components/GlobalSearch.jsx'
+import NotificationBell from '../components/NotificationBell.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 
 /**
  * Sticky top bar: sidebar toggle on the left, global search in the center,
- * notification placeholder and account menu on the right.
+ * notification bell and account menu on the right.
  */
 export default function Topbar({ sidebarId, toggleRef, toggleLabel, toggleExpanded, onToggle }) {
   const { user, logout } = useAuth()
@@ -39,15 +40,7 @@ export default function Topbar({ sidebarId, toggleRef, toggleLabel, toggleExpand
 
         <div className="app-header__actions">
           <ThemeToggle />
-          <button
-            type="button"
-            className="btn btn-outline-secondary btn-icon"
-            aria-disabled="true"
-            aria-label="Notifications (coming soon)"
-            title="Notifications (coming soon)"
-          >
-            <i className="bi bi-bell" aria-hidden="true" />
-          </button>
+          <NotificationBell />
 
           <div className="dropdown">
             <button

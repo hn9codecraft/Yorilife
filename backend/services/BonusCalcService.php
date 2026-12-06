@@ -122,8 +122,7 @@ final class BonusCalcService
                 ['employeeId' => 'That employee already has bonus figures for this financial year. Add them on their own row.']
             );
         }
-        // Reassignment moves the saved lines as they are (no quantity or rate changes), so it is
-        // allowed whatever the month locks say: the entry lock only stops adding or editing figures.
+        // Reassignment moves the saved lines as they are (no quantity or rate changes).
 
         $fromId = (int) $current['sales_employee_id'];
         $fromLabel = $this->rowLabel($current);
@@ -216,15 +215,7 @@ final class BonusCalcService
     public function saveMonth(string $yearInput, int $employeeId, string $monthInput, array $input, ?array $actor = null): array
     {
         [$year, $month, $employee] = $this->sheetKey($yearInput, $employeeId, $monthInput);
-        // Entries close after the cutoff day of the next month, for every role (Super Admin too).
-        if (MonthClock::isEntryLocked($year, $month)) {
-            $label = BonusCalcMath::MONTHS[$month] . ' ' . substr(MonthClock::monthStart($year, $month), 0, 4);
-            throw new HttpException(
-                409,
-                'month_locked',
-                $label . ' is locked: entries closed after ' . MonthClock::dateLabel(MonthClock::entryDeadline($year, $month)) . '. Figures can no longer be added or changed.'
-            );
-        }
+        // No entry lock: any month can be saved at any time (rates stay month-end locked).
         $parsed = $this->parseLines($input);
         $existing = $this->indexLines($this->records->linesForMonth($year, $employeeId, $month));
         $allowedStockists = $this->allowedStockists($employeeId, $existing);
@@ -268,7 +259,9 @@ final class BonusCalcService
 
         $label = $this->employeeLabel($employee) . ' · ' . BonusCalcMath::MONTHS[$month] . ' ' . $year;
         $changed = 0;
-        $this->records->transaction(function () use ($parsed, $existing, $products, $year, $employeeId, $month, $label, $actor, &$changed): void {
+        $officeEdits = [];
+        $this->records->transaction(function () use ($parsed, $products, $year, $employeeId, $month, $label, &$changed, &$officeEdits): void {
+            $existing = $this->indexLines($this->records->linesForMonthForUpdate($year, $employeeId, $month));
             foreach ($parsed as $line) {
                 $slot = $existing[$line['stockistId']][$line['productId']] ?? null;
                 // A typed value that is not sent again keeps what is stored.
@@ -281,6 +274,11 @@ final class BonusCalcService
                 $allEmpty = $sheet['sec_qty'] === null && $sheet['extra_qty'] === null && $sheet['closing_stock'] === null;
                 if ($allEmpty) {
                     if ($slot !== null) {
+                        $officeEdits[] = [
+                            $year, $employeeId, $month, $line['stockistId'], $line['productId'],
+                            $this->nullableMoney($slot['sec_qty'] ?? null), null,
+                            $this->nullableMoney($slot['closing_stock'] ?? null), null,
+                        ];
                         $this->forgetLine($slot, $label);
                         $changed++;
                     }
@@ -331,18 +329,10 @@ final class BonusCalcService
                     'closing_stock' => $sheet['closing_stock'],
                 ]);
                 EntityHistory::recordDiff('bonus_calc_line', (int) $slot['id'], $this->lineLabel($label, (string) ($slot['product_name'] ?: $product['name'])), $before, $after);
-                (new AppSubmissionService())->onOfficeEdit(
-                    $year,
-                    $employeeId,
-                    $month,
-                    $line['stockistId'],
-                    $line['productId'],
-                    $before['Sec. qty'],
-                    $after['Sec. qty'],
-                    $before['Closing stock'],
-                    $after['Closing stock'],
-                    $actor,
-                );
+                $officeEdits[] = [
+                    $year, $employeeId, $month, $line['stockistId'], $line['productId'],
+                    $before['Sec. qty'], $after['Sec. qty'], $before['Closing stock'], $after['Closing stock'],
+                ];
                 $changed++;
             }
             if ($changed > 0) {
@@ -360,6 +350,11 @@ final class BonusCalcService
                 ]);
             }
         });
+        $submissions = new AppSubmissionService();
+        foreach ($officeEdits as $edit) {
+            $edit[] = $actor;
+            $submissions->onOfficeEdit(...$edit);
+        }
 
         return $this->presentMonth($year, $month, $employee, $actor);
     }
@@ -390,41 +385,6 @@ final class BonusCalcService
         }
 
         return $products;
-    }
-
-    /**
-     * Month numbers of the financial year whose ENTRIES are locked (after the cutoff day of the next month).
-     *
-     * @return list<int>
-     */
-    private function lockedMonths(string $year): array
-    {
-        $locked = [];
-        foreach (array_keys(BonusCalcMath::MONTHS) as $month) {
-            if (MonthClock::isEntryLocked($year, (int) $month)) {
-                $locked[] = (int) $month;
-            }
-        }
-
-        return $locked;
-    }
-
-    /**
-     * Months that have ended (rates locked) but still accept entries, with the last day to enter.
-     *
-     * @return list<array{month: int, deadline: string, deadlineLabel: string}>
-     */
-    private function entryOpenMonths(string $year): array
-    {
-        $open = [];
-        foreach (array_keys(BonusCalcMath::MONTHS) as $month) {
-            if (MonthClock::isRateLocked($year, (int) $month) && !MonthClock::isEntryLocked($year, (int) $month)) {
-                $deadline = MonthClock::entryDeadline($year, (int) $month);
-                $open[] = ['month' => (int) $month, 'deadline' => $deadline, 'deadlineLabel' => MonthClock::dateLabel($deadline)];
-            }
-        }
-
-        return $open;
     }
 
     /** Month numbers whose rates are locked (the month has ended). @return list<int> */
@@ -510,11 +470,8 @@ final class BonusCalcService
         return [
             'financialYear' => $year,
             'currentMonth' => MonthClock::key(MonthClock::currentMonth()),
-            // Entry lock (icon on the list) and the rate lock are different: see MonthClock.
-            'lockedMonths' => $this->lockedMonths($year),
+            // Rate lock only (the month has ended). There is no entry lock.
             'rateLockedMonths' => $this->rateLockedMonths($year),
-            'entryOpenMonths' => $this->entryOpenMonths($year),
-            'entryCutoffDay' => MonthClock::ENTRY_CUTOFF_DAY,
             'rateChanges' => array_map(static fn (array $change): array => [
                 'month' => (int) substr($change['monthStart'], 5, 2),
                 'monthKey' => MonthClock::key($change['monthStart']),
@@ -626,11 +583,8 @@ final class BonusCalcService
             'productsLater' => count($everyProduct) - count($offered),
             'monthKey' => MonthClock::key($monthStart),
             'currentMonth' => MonthClock::key(MonthClock::currentMonth()),
-            // locked = entries closed for everyone; rateLocked = the month has ended (rates never change).
-            'locked' => MonthClock::isEntryLocked($year, $month),
+            // rateLocked = the month has ended (rates never change). Quantities are never locked.
             'rateLocked' => MonthClock::isRateLocked($year, $month),
-            'entryDeadline' => MonthClock::entryDeadline($year, $month),
-            'entryDeadlineLabel' => MonthClock::dateLabel(MonthClock::entryDeadline($year, $month)),
             'rateChanges' => $this->monthRateChanges($book, $monthStart, $activeProducts),
         ];
     }

@@ -1,20 +1,18 @@
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
+import { AppIcon } from '../theme/icons.js'
+import { iconSize } from '../theme/iconMap.js'
 import { AppText, useLang } from './ui.js'
-import { colors, familyFor } from '../theme/tokens.js'
+import { familyFor } from '../theme/tokens.js'
+import { useTheme } from '../theme/ThemeContext.js'
 import { useTabBarLayout } from '../theme/layout.js'
+import { headerIconName } from '../theme/headerIcon.js'
 
-const ICONS = {
-  index: 'home-outline',
-  entry: 'create-outline',
-  announcement: 'megaphone-outline',
-  profile: 'person-outline',
-}
 
 const TEST_IDS = {
   index: 'tab-home',
   entry: 'tab-entry',
+  team: 'tab-team',
   announcement: 'tab-announcement',
   profile: 'tab-profile',
 }
@@ -22,11 +20,13 @@ const TEST_IDS = {
 const HREF = {
   index: '/(tabs)',
   entry: '/(tabs)/entry',
+  team: '/(tabs)/team',
   announcement: '/(tabs)/announcement',
   profile: '/(tabs)/profile',
 }
 
-export function AppTabBar({ state, descriptors }) {
+export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
+  const { colors } = useTheme()
   const language = useLang()
   const router = useRouter()
   const { height, paddingBottom, paddingTop } = useTabBarLayout()
@@ -35,12 +35,20 @@ export function AppTabBar({ state, descriptors }) {
   return (
     <View
       testID="tab-bar"
-      style={[styles.bar, { height, paddingBottom, paddingTop }]}
+      style={[styles.bar, {
+        height,
+        paddingBottom,
+        paddingTop,
+        backgroundColor: colors.glass,
+        borderTopColor: colors.glassBorder,
+        ...(Platform.OS === 'web' ? { backdropFilter: 'blur(16px)' } : null),
+      }]}
     >
       {state.routes.map((route, index) => {
-        const focused = state.index === index
         const { options } = descriptors[route.key]
-        const color = focused ? colors.primary : colors.textSubtle
+        if (options.href === null || options.hidden === true || route.name === 'notifications' || route.name === 'bonus') return null
+        const focused = state.index === index
+        const color = focused ? colors.link : colors.navMuted
         const label = options.title ?? route.name
         const onPress = () => {
           if (focused) return
@@ -54,9 +62,18 @@ export function AppTabBar({ state, descriptors }) {
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
             onPress={onPress}
-            style={styles.item}
+            style={[styles.item, focused ? { backgroundColor: colors.primary50, borderColor: colors.primary, borderWidth: 1, borderRadius: 14 } : null]}
           >
-            <Ionicons name={ICONS[route.name] || 'ellipse-outline'} size={22} color={color} />
+            <View>
+              <AppIcon name={headerIconName(route.name)} size={iconSize.tab} color={color} />
+              {route.name === 'index' && unreadCount > 0 ? (
+                <View style={[styles.badge, { backgroundColor: colors.danger }]} accessibilityLabel={`${unreadCount}`}>
+                  <AppText size="xs" weight="semibold" color={colors.textInverse}>
+                    {unreadCount > 9 ? '9+' : String(unreadCount)}
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
             <AppText
               size="xs"
               weight="medium"
@@ -77,9 +94,7 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    backgroundColor: colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
     overflow: 'visible',
   },
   item: {
@@ -88,9 +103,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
     minWidth: 0,
+    marginHorizontal: 2,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
-    lineHeight: 14,
+    lineHeight: 16,
     marginTop: 0,
     marginBottom: 0,
     paddingTop: 0,

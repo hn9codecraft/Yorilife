@@ -24,7 +24,26 @@ final class SalesEmployeeService
         'ABM' => 'ABM - Area Business Manager',
         'BO' => 'BO - Business Officer',
     ];
+    /**
+     * Full designation title for a stored code, without repeating the code.
+     * Labels are stored as "BO - Business Officer". Unknown codes return null.
+     */
+    public static function designationFullName(?string $code): ?string
+    {
+        if ($code === null || $code === '') {
+            return null;
+        }
+        $label = self::DESIGNATIONS[$code] ?? null;
+        if ($label === null) {
+            return null;
+        }
+        $prefix = $code . ' - ';
+        if (str_starts_with($label, $prefix)) {
+            return substr($label, strlen($prefix));
+        }
 
+        return $label;
+    }
     public function __construct(private readonly SalesEmployeeRepository $repository = new SalesEmployeeRepository())
     {
     }
@@ -354,7 +373,7 @@ final class SalesEmployeeService
             }
             if (!isset($above[$code])) {
                 if ($value !== null && $value !== '') {
-                    $errors[$field] = 'This designation is not above the employeeâ€™s designation.';
+                    $errors[$field] = 'This designation is not above the employee’s designation.';
                 }
                 continue;
             }

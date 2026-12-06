@@ -1,26 +1,34 @@
 import { Tabs } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useTranslation } from 'react-i18next'
-import { colors, familyFor, fontSize } from '../../src/theme/tokens.js'
+import { familyFor } from '../../src/theme/tokens.js'
 import { useLang } from '../../src/components/ui.js'
 import { AppTabBar } from '../../src/components/AppTabBar.js'
 import { useTabBarLayout } from '../../src/theme/layout.js'
+import { stackHeaderOptions } from '../../src/theme/chrome.js'
+import { useTheme } from '../../src/theme/ThemeContext.js'
+import { useSession } from '../../src/context/SessionContext.js'
+import { useNotifications } from '../../src/context/NotificationsContext.js'
 
 export default function TabsLayout() {
   const { t } = useTranslation()
+  const { user } = useSession()
+  const managesTeam = Boolean(user?.managesTeam)
+  const { unreadCount } = useNotifications()
+  const { colors } = useTheme()
   const language = useLang()
   const fontFamily = familyFor(language, 'medium')
   const tabBar = useTabBarLayout()
+  const header = stackHeaderOptions(colors, fontFamily)
 
   return (
+    <>
+    <StatusBar style="light" />
     <Tabs
-      tabBar={(props) => <AppTabBar {...props} />}
+      tabBar={(props) => <AppTabBar {...props} unreadCount={unreadCount} />}
       safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.heading,
-        headerTitleStyle: { fontFamily, fontSize: fontSize.lg, color: colors.heading },
-        headerShadowVisible: false,
-        sceneStyle: { backgroundColor: colors.background },
+        ...header,
         tabBarStyle: {
           position: 'absolute',
           left: 0,
@@ -29,12 +37,12 @@ export default function TabsLayout() {
           height: tabBar.height,
           paddingTop: 0,
           paddingBottom: 0,
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
+          backgroundColor: 'transparent',
+          borderTopColor: colors.glassBorder,
           elevation: 0,
         },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSubtle,
+        tabBarActiveTintColor: colors.link,
+        tabBarInactiveTintColor: colors.navMuted,
       }}
     >
       <Tabs.Screen
@@ -52,6 +60,25 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="team"
+        options={{
+          title: t('tabs.team'),
+          headerShown: false,
+          href: managesTeam ? '/(tabs)/team' : null,
+          tabBarTestID: 'tab-team',
+        }}
+      />
+      <Tabs.Screen
+        name="bonus"
+        options={{
+          title: t('bonus.title'),
+          headerShown: false,
+          // Not href: null. This expo-router sends a focused hidden tab back to Home.
+          // AppTabBar skips this route by name, so it still has no tab button.
+          href: '/(tabs)/bonus',
+        }}
+      />
+      <Tabs.Screen
         name="announcement"
         options={{
           title: t('tabs.announcement'),
@@ -66,6 +93,14 @@ export default function TabsLayout() {
           tabBarTestID: 'tab-profile',
         }}
       />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          href: '/notifications',
+          title: t('notify.centre'),
+        }}
+      />
     </Tabs>
+    </>
   )
 }

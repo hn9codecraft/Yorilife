@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
@@ -6,6 +6,8 @@ import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import FormModal from '../../components/FormModal.jsx'
+import Modal from '../../components/Modal.jsx'
+import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
 import ConfirmDialog from '../../components/ConfirmDialog.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
 import {
@@ -14,13 +16,15 @@ import {
   bulkApproveEntries,
   bulkRejectEntries,
   fetchApprovalDetail,
-  productValues,
+  historyEventLabel,
+  historyRoleLabel,
   rejectEntry,
   rollupStatusLabel,
   rollupStatusVariant,
 } from '../../data/appAdmin.js'
 import { formatQuantity } from '../../data/bonusCalc.js'
 import { formatDateTime } from '../../data/selectors.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 function entryIdOf(item) {
   return item?.entry?.id ?? null
@@ -43,10 +47,22 @@ function RowAction({ label, icon, variant, disabled, reason, onClick }) {
   )
 }
 
-function ProductStatus({ item }) {
+function ProductStatus({ item, onOpenHistory }) {
+  const label = rollupStatusLabel(item.status)
+  const badge = <StatusBadge variant={rollupStatusVariant(item.status)}>{label}</StatusBadge>
   return (
     <span className="d-inline-flex flex-wrap gap-1 align-items-center">
-      <StatusBadge variant={rollupStatusVariant(item.status)}>{rollupStatusLabel(item.status)}</StatusBadge>
+      {item.entry?.id ? (
+        <button
+          type="button"
+          className="btn btn-link p-0 border-0 text-decoration-none"
+          title="Show history"
+          aria-label={`${label}. Show history of ${item.product?.name ?? 'this product'}`}
+          onClick={(event) => { event.stopPropagation(); onOpenHistory(item) }}
+        >
+          {badge}
+        </button>
+      ) : badge}
       {item.entry?.isLate && <StatusBadge variant="warning">Late</StatusBadge>}
       {item.entry?.isEscalated && <StatusBadge variant="danger">Escalated</StatusBadge>}
     </span>
@@ -63,14 +79,20 @@ export default function ApprovalDetailPage() {
   const [rejecting, setRejecting] = useState(null)
   const [commenting, setCommenting] = useState(null)
   const [approving, setApproving] = useState(null)
+  const [historyOf, setHistoryOf] = useState(null)
   const [rejectComment, setRejectComment] = useState('')
   const [note, setNote] = useState('')
 
-  async function reload() {
+  const reload = useCallback(async () => {
     const payload = await fetchApprovalDetail(financialYear, employeeId, month)
     setData(payload)
     setError(null)
-  }
+  }, [financialYear, employeeId, month])
+
+  const quietReload = useCallback(() => {
+    reload().catch(() => {})
+  }, [reload])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false
@@ -123,22 +145,11 @@ export default function ApprovalDetailPage() {
       <span>
         <strong>{item.product?.name}</strong>
         <span className="text-muted d-block">{[item.product?.code, item.product?.packagingUnit].filter(Boolean).join(' · ')}</span>
-        <span className="d-block mt-1"><ProductStatus item={item} /></span>
       </span>
     ) },
-    { key: 'secQty', header: 'Sec. Qty', width: 'compact', align: 'end', render: (item) => {
-      const extra = item.extraQty
-      return (
-        <span>
-          {formatQuantity(item.entry?.secQty ?? item.entry?.sec_qty)}
-          {extra ? <span className="text-muted d-block">Extra {formatQuantity(extra)}</span> : null}
-        </span>
-      )
-    } },
+    { key: 'secQty', header: 'Sec. Qty', width: 'compact', align: 'end', render: (item) => formatQuantity(item.entry?.secQty ?? item.entry?.sec_qty) },
     { key: 'closingStock', header: 'Closing', width: 'compact', align: 'end', render: (item) => formatQuantity(item.entry?.closingStock ?? item.entry?.closing_stock) },
-    { key: 'secTotal', header: 'Sec. total', width: 'money', align: 'end', render: (item) => productValues(item).secTotalLabel },
-    { key: 'closingValue', header: 'Cl. value', width: 'money', align: 'end', render: (item) => productValues(item).closingLabel },
-    { key: 'secSales', header: 'Sec. sales', width: 'money', align: 'end', render: (item) => productValues(item).secSalesLabel },
+    { key: 'status', header: 'Status', nowrap: true, render: (item) => <ProductStatus item={item} onOpenHistory={(row) => setHistoryOf({ item: row, stockistName: group.stockist.name })} /> },
     { key: 'actions', header: 'Actions', render: (item) => {
       const id = entryIdOf(item)
       const reason = item.disabledReason
@@ -178,6 +189,16 @@ export default function ApprovalDetailPage() {
       )}
     >
       {error && <div className="alert alert-danger" role="alert"><i className="bi bi-exclamation-octagon-fill" aria-hidden="true" /> {error}</div>}
+      {!loading && data?.counts && (
+        <StatCardGroup label="This month">
+          <StatCard label="Submitted" value={data.counts.submitted ?? 0} tone="info" hint="To approve" />
+          <StatCard label="Approved" value={data.counts.approved ?? 0} tone="success" hint="Products" />
+          <StatCard label="Rejected" value={data.counts.rejected ?? 0} tone="danger" hint="Products" />
+          <StatCard label="Draft" value={data.counts.draft ?? 0} tone="warning" hint="Not submitted" />
+          <StatCard label="Late" value={data.counts.late ?? 0} tone="violet" hint="Past due day" />
+          <StatCard label="Not entered" value={data.counts.missing ?? 0} tone="cyan" hint={`${data.counts.total ?? 0} products in all`} />
+        </StatCardGroup>
+      )}
       {windowInfo && (
         <div className={`alert ${windowInfo.open ? 'alert-info' : 'alert-warning'}`} role="status">
           <i className={`bi ${windowInfo.open ? 'bi-info-circle' : 'bi-lock'}`} aria-hidden="true" /> {windowInfo.label}
@@ -211,23 +232,13 @@ export default function ApprovalDetailPage() {
                 emptyText="No products are assigned for this month."
                 rowKey={(item) => `${group.stockist.id}-${item.product.id}`}
                 fit
+                scroll
+                scrollAfter={0}
                 selection={selection}
                 renderAfterRow={(item) => {
-                  const comments = item.comments ?? []
                   const showReason = Boolean(item.disabledReason && item.status === 'submitted' && !item.canApprove)
-                  if (comments.length === 0 && !showReason) return null
-                  return (
-                    <div className="stack-sm">
-                      {showReason && <p className="text-muted mb-0">{item.disabledReason}</p>}
-                      {comments.map((comment) => (
-                        <p key={comment.id} className="mb-0">
-                          <strong>{comment.authorName ?? comment.userName ?? 'Office'}</strong>
-                          <span className="text-muted"> · {formatDateTime(comment.createdAt)}</span>
-                          <span className="d-block">{comment.body ?? comment.comment}</span>
-                        </p>
-                      ))}
-                    </div>
-                  )
+                  if (!showReason) return null
+                  return <p className="text-muted mb-0">{item.disabledReason}</p>
                 }}
               />
             </TableCard>
@@ -239,6 +250,38 @@ export default function ApprovalDetailPage() {
           )}
         </>
       )}
+
+      <Modal
+        open={Boolean(historyOf)}
+        onClose={() => setHistoryOf(null)}
+        title={historyOf ? `History · ${historyOf.item.product?.name ?? 'Product'}` : 'History'}
+        footer={<button type="button" className="btn btn-primary" data-bs-dismiss="modal">Close</button>}
+      >
+        {historyOf && (
+          <>
+            <p className="text-muted">
+              {[historyOf.stockistName, `${employee.name ?? 'Employee'} · ${data?.month?.label ?? ''}`].filter(Boolean).join(' · ')}
+            </p>
+            {(historyOf.item.history ?? []).length === 0 ? (
+              <p className="mb-0">No history has been recorded for this product yet.</p>
+            ) : (
+              <ol className="list-unstyled d-flex flex-column gap-3 mb-0">
+                {historyOf.item.history.map((event, index) => (
+                  <li key={`${event.kind}-${event.at}-${index}`} className="border-start border-3 ps-3">
+                    <strong>{historyEventLabel(event)}</strong>
+                    <span className="text-muted"> · {formatDateTime(event.at)}</span>
+                    <span className="d-block">
+                      {event.actorName ?? 'Unknown user'}
+                      {event.actorRole ? ` (${historyRoleLabel(event.actorRole)})` : ''}
+                    </span>
+                    {event.note ? <span className="d-block">{event.kind === 'rejected' ? `Reason: ${event.note}` : event.note}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(approving)}

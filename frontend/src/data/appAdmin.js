@@ -4,14 +4,8 @@ import { closingStockValue, extraValue, secSalesValue, secTotalValue } from '../
 
 export const ROLLUP_STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
-  { value: 'notStarted', label: 'Not started' },
-  { value: 'draft', label: 'Draft' },
+  { value: 'pending', label: 'Pending' },
   { value: 'submitted', label: 'Submitted' },
-  { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'mixed', label: 'Mixed' },
-  { value: 'late', label: 'Late' },
-  { value: 'escalated', label: 'Escalated' },
 ]
 
 export const LOGIN_STATUS_OPTIONS = [
@@ -30,31 +24,44 @@ export const REQUEST_STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
 ]
 
+// App Requests page (App Administration): one page, two request types.
+export const APP_REQUESTS_PATH = '/app-administration/requests'
+export const REQUEST_TYPES = [
+  { value: 'profile', label: 'Profile Requests' },
+  { value: 'password', label: 'Password Resets' },
+]
+
+export function requestTypeOf(value) {
+  return REQUEST_TYPES.some((option) => option.value === value) ? value : 'profile'
+}
+
+export function appRequestsHref(type = 'profile') {
+  return requestTypeOf(type) === 'password' ? `${APP_REQUESTS_PATH}?type=password` : APP_REQUESTS_PATH
+}
+
 export function rollupStatusLabel(status) {
   return ({
-    notStarted: 'Not started',
-    draft: 'Draft',
+    // Two badges only: Pending (not submitted yet) and Submitted.
+    // Older approved or rejected rows still hold submitted figures, so they read as Submitted.
+    pending: 'Pending',
+    notStarted: 'Pending',
+    draft: 'Pending',
     submitted: 'Submitted',
-    approved: 'Approved',
-    rejected: 'Rejected',
-    mixed: 'Mixed',
-    missing: 'Not entered',
-    late: 'Late',
-    escalated: 'Escalated',
+    approved: 'Submitted',
+    rejected: 'Submitted',
+    missing: 'Pending',
   })[status] ?? status ?? '—'
 }
 
 export function rollupStatusVariant(status) {
   return ({
+    pending: 'secondary',
     notStarted: 'secondary',
-    draft: 'info',
+    draft: 'secondary',
     submitted: 'primary',
-    approved: 'success',
-    rejected: 'danger',
-    mixed: 'warning',
+    approved: 'primary',
+    rejected: 'primary',
     missing: 'secondary',
-    late: 'warning',
-    escalated: 'danger',
   })[status] ?? 'secondary'
 }
 
@@ -121,24 +128,9 @@ export function fetchApprovalDetail(financialYear, employeeId, month) {
   return api(`/api/app/admin/employees/${employeeId}/months/${financialYear}/${month}`)
 }
 
-export function approveEntry(id) {
-  return api(`/api/app/admin/entries/${id}/approve`, { method: 'POST', body: {} })
-}
-
-export function rejectEntry(id, comment) {
-  return api(`/api/app/admin/entries/${id}/reject`, { method: 'POST', body: { comment } })
-}
-
-export function bulkApproveEntries(ids) {
-  return api('/api/app/admin/entries/bulk-approve', { method: 'POST', body: { ids } })
-}
-
-export function bulkRejectEntries(ids, comment) {
-  return api('/api/app/admin/entries/bulk-reject', { method: 'POST', body: { ids, comment } })
-}
-
-export function addEntryComment(id, body) {
-  return api(`/api/app/admin/entries/${id}/comments`, { method: 'POST', body: { body } })
+// Super Admin only, and only for submitted products. Updates Bonus Calc and notifies the employee and manager.
+export function editEntry(id, { secQty, closingStock }) {
+  return api(`/api/app/admin/entries/${id}`, { method: 'PATCH', body: { secQty, closingStock } })
 }
 
 export function fetchProfileRequests(status = 'pending') {
@@ -178,6 +170,8 @@ export function maskSecret(value) {
   return '•'.repeat(Math.max(8, String(value).length))
 }
 
+// App Approvals is one screen: this link opens that month with the employee's pop-up open
+// (on that stockist's tab when stockistId is given).
 export function approvalDetailPath(row) {
-  return `/app-administration/approvals/${row.financialYear}/${row.employeeId}/${row.month}`
+  return `/app-administration/approvals${toQuery({ financialYear: row.financialYear, employeeId: row.employeeId, month: row.month, stockistId: row.stockistId })}`
 }

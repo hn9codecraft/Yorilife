@@ -15,8 +15,8 @@ use App\Services\BonusCalcMath;
  * (bonus_calc_rows.deleted_at IS NULL). On top of that, lines for a
  * soft-deleted employee or a soft-deleted product are left out, so a record
  * deleted anywhere in the app disappears from the Dashboard straight away.
- * Stockists have no soft delete (a delete removes the row), so every stockist
- * row is live.
+ * Soft-deleted stockists are still joined, so their saved Bonus Calc lines
+ * stay in Dashboard totals. The Stockists list and licence alerts hide them.
  *
  * Totals match the month sheet: Sec. Qty, Sec. Sales Value (BonusCalcMath),
  * Closing Stock Value (closing stock × PTS), and active stockists with
@@ -228,11 +228,11 @@ final class DashboardRepository extends Repository
             $params[] = $filters['employeeId'];
         }
         if ($filters['stateId'] !== null) {
-            $where[] = 'e.location_id = ?';
+            $where[] = 'EXISTS (SELECT 1 FROM sales_employee_states ses WHERE ses.employee_id = e.id AND ses.location_id = ?)';
             $params[] = $filters['stateId'];
         }
         if ($filters['headquartersId'] !== null) {
-            $where[] = 'e.location_headquarters_id = ?';
+            $where[] = 'EXISTS (SELECT 1 FROM sales_employee_headquarters seh WHERE seh.employee_id = e.id AND seh.location_headquarters_id = ?)';
             $params[] = $filters['headquartersId'];
         }
         $row = $this->one(

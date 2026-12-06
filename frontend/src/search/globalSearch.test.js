@@ -30,11 +30,10 @@ test('page search stays in menu order and caps the list', () => {
   assert.equal(searchPages('application details', allow).length, 0)
   assert.equal(searchPages('sales entry', allow).length, 0)
   assert.equal(searchPages('submission status', allow).length, 0)
-  assert.equal(searchPages('app administration', allow).length, 4)
+  assert.equal(searchPages('app administration', allow).length, 3)
   assert.deepEqual(searchPages('app administration', allow).map((item) => item.path), [
     '/app-administration/approvals',
-    '/app-administration/profile-requests',
-    '/app-administration/password-resets',
+    '/app-administration/requests',
     '/app-administration/app-users',
   ])
 })

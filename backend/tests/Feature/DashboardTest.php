@@ -215,6 +215,49 @@ final class DashboardTest extends FeatureTestCase
         self::assertSame(['sales', 'counts', 'alerts'], array_keys($adminData['sections']));
     }
 
+    public function testActiveEmployeeFilterUsesStateAndHeadquartersLinks(): void
+    {
+        $admin = $this->signedInAs('admin', 'dash-place@example.test');
+        $year = $this->previousFinancialYear();
+        $states = $admin->request('GET', '/api/locations')['body']['data']['locations'];
+        self::assertGreaterThan(1, count($states));
+        $stateId = (int) $states[0]['id'];
+        $otherState = (int) $states[1]['id'];
+        $createdHq = $admin->request('POST', '/api/location-headquarters', [
+            'locationId' => $stateId,
+            'name' => 'Rajkot',
+            'code' => 'RK',
+        ]);
+        self::assertSame(201, $createdHq['status'], $createdHq['raw']);
+        $hqId = null;
+        foreach ($createdHq['body']['data']['locations'] as $location) {
+            foreach ($location['headquarters'] as $office) {
+                if ($office['name'] === 'Rajkot') {
+                    $hqId = (int) $office['id'];
+                }
+            }
+        }
+        self::assertNotNull($hqId);
+        $employee = $admin->request('POST', '/api/sales-employees', [
+            'firstName' => 'Lata',
+            'lastName' => 'Joshi',
+            'employeeCode' => 'EMP-PLACE',
+            'locationIds' => [$stateId],
+            'locationHeadquartersIds' => [$hqId],
+        ]);
+        self::assertSame(201, $employee['status'], $employee['raw']);
+        $id = (int) $employee['body']['data']['employee']['id'];
+        self::assertSame(201, $admin->request('POST', '/api/bonus-calc/rows', [
+            'financialYear' => $year,
+            'employeeIds' => [$id],
+        ])['status']);
+
+        self::assertSame(1, $this->dashboard($admin, $year)['sections']['sales']['kpis']['activeEmployees']);
+        self::assertSame(1, $this->dashboard($admin, $year, ['stateId' => (string) $stateId])['sections']['sales']['kpis']['activeEmployees']);
+        self::assertSame(1, $this->dashboard($admin, $year, ['headquartersId' => (string) $hqId])['sections']['sales']['kpis']['activeEmployees']);
+        self::assertSame(0, $this->dashboard($admin, $year, ['stateId' => (string) $otherState])['sections']['sales']['kpis']['activeEmployees']);
+    }
+
     /** The financial year before the current one, e.g. 2025-26 while it is 2026-27. */
     private function previousFinancialYear(): string
     {

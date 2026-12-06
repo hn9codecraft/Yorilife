@@ -300,14 +300,3 @@ export function combineProductLines(stockists = []) {
     return row
   })
 }
-
-/** "Entry open till 15 Dec 2026": a month that has ended but still accepts entries. */
-export function entryOpenText(deadlineLabel) {
-  return deadlineLabel ? `Entry open till ${deadlineLabel}` : ''
-}
-
-/** Why a month is read-only: entries closed after its deadline (rates never change either). */
-export function lockedMonthText(monthLabel, deadlineLabel) {
-  const month = monthLabel || 'This month'
-  return deadlineLabel ? `${month} is locked: entries closed after ${deadlineLabel}.` : `${month} is locked.`
-}

@@ -25,6 +25,13 @@ final class ApiClient
     public ?string $today = self::TODAY;
 
     /**
+     * Feature-test hook for the app submit deadline (X-Test-Submit-Deadline).
+     * "off", or a day number 1-28 that turns the switch on. Null leaves the
+     * shipped config (switch off). Honoured only when APP_ENV=testing.
+     */
+    public ?string $submitDeadline = null;
+
+    /**
      * @param array<string, mixed>|string|null $body array = JSON, string = raw body
      * @param array<string, string> $headers
      * @return array{status: int, headers: array<string, string>, body: array<string, mixed>|null, raw: string}
@@ -45,6 +52,9 @@ final class ApiClient
         }
         if ($this->today !== null && !array_key_exists('X-Test-Today', $headers)) {
             $sendHeaders[] = 'X-Test-Today: ' . $this->today;
+        }
+        if ($this->submitDeadline !== null && !array_key_exists('X-Test-Submit-Deadline', $headers)) {
+            $sendHeaders[] = 'X-Test-Submit-Deadline: ' . $this->submitDeadline;
         }
         foreach ($headers as $name => $value) {
             $sendHeaders[] = "{$name}: {$value}";

@@ -8,9 +8,10 @@ use App\Repositories\SalesEmployeeRepository;
 use App\Repositories\UserRepository;
 
 /**
- * Approver = nearest filled designation above the employee. If that person
+ * Manager lookup for the Yorilife Team app (there is no approval step).
+ * resolve() = nearest filled designation above the employee. If that person
  * has left or their login is missing/disabled/locked, walk further up. If
- * none remain, Super Admin is the fallback.
+ * none remain, kind is "super_admin" (used for comment notices).
  *
  * Managers may view the full downward team, including skip-level reports.
  */
@@ -64,24 +65,6 @@ final class AppApprover
             'user' => $supers[0] ?? null,
             'users' => $supers,
         ];
-    }
-
-    /** Whether $actor may approve this employee's submissions (or is Super Admin / has app.admin). */
-    public function canApprove(array $actor, int $employeeId, bool $escalated = false): bool
-    {
-        if (($actor['status'] ?? '') !== 'active') {
-            return false;
-        }
-        if (Authorization::can($actor, 'app.admin') || ($actor['role_slug'] ?? '') === 'super_admin') {
-            return true;
-        }
-        if ($escalated) {
-            return false;
-        }
-        $resolved = $this->resolve($employeeId);
-        $approverId = isset($resolved['user']['id']) ? (int) $resolved['user']['id'] : 0;
-
-        return $approverId > 0 && $approverId === (int) $actor['id'];
     }
 
     /**

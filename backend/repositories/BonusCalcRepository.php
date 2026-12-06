@@ -122,6 +122,62 @@ final class BonusCalcRepository extends Repository
         return $lines;
     }
 
+    /**
+     * Sec. Qty and Closing Stock summed per employee and calendar month across
+     * every stockist and product of the financial year. NULL counts as 0. Values
+     * are whole hundredths (cents-style integers) so adding them stays exact.
+     *
+     * @param list<int> $employeeIds
+     * @return array<int, array<int, array{sec: int, closing: int}>> employee id => calendar month => totals
+     */
+    public function monthlyQtyTotals(string $year, array $employeeIds): array
+    {
+        $employeeIds = array_values(array_filter(array_map('intval', $employeeIds), static fn (int $id): bool => $id > 0));
+        if ($employeeIds === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($employeeIds), '?'));
+        $rows = $this->many(
+            "SELECT sales_employee_id, month,
+                    COALESCE(SUM(sec_qty), 0) AS sec_qty,
+                    COALESCE(SUM(closing_stock), 0) AS closing_stock
+             FROM bonus_calc_lines
+             WHERE financial_year = ? AND sales_employee_id IN ($marks)
+             GROUP BY sales_employee_id, month",
+            [$year, ...$employeeIds],
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(int) $row['sales_employee_id']][(int) $row['month']] = [
+                'sec' => (int) round((float) $row['sec_qty'] * 100),
+                'closing' => (int) round((float) $row['closing_stock'] * 100),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Which of these employees have at least one Bonus Calc line in the year.
+     *
+     * @param list<int> $employeeIds
+     * @return list<int>
+     */
+    public function employeeIdsWithLines(string $year, array $employeeIds): array
+    {
+        $employeeIds = array_values(array_filter(array_map('intval', $employeeIds), static fn (int $id): bool => $id > 0));
+        if ($employeeIds === []) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($employeeIds), '?'));
+        $rows = $this->many(
+            "SELECT DISTINCT sales_employee_id FROM bonus_calc_lines WHERE financial_year = ? AND sales_employee_id IN ($marks)",
+            [$year, ...$employeeIds],
+        );
+
+        return array_map(static fn (array $row): int => (int) $row['sales_employee_id'], $rows);
+    }
+
     /** Active Sales Office employees for the picker. @return list<array<string, mixed>> */
     public function activeEmployees(): array
     {
@@ -152,7 +208,7 @@ final class BonusCalcRepository extends Repository
             'SELECT ' . self::STOCKIST_SELECT . '
              FROM stockists s
              LEFT JOIN location_headquarters lh ON lh.id = s.location_headquarters_id
-             WHERE s.assigned_employee_id = ?
+             WHERE s.assigned_employee_id = ? AND s.deleted_at IS NULL
              ORDER BY s.name, s.code, s.id',
             [$employeeId]
         );
@@ -239,14 +295,27 @@ final class BonusCalcRepository extends Repository
     /** @return list<array<string, mixed>> */
     public function linesForMonth(string $year, int $employeeId, int $month): array
     {
-        return $this->many(
-            'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
+        return $this->linesForMonthQuery($year, $employeeId, $month, false);
+    }
+
+    /** Same rows as linesForMonth, locked until the current transaction commits. */
+    public function linesForMonthForUpdate(string $year, int $employeeId, int $month): array
+    {
+        return $this->linesForMonthQuery($year, $employeeId, $month, true);
+    }
+
+    private function linesForMonthQuery(string $year, int $employeeId, int $month, bool $lock): array
+    {
+        $sql = 'SELECT id, financial_year, sales_employee_id, month, stockist_id, product_id,
                     product_name, packaging_unit, mrp, ptr, pts, scheme, net_rate,
                     sec_qty, extra_qty, closing_stock
              FROM bonus_calc_lines
-             WHERE financial_year = ? AND sales_employee_id = ? AND month = ?',
-            [$year, $employeeId, $month]
-        );
+             WHERE financial_year = ? AND sales_employee_id = ? AND month = ?';
+        if ($lock) {
+            $sql .= ' FOR UPDATE';
+        }
+
+        return $this->many($sql, [$year, $employeeId, $month]);
     }
 
     /** @param array<string, mixed> $fields */

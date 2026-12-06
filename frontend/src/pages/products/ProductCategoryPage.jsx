@@ -223,8 +223,11 @@ function ActionHint({ title, children }) {
   useEffect(() => {
     const node = ref.current
     if (!node) return undefined
-    const tip = new Tooltip(node, { title, container: 'body', placement: 'top' })
-    return () => tip.dispose()
+    const tip = new Tooltip(node, { title, container: 'body', placement: 'top', animation: false })
+    return () => {
+      tip._activeTrigger = tip._activeTrigger || {}
+      tip.dispose()
+    }
   }, [title])
   return <span ref={ref} className="table-action" title={title}>{children}</span>
 }

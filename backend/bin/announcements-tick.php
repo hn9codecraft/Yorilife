@@ -7,10 +7,10 @@ declare(strict_types=1);
  *
  *   php bin/announcements-tick.php
  *
- * Publishes scheduled announcements whose time has come and expires published
- * ones past their expiry. Safe to run often; the list and detail APIs also run
- * the same step as a safety net. Nothing is sent: outbox rows wait for the
- * employee app.
+ * Publishes scheduled announcements whose time has come, notifies the app
+ * users who can see them (once per announcement), and expires published ones
+ * past their expiry. Safe to run often; a second run does not notify again.
+ * The list and detail APIs also run the same publish step as a safety net.
  */
 
 use App\Services\AnnouncementService;

@@ -1,45 +1,76 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
-import { StatCard, StatCardGroup } from '../../components/StatCard.jsx'
-import StatusBadge from '../../components/StatusBadge.jsx'
 import SearchableSelect from '../../components/SearchableSelect.jsx'
 import LoadingIndicator from '../../components/LoadingIndicator.jsx'
+import Modal from '../../components/Modal.jsx'
+import ApprovalMonthDetail from './ApprovalMonthDetail.jsx'
 import {
   ROLLUP_STATUS_OPTIONS,
-  approvalDetailPath,
   fetchOverview,
   rollupStatusLabel,
-  rollupStatusVariant,
 } from '../../data/appAdmin.js'
+import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus.js'
 
 const EMPTY_FILTERS = { monthStart: '', status: '', employeeId: '', managerId: '', stockistId: '', headquartersId: '', q: '' }
 
-function badges(row) {
-  return (
-    <span className="d-inline-flex flex-wrap gap-1 align-items-center">
-      <StatusBadge variant={rollupStatusVariant(row.status)}>{rollupStatusLabel(row.status)}</StatusBadge>
-      {row.isLate && <StatusBadge variant="warning">Late</StatusBadge>}
-      {row.isEscalated && <StatusBadge variant="danger">Escalated</StatusBadge>}
-    </span>
-  )
-}
-
 export default function ApprovalsPage() {
-  const navigate = useNavigate()
+  // A link such as ?financialYear=2026-27&employeeId=12&month=11&stockistId=4 (from the bell)
+  // opens that month with that employee's pop-up open (on that stockist's tab when given).
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const linkYear = searchParams.get('financialYear') ?? ''
+  const linkMonth = searchParams.get('month') ?? ''
+  const linkEmployee = searchParams.get('employeeId') ?? ''
+  const linkStockist = searchParams.get('stockistId') ?? ''
+  const linkTarget = () => (linkEmployee && linkYear && linkMonth
+    ? { financialYear: linkYear, employeeId: linkEmployee, month: linkMonth, stockistId: linkStockist || null, name: null, seq: Date.now() }
+    : null)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
+  // The employee whose month is in the pop-up. `dialog` stays set while the pop-up fades out.
+  const [dialog, setDialog] = useState(linkTarget)
+  const [dialogOpen, setDialogOpen] = useState(() => Boolean(linkTarget()))
+  const [dialogName, setDialogName] = useState(null)
+  const [dialogMonthLabel, setDialogMonthLabel] = useState(null)
+  // A new link while this screen is already open (e.g. another bell notice) jumps to that month and row.
+  // The location key changes on every click, so opening the same notice again re-opens its row.
+  const linkKey = `${linkYear}|${linkMonth}|${linkEmployee}|${linkStockist}|${linkEmployee ? location.key : ''}`
+  const [seenLink, setSeenLink] = useState(linkKey)
+  if (seenLink !== linkKey) {
+    setSeenLink(linkKey)
+    setFilters(EMPTY_FILTERS)
+    const target = linkTarget()
+    if (target) {
+      setDialog(target)
+      setDialogName(null)
+      setDialogMonthLabel(null)
+      setDialogOpen(true)
+    }
+  }
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  const quietReload = useCallback(() => {
+    const { monthStart, status, employeeId, managerId, stockistId, headquartersId } = filters
+    fetchOverview({ monthStart, status, employeeId, managerId, stockistId, headquartersId })
+      .then((payload) => {
+        setData(payload)
+        setError(null)
+      })
+      .catch(() => {})
+  }, [filters.monthStart, filters.status, filters.employeeId, filters.managerId, filters.stockistId, filters.headquartersId])
+  useRefreshOnFocus(quietReload)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     const { q, ...query } = filters
-    fetchOverview(query)
+    const linked = !query.monthStart && linkYear && linkMonth ? { financialYear: linkYear, month: linkMonth } : {}
+    fetchOverview({ ...query, ...linked })
       .then((payload) => {
         if (cancelled) return
         setData(payload)
@@ -55,10 +86,9 @@ export default function ApprovalsPage() {
         if (!cancelled) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [filters.monthStart, filters.status, filters.employeeId, filters.managerId, filters.stockistId, filters.headquartersId])
+  }, [filters.monthStart, filters.status, filters.employeeId, filters.managerId, filters.stockistId, filters.headquartersId, linkYear, linkMonth])
 
   const options = data?.options ?? { months: [], employees: [], managers: [], stockists: [], headquarters: [] }
-  const counts = data?.counts ?? {}
   const rows = useMemo(() => {
     const list = data?.employees ?? []
     const q = filters.q.trim().toLowerCase()
@@ -77,6 +107,24 @@ export default function ApprovalsPage() {
   const monthLabel = options.months.find((item) => item.monthStart === (filters.monthStart || data?.month?.monthStart))?.label
     ?? data?.month?.label
 
+  const openDialog = (row) => {
+    setDialog({ financialYear: row.financialYear, employeeId: row.employeeId, month: row.month, stockistId: null, name: row.employeeName, seq: Date.now() })
+    setDialogName(row.employeeName)
+    setDialogMonthLabel(null)
+    setDialogOpen(true)
+  }
+  const closeDialog = useCallback(() => setDialogOpen(false), [])
+  const onDialogLoaded = useCallback((payload) => {
+    const name = payload?.employee?.name ?? payload?.employee?.fullName
+    if (name) setDialogName(name)
+    if (payload?.month?.label) setDialogMonthLabel(payload.month.label)
+  }, [])
+  const dialogMonth = dialog
+    ? (dialogMonthLabel ?? options.months.find((item) => String(item.financialYear) === String(dialog.financialYear) && String(item.month) === String(dialog.month))?.label
+      ?? (String(data?.month?.financialYear) === String(dialog.financialYear) && String(data?.month?.month) === String(dialog.month) ? data?.month?.label : null))
+    : null
+  const dialogTitle = [dialogName || dialog?.name || 'Employee', dialogMonth].filter(Boolean).join(' · ')
+
   const columns = [
     { key: 'employeeName', header: 'Employee', sticky: 'start', render: (row) => (
       <span>
@@ -84,10 +132,21 @@ export default function ApprovalsPage() {
         <span className="text-muted d-block">{[row.employeeCode, row.designation].filter(Boolean).join(' · ')}</span>
       </span>
     ) },
-    { key: 'managers', header: 'Manager', truncate: true, render: (row) => (row.managers ?? []).map((item) => item.name).filter(Boolean).join(', ') || '—' },
-    { key: 'stockists', header: 'Stockists', truncate: true, render: (row) => (row.stockists ?? []).map((item) => item.name).filter(Boolean).join(', ') || '—' },
-    { key: 'progress', header: 'Progress', width: 'compact', align: 'end', render: (row) => `${row.filledCount}/${row.slotCount}` },
-    { key: 'status', header: 'Status', nowrap: true, render: badges },
+    { key: 'submitted', header: 'Submitted', width: 'compact', align: 'end', nowrap: true, render: (row) => row.counts?.submitted ?? 0 },
+    { key: 'pending', header: 'Pending', width: 'compact', align: 'end', nowrap: true, render: (row) => row.counts?.pending ?? 0 },
+    { key: 'actions', header: 'Actions', sticky: 'end', render: (row) => (
+      <div className="table-actions">
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-primary"
+          aria-haspopup="dialog"
+          aria-label={`View ${row.employeeName}`}
+          onClick={(event) => { event.stopPropagation(); openDialog(row) }}
+        >
+          <i className="bi bi-eye" aria-hidden="true" /> View
+        </button>
+      </div>
+    ) },
   ]
 
   return (
@@ -97,15 +156,6 @@ export default function ApprovalsPage() {
           <i className="bi bi-exclamation-octagon-fill" aria-hidden="true" /> {error}
         </div>
       )}
-      <StatCardGroup label="This month">
-        <StatCard label="Employees" value={counts.employees ?? 0} tone="primary" hint="In the queue" />
-        <StatCard label="Submitted" value={counts.productSubmitted ?? 0} tone="info" hint="To approve" />
-        <StatCard label="Approved" value={counts.productApproved ?? 0} tone="success" hint="Products" />
-        <StatCard label="Rejected" value={counts.productRejected ?? 0} tone="danger" hint="Products" />
-        <StatCard label="Draft" value={counts.productDraft ?? 0} tone="warning" hint="Not submitted" />
-        <StatCard label="Late" value={counts.late ?? 0} tone="warning" hint={counts.escalated ? `${counts.escalated} escalated` : 'Past due day'} />
-      </StatCardGroup>
-
       <TableCard title={monthLabel ? `Approvals · ${monthLabel}` : 'Approvals'} count={rows.length}>
         <FilterBar
           search={{ value: filters.q, onChange: (value) => setFilters((c) => ({ ...c, q: value })), label: 'Search employees', placeholder: 'Search by name or code' }}
@@ -140,11 +190,24 @@ export default function ApprovalsPage() {
             emptyText="No employees match these filters."
             emptyHint="Try a different month or clear the filters."
             emptyIcon="bi-clipboard-check"
-            onRowClick={(row) => navigate(approvalDetailPath(row))}
+            onRowClick={openDialog}
             rowKey={(row) => `${row.employeeId}-${row.monthStart}`}
           />
         )}
       </TableCard>
+      <Modal open={dialogOpen} onClose={closeDialog} title={dialogTitle} size="xl">
+        {dialog && (
+          <ApprovalMonthDetail
+            key={`${dialog.employeeId}-${dialog.seq}`}
+            financialYear={dialog.financialYear}
+            employeeId={dialog.employeeId}
+            month={dialog.month}
+            initialStockistId={dialog.stockistId}
+            onChanged={quietReload}
+            onLoaded={onDialogLoaded}
+          />
+        )}
+      </Modal>
     </PageShell>
   )
 }

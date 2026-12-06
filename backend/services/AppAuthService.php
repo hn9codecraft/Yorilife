@@ -113,7 +113,17 @@ final class AppAuthService
 
     public function logout(array $user, string $plainToken): void
     {
+        $tokenId = null;
+        if ($plainToken !== '' && str_starts_with($plainToken, 'ylt_')) {
+            $row = (new \App\Repositories\ApiTokenRepository())->findByHash(hash('sha256', $plainToken));
+            if ($row !== null && (int) $row['user_id'] === (int) $user['id']) {
+                $tokenId = (int) $row['id'];
+            }
+        }
         $this->tokens->revokePlain($plainToken, (int) $user['id']);
+        if ($tokenId !== null) {
+            $this->notifications->revokePushTokensForApiToken((int) $user['id'], $tokenId, UtcTime::now());
+        }
         AuditLogger::record([
             'module' => 'app',
             'action' => 'logout',
@@ -130,8 +140,10 @@ final class AppAuthService
         if ($id < 1) {
             throw HttpException::validation(['tokenId' => 'Choose a device to sign out.']);
         }
+        $result = $this->tokens->revoke($user, $id);
+        $this->notifications->revokePushTokensForApiToken((int) $user['id'], $id, UtcTime::now());
 
-        return $this->tokens->revoke($user, $id);
+        return $result;
     }
 
     /** @return array<string, mixed> */
@@ -196,7 +208,7 @@ final class AppAuthService
         }
         $identifierHash = hash('sha256', 'mobile-reset:' . $email);
         $this->guardAgainstBruteForce($identifierHash, $ip);
-        $this->attempts->record($identifierHash, $ip, true);
+        $this->attempts->record($identifierHash, $ip, false);
 
         $user = $this->users->findByEmail($email);
         $userId = null;
@@ -247,9 +259,53 @@ final class AppAuthService
                 'phone' => $employee['phone'] ?? null,
                 'email' => $employee['email'] ?? null,
                 'designation' => $employee['designation'] ?? null,
+                'designationName' => SalesEmployeeService::designationFullName(isset($employee['designation']) ? (string) $employee['designation'] : null),
                 'hasPhoto' => !empty($employee['photo_path']),
             ],
+            'managesTeam' => $this->managesTeam($employee),
         ];
+    }
+
+    /**
+     * Active device tokens for this login. The plaintext token is never returned.
+     *
+     * @param array<string, mixed> $user
+     * @return list<array<string, mixed>>
+     */
+    public function devices(array $user, ?int $currentTokenId): array
+    {
+        $now = UtcTime::now();
+        $devices = [];
+        foreach ((new ApiTokenService())->list($user) as $row) {
+            if (($row['revokedAt'] ?? null) !== null) {
+                continue;
+            }
+            $expires = isset($row['expiresAt']) && is_string($row['expiresAt']) ? $row['expiresAt'] : '';
+            if ($expires !== '' && $expires <= UtcTime::iso($now)) {
+                continue;
+            }
+            $devices[] = [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+                'lastUsedAt' => $row['lastUsedAt'] ?? null,
+                'createdAt' => $row['createdAt'] ?? null,
+                'expiresAt' => $row['expiresAt'] ?? null,
+                'current' => $currentTokenId !== null && (int) $row['id'] === $currentTokenId,
+            ];
+        }
+
+        return $devices;
+    }
+
+    /** @param array<string, mixed> $employee */
+    private function managesTeam(array $employee): bool
+    {
+        $employeeId = (int) ($employee['id'] ?? 0);
+        if ($employeeId < 1) {
+            return false;
+        }
+
+        return (new AppApprover())->downwardTeamIds($employeeId) !== [];
     }
 
     private function deviceName(mixed $raw): string

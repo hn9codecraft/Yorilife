@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/icon.png",
       "backgroundColor": "#0e1419",
@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.yorilife.team",
-      "userInterfaceStyle": "dark",
+      "userInterfaceStyle": "automatic",
       "adaptiveIcon": {
         "backgroundColor": "#0e1419",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -52,7 +52,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Yorilife Team uses your photo to update your profile picture."
+          "photosPermission": "Yorilife Team uses your photo to update your profile picture.",
+          "cameraPermission": "Yorilife Team uses the camera to take your profile picture."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1a7f81"
         }
       ]
     ],

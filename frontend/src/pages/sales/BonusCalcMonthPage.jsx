@@ -17,18 +17,16 @@ import useRouteMeta from '../../hooks/useRouteMeta.js'
 import { api } from '../../api/client.js'
 import { formatMoney } from '../../data/productList.js'
 import { monthKeyLabel, rateChangeSummary } from '../../data/productRates.js'
-import { closingStockValue, extraValue, secSalesValue, secTotalValue, sheetValueTotals } from '../../utils/bonus.js'
+import { rowSheetValue, sheetValueTotals } from '../../utils/bonus.js'
 import {
   MONTH_CSV,
   MONTHS,
   fyMonthLabel,
   SHEET_FIELDS,
   combineProductLines,
-  entryOpenText,
   filterLines,
   formatQuantity,
   isFinancialYear,
-  lockedMonthText,
   monthCsvRecord,
   normalizeQuantity,
   quantityError,
@@ -163,11 +161,9 @@ export default function BonusCalcMonthPage() {
   const activeTab = isAll ? 'all' : tab
   const picked = useMemo(() => (isAll ? view : [activeStockist]), [isAll, view, activeStockist])
   const combined = useMemo(() => combineProductLines(picked), [picked])
-  // Entries close after the cutoff day of the next month, for every role (Super Admin too). A month that has
-  // ended but is not locked yet stays editable: its saved rates are fixed, but quantities can still be entered.
-  const locked = Boolean(sheet?.locked)
-  const entryOpenTill = !locked && sheet?.rateLocked ? entryOpenText(sheet.entryDeadlineLabel) : ''
-  const editable = Boolean(activeStockist && canManage && !locked)
+  // No month lock: a stockist tab can always be edited by anyone who can manage Bonus Calc.
+  // A month that has ended keeps its saved rates; only quantities change.
+  const editable = Boolean(activeStockist && canManage)
   const tableRows = editable ? activeStockist.shown : filterLines(combined, query)
   const productCount = combined.length
   // Totals add up each stockist's own lines, so All stockists is exactly the sum of the stockist tabs (no cent lost to rounding a combined quantity).
@@ -183,8 +179,6 @@ export default function BonusCalcMonthPage() {
       <>
         {employee.name}
         {employee.employeeCode && <> <span className="page-header__title-meta">({employee.employeeCode})</span></>}
-        {locked && <> <StatusTag tone="neutral" title={lockedMonthText(monthMeta?.label, sheet?.entryDeadlineLabel)}><i className="bi bi-lock-fill" aria-hidden="true" /> Locked</StatusTag></>}
-        {entryOpenTill && <> <StatusTag tone="success" title={`${monthMeta?.label} has ended. Quantities can be entered until ${sheet.entryDeadlineLabel}.`}><i className="bi bi-unlock-fill" aria-hidden="true" /> {entryOpenTill}</StatusTag></>}
       </>
     )
     : 'Bonus month'
@@ -330,25 +324,6 @@ export default function BonusCalcMonthPage() {
               hint={`${countLabel(picked.length, 'stockist', 'stockists')} · ${countLabel(productCount, 'product', 'products')}`}
             />
           </ContentSection>
-          {locked && (
-            <div className="alert alert-light" role="status">
-              <i className="bi bi-lock-fill" aria-hidden="true" />
-              <div>
-                <strong>{lockedMonthText(monthMeta?.label, sheet.entryDeadlineLabel)}</strong>
-                {' '}Nobody can add or change figures now, Super Admin included. Saved rates never change.
-              </div>
-            </div>
-          )}
-          {entryOpenTill && (
-            <div className="alert alert-light" role="status">
-              <i className="bi bi-unlock-fill" aria-hidden="true" />
-              <div>
-                <strong>{entryOpenTill}.</strong>
-                {' '}{monthMeta?.label} has ended, so its rates are fixed. Quantities can still be entered until {sheet.entryDeadlineLabel}.
-                {' '}New rates can only start from {monthKeyLabel(sheet.currentMonth)} or later.
-              </div>
-            </div>
-          )}
           {(sheet.rateChanges ?? []).length > 0 && (
             <div className="alert alert-info" role="status">
               <i className="bi bi-tag-fill" aria-hidden="true" />
@@ -385,9 +360,7 @@ export default function BonusCalcMonthPage() {
             <Tabs label="Stockists" tabs={tabs} value={activeTab} onChange={selectTab}>
               {isAll && (
                 <p className="bonus-sheet-note">
-                  {locked
-                    ? 'Figures are the total of all stockists. This month is locked, so stockist tabs are read-only.'
-                    : 'Figures are the total of all stockists. Open a stockist tab to enter values.'}
+                  Figures are the total of all stockists. Open a stockist tab to enter values.
                 </p>
               )}
               {unassigned.length > 0 && (
@@ -505,7 +478,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Sec. Total Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(secTotalValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'secTotalValue')),
   }
 
   const extraValueColumn = {
@@ -513,7 +486,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Extra Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(extraValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'extraValue')),
   }
 
   const secSalesValueColumn = {
@@ -521,7 +494,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Sec. Sales Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(secSalesValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'secSalesValue')),
   }
 
   const closingStockValueColumn = {
@@ -529,7 +502,7 @@ function sheetColumns({ canManage, editable, fieldErrors, setQty }) {
     header: 'Closing Stock Value',
     width: 'money',
     nowrap: true,
-    render: (row) => showMoney(closingStockValue(row)),
+    render: (row) => showMoney(rowSheetValue(row, 'closingStockValue')),
   }
 
   const computedAfter = {

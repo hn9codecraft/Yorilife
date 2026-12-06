@@ -44,7 +44,9 @@ $existing = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 foreach ([
     'app_one_time_secrets' => 'DELETE FROM app_one_time_secrets',
     'app_deadline_events' => 'DELETE FROM app_deadline_events',
+    'app_entry_events' => 'DELETE FROM app_entry_events',
     'app_entry_comments' => 'DELETE FROM app_entry_comments',
+    'app_notification_preferences' => 'DELETE FROM app_notification_preferences',
     'app_notifications' => 'DELETE FROM app_notifications',
     'app_push_tokens' => 'DELETE FROM app_push_tokens',
     'app_password_reset_requests' => 'DELETE FROM app_password_reset_requests',

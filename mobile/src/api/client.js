@@ -1,15 +1,9 @@
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
+import { ApiError } from './apiError.js'
+import { testTodayHeader } from '../entry/clock.js'
 
-export class ApiError extends Error {
-  constructor({ code, message, details, status }) {
-    super(message || 'Something went wrong.')
-    this.name = 'ApiError'
-    this.code = code || 'unknown'
-    this.details = details || {}
-    this.status = status || 0
-  }
-}
+export { ApiError }
 
 function expoLanOrigin() {
   const hostUri = Constants.expoConfig?.hostUri
@@ -45,7 +39,29 @@ async function parseBody(response) {
   }
 }
 
-export async function request(path, { method = 'GET', token, body, formData, headers } = {}) {
+const DEFAULT_TIMEOUT_MS = 20000
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+export async function request(path, options = {}) {
+  try {
+    return await requestOnce(path, options)
+  } catch (error) {
+    const method = options.method || 'GET'
+    const retryable = error instanceof ApiError && (error.code === 'network' || error.code === 'timeout')
+    if (method === 'GET' && retryable && !options.retried) {
+      await delay(400)
+      return request(path, { ...options, retried: true })
+    }
+    throw error
+  }
+}
+
+async function requestOnce(path, { method = 'GET', token, body, formData, headers, timeoutMs } = {}) {
   const url = `${apiOrigin()}${path}`
   const nextHeaders = {
     Accept: 'application/json',
@@ -54,9 +70,9 @@ export async function request(path, { method = 'GET', token, body, formData, hea
   if (token) {
     nextHeaders.Authorization = `Bearer ${token}`
   }
-  const testToday = process.env.EXPO_PUBLIC_TEST_TODAY
-  if (testToday && String(testToday).trim()) {
-    nextHeaders['X-Test-Today'] = String(testToday).trim()
+  const testToday = testTodayHeader()
+  if (testToday) {
+    nextHeaders['X-Test-Today'] = testToday
   }
 
   const init = { method, headers: nextHeaders }
@@ -67,15 +83,24 @@ export async function request(path, { method = 'GET', token, body, formData, hea
     init.body = JSON.stringify(body)
   }
 
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs || DEFAULT_TIMEOUT_MS)
+  init.signal = controller.signal
+
   let response
   try {
     response = await fetch(url, init)
-  } catch {
+  } catch (error) {
+    const aborted = error?.name === 'AbortError'
     throw new ApiError({
-      code: 'network',
-      message: 'Cannot reach the office server. Check your connection and try again.',
+      code: aborted ? 'timeout' : 'network',
+      message: aborted
+        ? 'The office server took too long to answer. Check your connection and try again.'
+        : 'Cannot reach the office server. Check your connection and try again.',
       status: 0,
     })
+  } finally {
+    clearTimeout(timer)
   }
 
   const payload = await parseBody(response)

@@ -1,39 +1,55 @@
 import { useCallback, useState } from 'react'
+import { useRefreshOnActive } from '../../../src/navigation/refreshOnActive.js'
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Card, ErrorBanner, Screen } from '../../../src/components/ui.js'
+import { AppText, Card, ErrorBanner, PageHeader, Screen } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchAnnouncement } from '../../../src/api/app.js'
+import { errorText, isAuthFailure } from '../../../src/api/errors.js'
+import { announcementId } from '../../../src/announcements/route.js'
 import { formatDate } from '../../../src/utils/format.js'
-import { colors, space } from '../../../src/theme/tokens.js'
+import { space } from '../../../src/theme/tokens.js'
+import { useTheme } from '../../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../../src/theme/layout.js'
 
 export default function AnnouncementDetailScreen() {
+  const { colors } = useTheme()
   const { id } = useLocalSearchParams()
+  const noticeId = announcementId(id)
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
-  const { token } = useSession()
+  const { token, expireAndHold } = useSession()
   const language = i18n.resolvedLanguage || 'en'
   const [item, setItem] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
-    if (!token || !id) return
-    setLoading(true)
+  const load = useCallback(async (soft = false) => {
+    if (!token || !noticeId) {
+      setLoading(false)
+      setError(t('announcement.missing'))
+      return
+    }
+    if (!soft) setLoading(true)
     setError('')
     try {
-      setItem(await fetchAnnouncement(token, id))
+      setItem(await fetchAnnouncement(token, noticeId))
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
+      setItem(null)
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
     }
-  }, [token, id, t])
+  }, [token, noticeId, t, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  useRefreshOnActive(load)
 
   return (
     <Screen>
@@ -44,11 +60,16 @@ export default function AnnouncementDetailScreen() {
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}>
             <ErrorBanner message={error} onRetry={load} />
             {item ? (
-              <Card style={{ gap: space[3] }}>
-                <AppText heading size="xl" weight="semibold">{item.title}</AppText>
-                <AppText size="xs" muted>{formatDate(item.publishedAt, language)}</AppText>
-                <AppText>{item.bodyText || item.excerpt || ''}</AppText>
-              </Card>
+              <View testID="announcement-detail" style={{ gap: space[4] }}>
+                <PageHeader title={item.title} subtitle={formatDate(item.publishedAt, language)}>
+                  {item.pinned ? (
+                    <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
+                  ) : null}
+                </PageHeader>
+                <Card style={{ gap: space[3] }}>
+                  <AppText>{item.bodyText || item.excerpt || ''}</AppText>
+                </Card>
+              </View>
             ) : null}
           </ScrollView>
         )}

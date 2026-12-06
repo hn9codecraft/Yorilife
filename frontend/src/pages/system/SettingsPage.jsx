@@ -119,7 +119,7 @@ export default function SettingsPage() {
               )}
             >
               <div className="table-container">
-                <table className="table table-sm mb-0">
+                <table className="table table-hover mb-0">
                   <caption className="visually-hidden">{group.label}</caption>
                   <thead>
                     <tr>
@@ -191,7 +191,7 @@ export default function SettingsPage() {
         {history.status === 'ready' && history.items.length === 0 && <p className="mb-0 text-muted">No changes recorded yet.</p>}
         {history.status === 'ready' && history.items.length > 0 && (
           <div className="table-container">
-            <table className="table table-sm">
+            <table className="table table-hover mb-0">
               <caption className="visually-hidden">Previous values</caption>
               <thead>
                 <tr>

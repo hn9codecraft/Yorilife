@@ -231,7 +231,9 @@ final class AnnouncementService
                 $this->repository->logChange($id, 'scheduled', ['publishAt' => UtcTime::iso($publishAt)], (int) $user['id'], $now);
             });
         } else {
-            $this->goLive($id, (int) $user['id'], $now);
+            if ($this->goLive($id, (int) $user['id'], $now)) {
+                $this->notifyPublished($id);
+            }
         }
 
         return $this->detail($id);
@@ -313,7 +315,11 @@ final class AnnouncementService
         foreach ($this->repository->dueScheduled($now) as $id) {
             if ($this->goLive($id, null, $now)) {
                 $published[] = $id;
+                $this->notifyPublished($id);
             }
+        }
+        foreach ($this->repository->recentlyPublished($now) as $id) {
+            $this->notifyPublished($id);
         }
         $expired = [];
         foreach ($this->repository->dueExpiry($now) as $id) {
@@ -429,6 +435,38 @@ final class AnnouncementService
 
     // ---- Internals ----------------------------------------------------------
 
+    /**
+     * In-app notice for people the phone app can show this announcement to:
+     * every app login when it is company-wide, plus any ERP user named as a
+     * recipient. Safe to call again; the dedupe key is the announcement id.
+     */
+    private function notifyPublished(int $id): void
+    {
+        try {
+            $row = $this->repository->find($id);
+            if ($row === null || ($row['status'] ?? '') !== 'published') {
+                return;
+            }
+            $userIds = [];
+            if ((int) ($row['audience_all'] ?? 0) === 1) {
+                $userIds = (new \App\Repositories\UserRepository())->activeAppUserIds();
+            }
+            foreach ($this->repository->recipients($id) as $person) {
+                if (($person['recipient_type'] ?? '') === 'user') {
+                    $userIds[] = (int) $person['recipient_id'];
+                }
+            }
+            (new AppNotificationService())->notifyMany(
+                $userIds,
+                'announcement_published',
+                ['announcementId' => $id, 'title' => (string) ($row['title'] ?? '')],
+                'announcement:' . $id,
+            );
+        } catch (\Throwable) {
+            // Publish already succeeded. The next tick tries again; the dedupe key stops a second copy.
+        }
+    }
+
     /** Make a scheduled or draft announcement live: freeze recipients and queue outbox events. */
     private function goLive(int $id, ?int $userId, string $now): bool
     {
@@ -440,7 +478,8 @@ final class AnnouncementService
             $current = $this->repository->find($id);
             $people = $this->audience->resolve((bool) $current['audience_all'], $this->repository->rules($id));
             $this->repository->freezeRecipients($id, $people, $now);
-            $fields = ['status' => 'published', 'published_at' => $now, 'publish_at' => $current['publish_at'] ?? $now, 'recipient_count' => count($people)];
+            $linked = $this->repository->linkAppUsersFromEmployees($id, $now);
+            $fields = ['status' => 'published', 'published_at' => $now, 'publish_at' => $current['publish_at'] ?? $now, 'recipient_count' => count($people) + $linked];
             if ($userId !== null) {
                 $fields['published_by'] = $userId;
                 $fields['updated_by'] = $userId;

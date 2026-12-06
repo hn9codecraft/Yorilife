@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppButton, AppText, BrandMark, Screen } from '../src/components/ui.js'
 import { useSession } from '../src/context/SessionContext.js'
 import { changeAppLanguage } from '../src/i18n/index.js'
-import { colors, radius, space } from '../src/theme/tokens.js'
+import { radius, space } from '../src/theme/tokens.js'
+import { useTheme } from '../src/theme/ThemeContext.js'
 
 const OPTIONS = [
   { code: 'en', native: 'nativeEn', label: 'en' },
@@ -15,6 +16,7 @@ const OPTIONS = [
 ]
 
 export default function LanguageScreen() {
+  const { colors } = useTheme()
   const { t } = useTranslation()
   const { language, suggestedLanguage, setLanguage, token, mustChangePassword } = useSession()
   const router = useRouter()
@@ -48,7 +50,11 @@ export default function LanguageScreen() {
                 key={option.code}
                 testID={`language-${option.code}`}
                 onPress={() => onSelect(option.code)}
-                style={[styles.option, active && styles.optionActive]}
+                style={[
+                  styles.option,
+                  { borderColor: colors.border, backgroundColor: colors.glass },
+                  active && { borderColor: colors.primary, backgroundColor: colors.primary50 },
+                ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >
@@ -75,14 +81,8 @@ const styles = StyleSheet.create({
   list: { gap: space[3] },
   option: {
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: space[4],
     gap: space[1],
-  },
-  optionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary50,
   },
 })

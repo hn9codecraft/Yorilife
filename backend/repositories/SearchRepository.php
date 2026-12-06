@@ -66,7 +66,7 @@ final class SearchRepository extends Repository
              FROM stockists s
              LEFT JOIN location_headquarters lh ON lh.id = s.location_headquarters_id
              LEFT JOIN headquarters h ON h.id = s.headquarters_id
-             WHERE s.name LIKE ? {$escape} OR s.code LIKE ? {$escape}
+             WHERE s.deleted_at IS NULL AND (s.name LIKE ? {$escape} OR s.code LIKE ? {$escape})
              ORDER BY s.name, s.id
              LIMIT 6",
             [$like, $like]

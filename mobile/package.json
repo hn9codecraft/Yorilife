@@ -16,6 +16,7 @@
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
+    "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.33",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
@@ -35,7 +36,8 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "node --experimental-default-type=module --test src/api/errors.test.js src/api/apiError.test.js src/notifications/copy.test.js src/entry/window.test.js src/entry/comments.test.js src/entry/focus.test.js src/entry/clock.test.js src/entry/homeSummary.test.js src/entry/ordinal.test.js src/components/errorBanner.test.js src/components/titleCase.test.js src/theme/chrome.test.js src/theme/iconMap.test.js src/profile/photo.test.js src/profile/form.test.js src/i18n/keys.test.js src/announcements/route.test.js src/team/approval.test.js"
   },
   "private": true
 }
