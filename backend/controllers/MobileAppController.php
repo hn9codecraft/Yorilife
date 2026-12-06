@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Services\AppAdminService;
 use App\Services\AppAnnouncementReadService;
+use App\Services\AppBonusSummaryService;
 use App\Services\AppClock;
 use App\Services\AppNotificationService;
 use App\Services\AppProfileService;
@@ -40,6 +40,19 @@ final class MobileAppController
         JsonResponse::success((new AppSubmissionService())->teamMember($request->user ?? [], $id));
     }
 
+    /** Bonus Calc Sec. Qty and Closing Stock for the completed months of this financial year (from bonus_calc_lines). */
+    public function bonusSummary(Request $request): void
+    {
+        JsonResponse::success((new AppBonusSummaryService())->summary($request->employee ?? []));
+    }
+
+    /** The same month-wise Bonus Calc figures for one employee: the caller or someone on their team. */
+    public function bonusMonths(Request $request): void
+    {
+        $id = Input::pathId($request->params, 'Employee not found.');
+        JsonResponse::success((new AppBonusSummaryService())->employeeMonths($request->user ?? [], $request->employee ?? [], $id));
+    }
+
     public function products(Request $request): void
     {
         $id = Input::pathId($request->params, 'Stockist not found.');
@@ -54,42 +67,6 @@ final class MobileAppController
     public function submit(Request $request): void
     {
         JsonResponse::success(['entry' => (new AppSubmissionService())->submit($request->user ?? [], $request->employee ?? [], $request->json())]);
-    }
-
-    public function comments(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success((new AppSubmissionService())->comments($request->user ?? [], $id));
-    }
-
-    public function addComment(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success((new AppSubmissionService())->addComment($request->user ?? [], $id, $request->json()));
-    }
-
-    /**
-     * Manager approval from the app. Same service and rules as the ERP
-     * (/api/app/admin/entries/{id}/approve): immediate manager on days 6-10,
-     * 409 when already handled, Sec. Qty and Closing Stock written to Bonus Calc.
-     */
-    public function approveEntry(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success(['entry' => (new AppSubmissionService())->approve($request->user ?? [], $id)]);
-    }
-
-    /** Reject with a reason (required, 1-1000 characters). Reopens only that product for 2 days. */
-    public function rejectEntry(Request $request): void
-    {
-        $id = Input::pathId($request->params, 'Entry not found.');
-        JsonResponse::success(['entry' => (new AppSubmissionService())->reject($request->user ?? [], $id, $request->json())]);
-    }
-
-    /** Approve several entries (for example every submitted product of one team member). */
-    public function bulkApproveEntries(Request $request): void
-    {
-        JsonResponse::success((new AppAdminService())->bulkApprove($request->user ?? [], $request->json()));
     }
 
     public function notifications(Request $request): void

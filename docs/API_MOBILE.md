@@ -4,7 +4,7 @@ Phase 3 backend for the Yorilife Team app. All cutoffs are India Standard Time (
 
 Base path: `/api/mobile/v1`. Authenticated routes send `Authorization: Bearer ylt_…`. There is no CSRF header on bearer calls. Rate limits apply to login and forgot-password (same lockout window as ERP).
 
-ERP App Administration routes (session + CSRF, for a later UI) are listed at the end.
+ERP App Administration routes (session + CSRF) are listed at the end.
 
 ## Mobile auth
 
@@ -22,26 +22,80 @@ A one-time password must be changed before any other mobile endpoint will work (
 
 ## Month, stockists, figures
 
-The open month is always the **previous calendar month**, including after the 15th: the app still shows that month and the employee's figures, but it is **read-only**. Figures are editable only in the day-1–5 submit window, or in a rejected product's 2-day resubmit window (capped by the 15th). Managers approve on days 6–10. ERP can still edit until the existing 15th lock, then the month is locked for everyone (the app keeps showing it).
+The open month is always the **previous calendar month**. There is **no approval step**, no submit window, no approve window, no day-11 escalation and no 15th lock in the app: the employee can submit, change and re-submit the open month at any time, and every submit writes Sec. Qty and Closing Stock straight to Bonus Calc (`bonus_calc_lines`, Extra Qty untouched). One switch in `backend/config/app_entries.php` can add a submit deadline (`submit_deadline_enabled`, default `false`; `submit_deadline_day`, default `3`, clamped 1–28, the day of the following month, inclusive, India date). With the switch off there is no deadline and nothing locks. With it on, after the deadline `canSubmit`/`canEdit` are false and save/submit return 409 `submit_closed`. A future month can never be submitted. The ERP Bonus Calc sheet has no entry lock either (the day-15 cutoff was removed on 6 Dec 2026): `PUT /api/bonus-calc/{fy}/{employeeId}/{month}` saves any month at any time and never returns 409 `month_locked`; only the rate lock (`rateLocked`, month has ended) remains.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/mobile/v1/month` | Open month, deadlines (`submitDay` 5, `approveDay` 10, `officeCloseDay` 15), and a role-scoped `summary` for Home. A manager's summary adds `teamEmployees` and `teamStockists`. An employee summary does not. `hasOwnSales` is true when that person has a stockist or a sales entry. |
+| GET | `/api/mobile/v1/month` | `{ month, summary }`. `month` = `{ financialYear, month, monthStart, label, today, submitDeadline, deadline: { enabled, day }, readOnly, canSubmit }` (`submitDeadline` is null when the switch is off). `summary` is role-scoped for Home: `{ managesTeam, ownStockists, hasOwnSales }`, plus `teamEmployees` and `teamStockists` for a manager. `hasOwnSales` is true when that person has a stockist or a sales entry. The old keys `locked`, `approveDeadline`, `entryLockDate`, `deadlines`, `canApprove`, `escalationOpen`, `windows` are gone |
 | GET | `/api/mobile/v1/stockists` | Stockists assigned to the signed-in employee |
-| GET | `/api/mobile/v1/stockists/{id}/products` | Active products (rates read-only) plus this employee's figures, status, `canEdit`, and `comments` on each product |
-| PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty, closingStock }` |
-| POST | `/api/mobile/v1/entries/submit` | Submit one product (both quantities required). After day 5, only a rejected product can be submitted, and only until `resubmitUntil`. Sending the same quantities again for a product that is already submitted returns that entry and does not notify the approver a second time. A different quantity returns 409 `already_submitted` |
-| GET | `/api/mobile/v1/team` | The signed-in manager's downward team for the open month, with status counts. An employee with no reports gets `members: []` |
-| GET | `/api/mobile/v1/team/{employeeId}` | Read-only stockists and products for one team member. `canEdit` is always false. A manager cannot change the employee's Sec. Qty or Closing Stock. Each product also has `canApprove`, `canReject`, `disabledReason` (English) and `disabledCode` (`not_submitted`, `not_approver`, `approve_window_closed`, `month_locked`, `escalated`) for the signed-in manager. The top level has `canApproveEmployee` and `approveWindow` `{ open, reason, label }`. Each product also has `history`, the dated, read-only history oldest first: `{ kind, at, actorName, actorRole, note }` with `kind` `submitted` (plus `isResubmission`), `approved`, `rejected` (`note` is the reason) or `comment`, and `actorRole` `employee`, `manager` or `super_admin`. The app opens it from the product status badge |
-| POST | `/api/mobile/v1/entries/{id}/approve` | Manager approval from the app (permission `app.approve`). Same service and rules as the ERP route: only the immediate manager, only on days 6–10 of the following month. Writes Sec. Qty and Closing Stock to `bonus_calc_lines` (Extra Qty untouched) and notifies the employee (`entry_approved`). 409 `approve_window_closed` outside the window, 409 `not_submittable` when the product is not (or no longer) submitted, 403 `not_approver` for anyone else (including from day 11, when only Super Admin can act in the ERP) |
-| POST | `/api/mobile/v1/entries/{id}/reject` | `{ comment }` required (1–1000 characters), same rules as approve. Reopens only that product for 2 days (capped by the 15th) and notifies the employee (`entry_rejected` with `resubmitUntil`) |
-| POST | `/api/mobile/v1/entries/bulk-approve` | `{ ids }` → `{ approved, failed: [{ id, code, message }] }`. Used by Approve All on the Team member screen |
-| GET | `/api/mobile/v1/entries/{id}/comments` | Comments on one product |
-| POST | `/api/mobile/v1/entries/{id}/comments` | `{ body }` — notifies the employee or the approver |
+| GET | `/api/mobile/v1/stockists/{id}/products` | `{ month, stockistId, products }`. Each product: `{ id, name, code, packagingUnit, rates: { mrp, ptr, pts, scheme, netRate }, canEdit, entry }`. `entry` is null when nothing is saved, otherwise `{ id, financialYear, month, salesEmployeeId, stockistId, productId, secQty, closingStock, status, submittedAt, officeEditedAt, canEdit }` with `status` `draft` or `submitted` (old approved rows, and old rejected rows that have both values, show as `submitted`). The employee always sees their own draft values |
+| PUT | `/api/mobile/v1/entries` | Save a draft `{ stockistId, productId, secQty?, closingStock? }` → `{ entry }`. One value is enough. A draft is never written to Bonus Calc. A product that is already submitted is changed with Submit, not a draft: 409 `already_submitted` |
+| POST | `/api/mobile/v1/entries/submit` | `{ stockistId, productId, secQty, closingStock }` → `{ entry }` (`status: "submitted"`). Both values are required: a missing value (also not on the saved draft) returns 422 `validation_failed` with `details.fields.secQty` / `details.fields.closingStock`. Writes both values to the Bonus Calc line (creates it with the month's rates, or updates Sec. Qty and Closing Stock; Extra Qty is never touched; Change History records the diff). Submitting again with different values updates the entry and the Bonus Calc line (audit `resubmit`). Submitting again with the same values changes nothing (it only re-syncs Bonus Calc if that line differs). No notification is sent |
+| GET | `/api/mobile/v1/team` | `{ month, members }`: the signed-in manager's downward team for the open month. Each member: `{ id, name, employeeCode, designation, stockistCount, status, counts: { pending, submitted } }` over every assigned stockist × active product. `status` is `submitted` only when every slot is submitted, otherwise `pending`. An employee with no reports gets `members: []` |
+| GET | `/api/mobile/v1/team/{employeeId}` | Read-only. `{ month, employee, readOnly: true, stockists: [{ id, name, code, products }] }`. Each product is the same shape as the Entry list with `canEdit: false` and `status` `pending` or `submitted`. For a pending product `entry.secQty` and `entry.closingStock` are null (draft values are never shown to managers). There is no `canApprove`, `canReject`, `disabledReason`, `disabledCode`, `canApproveEmployee`, `approveWindow` or `history` any more |
+| GET | `/api/mobile/v1/summary/bonus` | Bonus Calc figures (from `bonus_calc_lines`, not app entries) for the Home boxes. See **Bonus Calc summary** below |
+| GET | `/api/mobile/v1/team/{employeeId}/bonus-months` | The same month-wise Bonus Calc list for one employee: yourself or someone on your downward team. Anyone else gets 403 `not_team` |
 
-Statuses: `draft`, `submitted`, `approved`, `rejected`. Extra Qty is office-only and is never written from the app.
+Removed (404): `POST /api/mobile/v1/entries/{id}/approve`, `POST /api/mobile/v1/entries/{id}/reject`, `POST /api/mobile/v1/entries/bulk-approve`, `GET` and `POST /api/mobile/v1/entries/{id}/comments`.
 
-`GET /api/mobile/v1/auth/me` includes `managesTeam`. The app shows the Team tab only when that is true. A manager's comment on `POST /api/mobile/v1/entries/{id}/comments` notifies the employee (`entry_comment`). The employee sees comments read-only. The immediate manager approves or rejects in the app on days 6–10 (the same rules as ERP App Administration). From day 11 only Super Admin can approve, in the ERP, until the 15th. The status stays `submitted` until someone approves. Approved Sec. Qty and Closing Stock are written to `bonus_calc_lines`. Extra Qty already on that line is left as it is. Sec. Total Value and Sec. Sales Value are not stored; they are computed the same way as Bonus Calc.
+Stored statuses are `draft` and `submitted` (old `approved` / `rejected` rows are mapped as above, never migrated). Extra Qty is office-only and is never written from the app.
+
+`GET /api/mobile/v1/auth/me` includes `managesTeam`. The app shows the Team tab only when that is true. There are no comments on a product: managers and Super Admin only see Pending / Submitted, and they never approve, reject or change figures (except Super Admin via the ERP edit route). Sec. Total Value and Sec. Sales Value are not stored; they are computed the same way as Bonus Calc.
+
+## Bonus Calc summary
+
+These two endpoints read **Bonus Calc** (`bonus_calc_lines`), the sheet the office works from. They do not read app entries, so draft app quantities never show up here. Submitted figures do, because Submit writes them to Bonus Calc.
+
+- **Financial year** is the current April to March year (`financialYear`, for example `2026-27`).
+- **Only completed months** are returned: every month of that year before the current month, in order from April. In April the list is empty. March of the previous year never appears, and neither does the current month or any later month. "Today" follows the app clock (India time), so the list grows by one on the 1st of each month.
+- Each month is **Sec. Qty** and **Closing Stock** summed across all stockists and products of that employee for that month. **A NULL (nothing typed) counts as 0**, and a month with no Bonus Calc lines at all is returned as `0.00`. No status is filtered: Bonus Calc has no draft or final flag, every saved line counts.
+- `totals.secQty` is the sum of the months. `totals.closingStock` is the **plain sum of every month's Closing Stock** (not the last month's value).
+- Quantities are strings with two decimals, like the other mobile figures.
+
+`GET /api/mobile/v1/summary/bonus` (signed-in employee or manager):
+
+```json
+{
+  "success": true,
+  "data": {
+    "financialYear": "2026-27",
+    "months": [
+      { "month": 4, "monthStart": "2026-04-01", "label": "Apr 2026", "secQty": "15.00", "closingStock": "3.00" },
+      { "month": 5, "monthStart": "2026-05-01", "label": "May 2026", "secQty": "0.00", "closingStock": "0.00" }
+    ],
+    "totals": { "secQty": "18.50", "closingStock": "7.00" },
+    "isManager": true,
+    "team": {
+      "totals": { "secQty": "38.50", "closingStock": "12.00" },
+      "employees": [
+        { "employeeId": 12, "name": "Kiran Patel", "code": "ABM-001", "designation": "ABM", "isSelf": true, "secQty": "20.00", "closingStock": "5.00" },
+        { "employeeId": 14, "name": "Neha Desai", "code": "BO-100", "designation": "BO", "isSelf": false, "secQty": "18.50", "closingStock": "7.00" }
+      ]
+    }
+  }
+}
+```
+
+(`months` is shortened here; it has one item per completed month.) `months` and `totals` always describe the signed-in person, so an employee's Home reads them directly. `isManager` is true when someone reports to the caller. Only then is `team` present:
+
+- `team.employees` lists everyone below the manager in the downward hierarchy (same scope as `GET /api/mobile/v1/team`), ordered by name, with their year totals (`secQty`, `closingStock`) over the completed months. The manager is added **first**, with `isSelf: true`, only when they have sales of their own: an assigned stockist or at least one Bonus Calc line in this financial year.
+- `team.totals` is the whole team **plus the manager themselves**, for the manager's Home boxes. It matches the sum of the rows in `team.employees` (the manager's own figures are always included in it, and are zero when the manager has no sales).
+
+`GET /api/mobile/v1/team/{employeeId}/bonus-months`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "financialYear": "2026-27",
+    "employee": { "employeeId": 14, "name": "Neha Desai", "code": "BO-100", "designation": "BO", "isSelf": false },
+    "months": [ { "month": 4, "monthStart": "2026-04-01", "label": "Apr 2026", "secQty": "15.00", "closingStock": "3.00" } ],
+    "totals": { "secQty": "18.50", "closingStock": "7.00" }
+  }
+}
+```
+
+A manager may open themselves and their downward team (Super Admin and App Admin can open anyone, as on the team screens). Anyone else gets 403 `not_team`; an id that does not exist gets 404 for those who may see everyone.
 
 ## Notifications, push, announcements, profile
 
@@ -62,7 +116,35 @@ Statuses: `draft`, `submitted`, `approved`, `rejected`. Extra Qty is office-only
 
 `GET /api/mobile/v1/notifications` also returns `unreadCount` (every unread row, not only the page).
 
-Notification type codes: `entry_submitted`, `entry_approved`, `entry_rejected` (payload includes `resubmitUntil`), `entry_comment`, `office_edit`, `announcement_published`, `reminder_day3`, `reminder_day5`, `missed_submit`, `entry_escalated`, `entry_escalated_manager`, `month_locked`, `login_closed`, `password_reset_requested`, `password_reset_completed`, `profile_change_requested`, `profile_change_approved`, `profile_change_rejected`.
+Notification type codes created now: `entry_edited_by_admin`, `office_edit`, `announcement_published`, `login_closed`, `password_reset_requested`, `password_reset_completed`, `profile_change_requested`, `profile_change_approved`, `profile_change_rejected`.
+
+No longer created (old rows are still listed and can be marked read): `entry_submitted`, `entry_approved`, `entry_rejected`, `entry_comment`, `reminder_day3`, `reminder_day5`, `missed_submit`, `entry_escalated`, `entry_escalated_manager`, `month_locked`.
+
+`entry_edited_by_admin` (category `entries`) is sent to the employee and to their manager (the nearest filled manager above them) when Super Admin corrects submitted figures:
+
+```json
+{
+  "id": 81,
+  "type": "entry_edited_by_admin",
+  "payload": {
+    "entryId": 412,
+    "salesEmployeeId": 14,
+    "employeeName": "Neha Desai",
+    "stockistId": 7,
+    "stockistName": "Jay Medico",
+    "productId": 3,
+    "productName": "Yori Tablet",
+    "financialYear": "2026-27",
+    "month": 11,
+    "monthLabel": "Nov 2026",
+    "old": { "secQty": "10.00", "closingStock": "4.00" },
+    "new": { "secQty": "12.00", "closingStock": "5.50" }
+  },
+  "read": false,
+  "readAt": null,
+  "createdAt": "2026-12-06T10:15:00Z"
+}
+```
 
 Push categories (mute in Profile): `entries`, `announcements`, `profile`, `account`, `deadlines`.
 
@@ -70,20 +152,18 @@ Who is told:
 
 | Event | Who |
 | --- | --- |
-| Entry approved, rejected, or commented on | The employee. A rejection includes the resubmit date. An `entry_comment` payload includes `authorName`, `productName`, `snippet`, `productId`, `stockistId` and `entryId`. An employee comment tells the approver |
+| Super Admin corrects submitted figures | The employee and their manager (`entry_edited_by_admin`) |
+| Office edits Sec. Qty / Closing Stock on Bonus Calc for a submitted product | The employee (`office_edit`); the app entry is updated too |
+| Submit or re-submit | Nobody (there is no approval) |
 | New or scheduled announcement, once it is published | App logins when it is company-wide, plus any ERP user named as a recipient |
 | Profile request approved or rejected | The employee |
 | Password reset completed | The employee. The new password is not in the notice |
-| Day-3 and day-5 reminders | Employees who still have a product to submit, on that India date only |
-| Missed submit | Super Admin, once, for an employee who submitted nothing after day 5 |
-| Escalation | Super Admin, and the manager when there is one, from 00:00 IST on day 11 |
-| Month lock | Each app login and Super Admin, the first daily run on or after the 15th |
 
-A repeated job does not insert the same row again. Deadline events and `app_notifications.dedupe_key` (migration `000043`) both enforce that.
+There are no reminders, missed-submit notices, escalations or month-lock notices any more. `app_notifications.dedupe_key` (migration `000043`) still stops a repeated job inserting the same row twice.
 
 ## ERP bell
 
-Session + CSRF, any signed-in ERP user. The list is only office types for that user: `entry_submitted`, `entry_escalated`, `entry_escalated_manager`, `missed_submit`, `profile_change_requested`, `password_reset_requested`, `month_locked`.
+Session + CSRF, any signed-in ERP user. The list is only office types for that user: `profile_change_requested`, `password_reset_requested`, plus old `entry_submitted`, `entry_escalated`, `entry_escalated_manager`, `missed_submit`, `month_locked` rows (no longer created, still readable).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -102,25 +182,21 @@ Expo Go on Android (SDK 53 and later, including this app's SDK 58) cannot receiv
 ## Scheduler
 
 ```
-php bin/app-deadlines.php
 php bin/announcements-tick.php
 php bin/archive-retention.php
 ```
 
-`app-deadlines.php` once a day around 06:00 IST. `announcements-tick.php` every minute. `archive-retention.php` once a day; it refuses a database whose name ends in `_test` and only sets `archived_at` where it is still null.
+`announcements-tick.php` every minute. (`app-deadlines.php` is retired and does nothing.) `archive-retention.php` once a day; it refuses a database whose name ends in `_test` and only sets `archived_at` where it is still null.
 
 Windows Task Scheduler and cron lines are in the root README. This repository does not install either one.
 
 ## ERP (session) routes for App Administration
 
-Permission `app.approve` (field staff, Admin, Super Admin) or `app.admin` (Admin, Super Admin).
+Permission `app.approve` (field staff, Admin, Super Admin; read-only status) or `app.admin` (Admin, Super Admin). The PATCH edit route needs only a session; the service allows Super Admin only.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/app/admin/queue` | Submitted items the caller may approve |
-| POST | `/api/app/admin/entries/{id}/approve` | Write Sec. Qty + Closing Stock to `bonus_calc_lines` (does not change Extra Qty) |
-| POST | `/api/app/admin/entries/{id}/reject` | `{ comment }` required. That product reopens for 2 days (capped by the 15th lock) |
-| GET/POST | `/api/app/admin/entries/{id}/comments` | Read or add a comment |
+| PATCH | `/api/app/admin/entries/{id}` | Super Admin only: correct a submitted entry. See below |
 | GET | `/api/app/admin/profile-requests` | Pending profile change requests (ERP page App Administration > App Requests, Profile tab) |
 | POST | `/api/app/admin/profile-requests/{id}/approve` | Apply the fields to the employee record |
 | POST | `/api/app/admin/profile-requests/{id}/reject` | `{ comment? }` |
@@ -130,14 +206,30 @@ Permission `app.approve` (field staff, Admin, Super Admin) or `app.admin` (Admin
 
 # YE-25 App Administration (ERP)
 
-Office screens under **App Administration** use the existing session cookie and CSRF. Permissions: `app.approve` for the approval queue and detail; `app.admin` for profile requests, password resets and the app-user directory. Managers with `app.approve` see only their downward team.
+Office screens under **App Administration** use the existing session cookie and CSRF (`X-CSRF-Token` on PATCH/POST). Permissions: `app.approve` (name kept) for the read-only status overview and detail; `app.admin` for profile requests, password resets and the app-user directory. Managers with `app.approve` see only their downward team. There is **no approval step**: status is read-only, Pending or Submitted. Only Super Admin can correct submitted figures.
 
 ## Endpoints added
 
-- `GET /api/app/admin/overview` — employee+month rollup, status counts, filter options (`monthStart`, `financialYear`+`month`, `status`, `employeeId`, `managerId`, `stockistId`, `headquartersId`).
-- `GET /api/app/admin/employees/{id}/months/{year}/{month}` — every assigned stockist × active product, quantities, rates, Extra Qty from Bonus Calc, comments, `canApprove` / `canReject` / `disabledReason`, and the same `history` per product. The response also has `counts` `{ total, missing, draft, submitted, approved, rejected, late }` over all stockists of the employee. History is recorded in `app_entry_events` from migration 000045 on (older rows are backfilled from the latest submit, approve and reject on the entry).
-- `POST /api/app/admin/entries/bulk-approve` `{ ids }`
-- `POST /api/app/admin/entries/bulk-reject` `{ ids, comment }` (comment required)
+- `GET /api/app/admin/overview` — employee+month rollup, status counts, filter options (`monthStart`, `financialYear`+`month`, `status`, `employeeId`, `managerId`, `stockistId`, `headquartersId`). `status` accepts `pending` or `submitted`. Each product slot (assigned stockist × active product) is Pending (no row, or a draft) or Submitted (status `submitted`; old `approved`; old `rejected` with both figures). An employee row is `submitted` only when every slot is submitted, otherwise `pending`.
+
+```json
+{
+  "month": { "financialYear": "2026-27", "month": 11, "monthStart": "2026-11-01", "label": "Nov 2026", "today": "2026-12-06", "submitDeadline": null, "deadline": { "enabled": false, "day": 3 }, "readOnly": false, "canSubmit": true },
+  "counts": { "employees": 12, "pending": 5, "submitted": 7, "slots": 240, "productPending": 31, "productSubmitted": 209 },
+  "employees": [
+    { "employeeId": 14, "employeeName": "Neha Desai", "employeeCode": "BO-100", "designation": "BO", "managers": [], "stockists": [], "status": "pending", "slotCount": 20, "counts": { "pending": 1, "submitted": 19 }, "financialYear": "2026-27", "month": 11, "monthStart": "2026-11-01" }
+  ],
+  "options": { "months": [], "employees": [], "managers": [], "stockists": [], "headquarters": [] }
+}
+```
+
+  `isLate`, `isEscalated`, `filledCount` and the `notStarted` / `draft` / `approved` / `rejected` / `late` / `escalated` filters are gone.
+- `GET /api/app/admin/employees/{id}/months/{year}/{month}` — `{ month, employee, managers, canEdit, counts: { total, pending, submitted }, stockists: [{ stockist, products }] }`. Top-level `canEdit` is true for Super Admin. Each product: `{ product: { id, name, code, packagingUnit, rates }, entry, status, extraQty, canEdit }`, `status` `pending` or `submitted`, `canEdit` true only for Super Admin on a submitted product, `extraQty` from Bonus Calc. `entry` is null when nothing is saved; otherwise the same entry shape as the app with `canEdit: false`, and for a pending (draft) product `secQty` / `closingStock` are null. No `canApprove`, `canReject`, `disabledReason`, `history`, `canApproveEmployee` or `approveWindow`.
+- `PATCH /api/app/admin/entries/{id}` — **Super Admin only** (anyone else 403 `forbidden`). Body `{ "secQty": "12", "closingStock": "5.5" }`, both required (422 `validation_failed`, `details.fields`). Only a submitted entry (including old approved / rejected-with-both rows) can be edited: 409 `not_submitted` for a draft, 404 `not_found` for an unknown id. Updates the entry (status unchanged, `office_edited_at/by` set) and the Bonus Calc line (Extra Qty untouched, Change History diff), writes audit `app` / `admin_edit` with old and new values, and notifies the employee and their manager with `entry_edited_by_admin`. Same values → `changed: false`, nothing written, no notice. Response:
+
+```json
+{ "success": true, "data": { "entry": { "id": 412, "financialYear": "2026-27", "month": 11, "salesEmployeeId": 14, "stockistId": 7, "productId": 3, "secQty": "12.00", "closingStock": "5.50", "status": "submitted", "submittedAt": "2026-12-03T06:30:00Z", "officeEditedAt": "2026-12-06T10:15:00Z", "canEdit": false }, "changed": true } }
+```
 - `GET /api/app/admin/profile-requests?status=pending|approved|rejected|all` — each request includes `changes: [{ field, label, from, to }]`.
 - `GET /api/app/admin/reset-requests?status=` — all statuses (pending still default when omitted).
 - `GET /api/app/admin/users?status=&q=` — login directory (`active`, `mustChangePassword`, `disabled`, `noLogin`, `noEmail`).
@@ -145,7 +237,7 @@ Office screens under **App Administration** use the existing session cookie and 
 
 `POST /api/sales-employees/{id}/app-login` and completing a reset still issue a one-time password. The JSON includes `oneTimePassword` only for Super Admin. Other admins are told to ask a Super Admin to reveal it.
 
-Existing `GET /api/app/admin/queue` and single approve/reject/comment routes are unchanged.
+Removed (404): `GET /api/app/admin/queue`, `POST /api/app/admin/entries/{id}/approve`, `POST /api/app/admin/entries/{id}/reject`, `GET` and `POST /api/app/admin/entries/{id}/comments`.
 
 ## One-time passwords
 

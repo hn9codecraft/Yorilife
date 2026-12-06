@@ -9,10 +9,10 @@ Yorilife/
 └── docs/       Sprint plan, architecture, data model
 ```
 
-Current status: **Yorilife Team Phase 3 (notifications) is in review**, stacked on Phase 2. A QA pass on that stack fixes two-way sync (app submit → App Approvals and Bonus Calc; ERP approve and office edits → the phone), the day 6–10 approver rule, and the mobile primary actions. The scenario matrix is [docs/QA_REPORT.md](docs/QA_REPORT.md). Sprints 1–5, Bonus Calc, product rates, the 15th entry lock, Announcements, and App Administration are already on `main`.
+Current status: **Yorilife Team Phase 3 (notifications) is in review**, stacked on Phase 2. A QA pass on that stack fixes two-way sync (app submit → App Approvals and Bonus Calc; ERP approve and office edits → the phone), the approver rule (managers may act as soon as a product is submitted, through the 10th), and the mobile primary actions. The scenario matrix is [docs/QA_REPORT.md](docs/QA_REPORT.md). Sprints 1–5, Bonus Calc, product rates, Announcements, and App Administration are already on `main`. Since 6 Dec 2026 the Bonus Calc sheet has **no 15th-of-month entry lock**: any month can be saved at any time (the month rate lock stays). Since 6 Dec 2026 the app has **no approval step** (see Yorilife Team below); the approve/reject parts of that QA pass no longer apply.
 - **Signing in:** every ERP page requires sign-in, with a server-side session and role-based access. Super Admins and Admins can manage users. The phone app uses a bearer device token.
 - **Business screens:** Headquarters, managers, stockists, catalogue terms, products, the Master Product Sheet and Bonus Calc are saved in MySQL. App Administration reviews what employees submit in the Yorilife Team app. Announcements (admin) and data import are built.
-- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product. The immediate manager, or Super Admin if there is none, approves or rejects in **App Administration → App Approvals**. Approved figures land on the Bonus Calc line for that stockist, product and month. Extra Qty stays office-only. A manager can view the team in the app and comment; they cannot change the employee's numbers. The phone has a notification list (English, Gujarati, Hindi) and can register for Expo push. The ERP header bell shows office notices for the signed-in user. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
+- **Yorilife Team (`mobile/`):** an employee submits Sec. Qty and Closing Stock per product (both required). There is **no approval step**: Submit writes the two figures straight onto the Bonus Calc line for that stockist, product and month, and the employee can change them and submit again at any time (each re-submit updates the entry and the Bonus Calc line). A draft may hold one value and is never written to Bonus Calc. Extra Qty stays office-only. Managers and Super Admin see a read-only status per product, **Pending** (not started or draft) or **Submitted**, and never see draft figures. Only Super Admin can correct submitted figures (ERP App Administration); that also updates Bonus Calc and notifies the employee and their manager (`entry_edited_by_admin`). There is no submit window, approve window, day-11 escalation or 15th lock in the app; an optional submit deadline is off by default (`backend/config/app_entries.php`). A manager can view the team in the app; they cannot change the employee's numbers or add a comment. The phone has a notification list (English, Gujarati, Hindi) and can register for Expo push. The ERP header bell shows office notices for the signed-in user. See [docs/API_MOBILE.md](docs/API_MOBILE.md) and [mobile/README.md](mobile/README.md).
 - **Where the details are:**
   - architecture and security: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md);
   - status and open decisions: [docs/SPRINT_PLAN.md](docs/SPRINT_PLAN.md);
@@ -92,33 +92,30 @@ The auth and user endpoints are listed in [docs/ARCHITECTURE.md](docs/ARCHITECTU
 
 ## Daily jobs
 
-Three commands are safe to run again: a second run does not insert the same notification twice, and retention only marks rows that are not archived yet. Nothing below is installed on a machine by this repository. Set it up on the office PC or the server when you are ready.
+Two commands are needed and safe to run again: a second run does not insert the same notification twice, and retention only marks rows that are not archived yet. Nothing below is installed on a machine by this repository. Set it up on the office PC or the server when you are ready.
 
 Run them from `backend/`, with the same `.env` the API uses. PHP is often not on `PATH` on the Laragon PC; use `C:\laragon\bin\php\php-8.3.30-Win32-vs16-x64\php.exe`.
 
 | Command | When | What it does |
 | --- | --- | --- |
-| `php bin/app-deadlines.php` | Once a day, about 06:00 IST | Day-3 and day-5 submit reminders, missed-submit notices to Super Admin, escalation from 00:00 IST on day 11, and the month-lock notice |
 | `php bin/announcements-tick.php` | Every minute | Publishes scheduled announcements and notifies the app once |
 | `php bin/archive-retention.php` | Once a day (for example 02:00 IST) | Marks old audit rows archived. Refuses a database whose name ends in `_test` |
 
-The month stays open through the 15th (inclusive). The lock starts at 00:00 IST on the 16th. The 06:00 job on the 15th tells people that today is the last day. If that run is missed, the next run tells them the month is locked, still only once.
+`bin/app-deadlines.php` is retired (the app has no reminders, escalation or month-lock notices). It now does nothing; remove its scheduled task if one was created.
 
 **Windows Task Scheduler** (the PC clock set to India time):
 
-1. Create a task, **Daily**, 06:00. Action: start the PHP exe above. Add arguments `bin\app-deadlines.php`. Start in `C:\laragon\www\Yorilife\backend`.
-2. Create a task, **Daily**, repeat every **1 minute** for a duration of **1 day**. Action arguments `bin\announcements-tick.php`. Same start-in folder.
-3. Create a task, **Daily**, 02:00. Action arguments `bin\archive-retention.php`. Same start-in folder.
+1. Create a task, **Daily**, repeat every **1 minute** for a duration of **1 day**. Action: start the PHP exe above. Add arguments `bin\announcements-tick.php`. Start in `C:\laragon\www\Yorilife\backend`.
+2. Create a task, **Daily**, 02:00. Action arguments `bin\archive-retention.php`. Same start-in folder.
 
-**cron**, when the server clock is UTC (06:00 IST is 00:30 UTC, 02:00 IST is 20:30 UTC):
+**cron**, when the server clock is UTC (02:00 IST is 20:30 UTC):
 
 ```
-30 0 * * * cd /path/to/Yorilife/backend && php bin/app-deadlines.php >> /var/log/yorilife-deadlines.log 2>&1
 * * * * * cd /path/to/Yorilife/backend && php bin/announcements-tick.php >> /var/log/yorilife-announcements.log 2>&1
 30 20 * * * cd /path/to/Yorilife/backend && php bin/archive-retention.php >> /var/log/yorilife-retention.log 2>&1
 ```
 
-When the server clock is already `Asia/Kolkata`, use `0 6`, `* * * * *`, and `0 2` instead of the UTC times above.
+When the server clock is already `Asia/Kolkata`, use `* * * * *` and `0 2` instead of the UTC times above.
 
 For Apache, point the document root at `backend/public/`; the included `.htaccess` routes everything to `index.php`. In production, serve the web app and `/api` from **the same HTTPS domain**, and set `APP_ENV=production`, which turns on Secure cookies.
 

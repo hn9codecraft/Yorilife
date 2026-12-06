@@ -10,8 +10,9 @@ use App\Repositories\UserRepository;
 use App\Utils\HttpException;
 
 /**
- * ERP App Administration: month overview, employee-month detail, bulk
- * approve/reject, and the app-user directory.
+ * ERP App Administration: month overview, employee-month detail (read-only
+ * Pending / Submitted status), Super Admin edit of submitted figures (in
+ * AppSubmissionService::adminEdit), and the app-user directory.
  */
 final class AppAdminService
 {
@@ -35,7 +36,6 @@ final class AppAdminService
         $this->assertCanView($actor);
         $month = $this->monthFromQuery($query);
         $products = $this->entries->activeProductsForMonth($month['monthStart']);
-        $productCount = count($products);
         $allEmployees = $this->employees->all();
         $visible = [];
         foreach ($allEmployees as $employee) {
@@ -53,21 +53,11 @@ final class AppAdminService
         $rows = [];
         $counts = [
             'employees' => 0,
-            'notStarted' => 0,
-            'draft' => 0,
+            'pending' => 0,
             'submitted' => 0,
-            'approved' => 0,
-            'rejected' => 0,
-            'mixed' => 0,
-            'late' => 0,
-            'escalated' => 0,
             'slots' => 0,
-            'filled' => 0,
-            'productDraft' => 0,
+            'productPending' => 0,
             'productSubmitted' => 0,
-            'productApproved' => 0,
-            'productRejected' => 0,
-            'productMissing' => 0,
         ];
         $filterEmployees = [];
         $filterManagers = [];
@@ -78,7 +68,7 @@ final class AppAdminService
             $employeeId = (int) $employee['id'];
             $stockists = $this->entries->assignedStockists($employeeId);
             $entries = $this->indexEntries($this->allEntriesForEmployeeMonth($month, $employeeId));
-            $rollup = $this->rollUp($employee, $stockists, $productCount, $entries, $month);
+            $rollup = $this->rollUp($employee, $stockists, $products, $entries, $month);
             foreach ($rollup['stockists'] as $stockist) {
                 $filterStockists[(int) $stockist['id']] = $stockist;
                 if ($stockist['headquartersId'] !== null) {
@@ -115,21 +105,10 @@ final class AppAdminService
             }
 
             $counts['employees']++;
-            $counts[$rollup['status']] = ($counts[$rollup['status']] ?? 0) + 1;
-            if ($rollup['isLate']) {
-                $counts['late']++;
-            }
-            if ($rollup['isEscalated']) {
-                $counts['escalated']++;
-            }
+            $counts[$rollup['status']]++;
             $counts['slots'] += $rollup['slotCount'];
-            $counts['filled'] += $rollup['filledCount'];
-            $tally = $rollup['counts'] ?? [];
-            $counts['productDraft'] += (int) ($tally['draft'] ?? 0);
-            $counts['productSubmitted'] += (int) ($tally['submitted'] ?? 0);
-            $counts['productApproved'] += (int) ($tally['approved'] ?? 0);
-            $counts['productRejected'] += (int) ($tally['rejected'] ?? 0);
-            $counts['productMissing'] += (int) ($tally['missing'] ?? 0);
+            $counts['productPending'] += $rollup['counts']['pending'];
+            $counts['productSubmitted'] += $rollup['counts']['submitted'];
             $rows[] = $rollup;
         }
 
@@ -165,11 +144,8 @@ final class AppAdminService
         $products = $this->submissions->productsWithRates($this->entries->activeProductsForMonth($monthStart), $month);
         $stockists = $this->entries->assignedStockists($employeeId);
         $entries = $this->indexEntries($this->allEntriesForEmployeeMonth($month, $employeeId));
-        $escalatedMonth = AppClock::shouldEscalate($monthStart);
-        $canApprovePerson = $this->approvers->canApprove($actor, $employeeId, $escalatedMonth);
-        $window = self::approveWindow($monthStart, $escalatedMonth);
-        $histories = $this->submissions->historyFor(array_map(static fn (array $row): int => (int) $row['id'], array_values($entries)));
-        $counts = ['total' => 0, 'missing' => 0, 'draft' => 0, 'submitted' => 0, 'approved' => 0, 'rejected' => 0, 'late' => 0];
+        $isSuperAdmin = ($actor['role_slug'] ?? '') === 'super_admin';
+        $counts = ['total' => 0, 'pending' => 0, 'submitted' => 0];
         $groups = [];
         foreach ($stockists as $stockist) {
             $stockistId = (int) $stockist['id'];
@@ -177,16 +153,11 @@ final class AppAdminService
             foreach ($products as $product) {
                 $productId = (int) $product['id'];
                 $entry = $entries[$stockistId . ':' . $productId] ?? null;
-                $presented = $entry !== null ? $this->submissions->presentEntry($entry, $month) : null;
-                $status = $presented['status'] ?? 'missing';
-                $act = self::actionState($actor, $canApprovePerson, $window, $status, $monthStart, $escalatedMonth);
-                $comments = $entry !== null ? $this->submissions->presentComments((int) $entry['id'])['comments'] : [];
+                $presented = $entry !== null ? $this->submissions->forReviewer($this->submissions->presentEntry($entry, $month), $entry) : null;
+                $status = AppSubmissionService::reviewStatus($entry);
                 $bonus = $this->bonusLine($financialYear, $employeeId, $monthNumber, $stockistId, $productId);
                 $counts['total']++;
-                $counts[$status] = ($counts[$status] ?? 0) + 1;
-                if (($presented['isLate'] ?? false) === true) {
-                    $counts['late']++;
-                }
+                $counts[$status]++;
                 $items[] = [
                     'product' => [
                         'id' => $productId,
@@ -204,11 +175,7 @@ final class AppAdminService
                     'entry' => $presented,
                     'status' => $status,
                     'extraQty' => $bonus['extra_qty'] ?? null,
-                    'canApprove' => $act['canApprove'],
-                    'canReject' => $act['canReject'],
-                    'disabledReason' => $act['reason'],
-                    'comments' => $comments,
-                    'history' => $entry !== null ? ($histories[(int) $entry['id']] ?? []) : [],
+                    'canEdit' => $isSuperAdmin && $status === 'submitted',
                 ];
             }
             $groups[] = [
@@ -221,57 +188,10 @@ final class AppAdminService
             'month' => AppClock::monthPayloadFor($monthStart),
             'employee' => $this->presentEmployee($employee),
             'managers' => $this->presentManagers($employee),
-            'canApproveEmployee' => $canApprovePerson && $window['open'],
-            'approveWindow' => $window,
+            'canEdit' => $isSuperAdmin,
             'counts' => $counts,
             'stockists' => $groups,
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $actor
-     * @param array<string, mixed> $input
-     * @return array{approved: list<array<string, mixed>>, failed: list<array{id: int, code: string, message: string}>}
-     */
-    public function bulkApprove(array $actor, array $input): array
-    {
-        $ids = $this->idList($input);
-        $approved = [];
-        $failed = [];
-        foreach ($ids as $id) {
-            try {
-                $approved[] = $this->submissions->approve($actor, $id);
-            } catch (HttpException $e) {
-                $failed[] = ['id' => $id, 'code' => $e->errorCode, 'message' => $e->getMessage()];
-            }
-        }
-
-        return ['approved' => $approved, 'failed' => $failed];
-    }
-
-    /**
-     * @param array<string, mixed> $actor
-     * @param array<string, mixed> $input
-     * @return array{rejected: list<array<string, mixed>>, failed: list<array{id: int, code: string, message: string}>}
-     */
-    public function bulkReject(array $actor, array $input): array
-    {
-        $ids = $this->idList($input);
-        $comment = isset($input['comment']) && is_string($input['comment']) ? trim($input['comment']) : '';
-        if ($comment === '') {
-            throw HttpException::validation(['comment' => 'Enter a comment explaining the rejection.']);
-        }
-        $rejected = [];
-        $failed = [];
-        foreach ($ids as $id) {
-            try {
-                $rejected[] = $this->submissions->reject($actor, $id, ['comment' => $comment]);
-            } catch (HttpException $e) {
-                $failed[] = ['id' => $id, 'code' => $e->errorCode, 'message' => $e->getMessage()];
-            }
-        }
-
-        return ['rejected' => $rejected, 'failed' => $failed];
     }
 
     /**
@@ -433,57 +353,25 @@ final class AppAdminService
     }
 
     /**
+     * One employee's month: Pending / Submitted over every assigned stockist x
+     * active product. status is "submitted" only when every slot is submitted.
+     *
      * @param array<string, mixed> $employee
      * @param list<array<string, mixed>> $stockists
+     * @param list<array<string, mixed>> $products
      * @param array<string, array<string, mixed>> $entries
      * @param array<string, mixed> $month
      * @return array<string, mixed>
      */
-    private function rollUp(array $employee, array $stockists, int $productCount, array $entries, array $month): array
+    private function rollUp(array $employee, array $stockists, array $products, array $entries, array $month): array
     {
-        $slotCount = count($stockists) * $productCount;
-        $tally = ['draft' => 0, 'submitted' => 0, 'approved' => 0, 'rejected' => 0, 'missing' => 0];
-        $late = false;
-        $escalated = false;
-        foreach ($entries as $entry) {
-            $status = (string) ($entry['status'] ?? 'draft');
-            if (isset($tally[$status])) {
-                $tally[$status]++;
-            }
-            if ((int) ($entry['is_late'] ?? 0) === 1) {
-                $late = true;
-            }
-            if ((int) ($entry['is_escalated'] ?? 0) === 1) {
-                $escalated = true;
+        $tally = ['pending' => 0, 'submitted' => 0];
+        foreach ($stockists as $stockist) {
+            foreach ($products as $product) {
+                $tally[AppSubmissionService::reviewStatus($entries[(int) $stockist['id'] . ':' . (int) $product['id']] ?? null)]++;
             }
         }
-        $filled = $tally['draft'] + $tally['submitted'] + $tally['approved'] + $tally['rejected'];
-        $tally['missing'] = max(0, $slotCount - $filled);
-        $status = 'notStarted';
-        if ($slotCount === 0) {
-            $status = 'notStarted';
-        } elseif ($tally['submitted'] > 0 && $tally['approved'] === 0 && $tally['rejected'] === 0 && $tally['draft'] === 0 && $tally['missing'] === 0) {
-            $status = 'submitted';
-        } elseif ($tally['approved'] > 0 && $tally['submitted'] === 0 && $tally['rejected'] === 0 && $tally['draft'] === 0 && $tally['missing'] === 0) {
-            $status = 'approved';
-        } elseif ($tally['rejected'] > 0 && $tally['submitted'] === 0 && $tally['approved'] === 0 && $tally['draft'] === 0 && $tally['missing'] === 0) {
-            $status = 'rejected';
-        } elseif ($filled === 0) {
-            $status = 'notStarted';
-        } elseif ($tally['submitted'] > 0 && $tally['rejected'] === 0 && $tally['approved'] === 0) {
-            $status = 'submitted';
-        } elseif ($tally['draft'] > 0 && $tally['submitted'] === 0 && $tally['approved'] === 0 && $tally['rejected'] === 0) {
-            $status = 'draft';
-        } elseif ($tally['rejected'] > 0 && $tally['submitted'] === 0 && $tally['approved'] === 0) {
-            $status = 'rejected';
-        } elseif ($tally['approved'] === $slotCount) {
-            $status = 'approved';
-        } else {
-            $status = 'mixed';
-        }
-        if (AppClock::shouldEscalate($month['monthStart']) && $tally['submitted'] > 0) {
-            $escalated = true;
-        }
+        $slotCount = $tally['pending'] + $tally['submitted'];
 
         return [
             'employeeId' => (int) $employee['id'],
@@ -492,11 +380,8 @@ final class AppAdminService
             'designation' => $employee['designation'] ?? null,
             'managers' => $this->presentManagers($employee),
             'stockists' => array_map($this->presentStockist(...), $stockists),
-            'status' => $status,
-            'isLate' => $late,
-            'isEscalated' => $escalated,
+            'status' => $slotCount > 0 && $tally['pending'] === 0 ? 'submitted' : 'pending',
             'slotCount' => $slotCount,
-            'filledCount' => $filled,
             'counts' => $tally,
             'financialYear' => $month['financialYear'],
             'month' => $month['month'],
@@ -567,45 +452,6 @@ final class AppAdminService
         ];
     }
 
-    /**
-     * Shared with the mobile Team member screen (AppSubmissionService::teamMember).
-     *
-     * @return array{open: bool, reason: ?string, label: string}
-     */
-    public static function approveWindow(string $monthStart, bool $escalated): array
-    {
-        if (MonthClock::isEntryLocked(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2))) {
-            return ['open' => false, 'reason' => 'month_locked', 'label' => 'This month is locked (after the 15th). Figures are read-only.'];
-        }
-        if (!AppClock::canManagerApprove($monthStart, $escalated)) {
-            return ['open' => false, 'reason' => 'approve_window_closed', 'label' => 'Approvals are open on days 6–10. Super Admin can act after day 10 until the 15th.'];
-        }
-
-        return ['open' => true, 'reason' => null, 'label' => $escalated
-            ? 'This month has been escalated. Super Admin or an app administrator can still approve until the 15th.'
-            : 'The approval window is open.'];
-    }
-
-    /**
-     * @param array<string, mixed> $actor
-     * @param array{open: bool, reason: ?string, label: string} $window
-     * @return array{canApprove: bool, canReject: bool, reason: ?string}
-     */
-    public static function actionState(array $actor, bool $canApprovePerson, array $window, string $status, string $monthStart, bool $escalated): array
-    {
-        if ($status !== 'submitted') {
-            return ['canApprove' => false, 'canReject' => false, 'reason' => $status === 'missing' ? 'Not yet submitted.' : 'Only submitted figures can be approved or rejected.'];
-        }
-        if (!$canApprovePerson) {
-            return ['canApprove' => false, 'canReject' => false, 'reason' => 'You are not the approver for this employee.'];
-        }
-        if (!$window['open']) {
-            return ['canApprove' => false, 'canReject' => false, 'reason' => $window['label']];
-        }
-
-        return ['canApprove' => true, 'canReject' => true, 'reason' => null];
-    }
-
     /** @return array{extra_qty: ?string}|array{} */
     private function bonusLine(string $year, int $employeeId, int $month, int $stockistId, int $productId): array
     {
@@ -625,27 +471,6 @@ final class AppAdminService
         }
 
         return ['extra_qty' => isset($row['extra_qty']) && $row['extra_qty'] !== null ? (string) $row['extra_qty'] : null];
-    }
-
-    /** @param array<string, mixed> $input @return list<int> */
-    private function idList(array $input): array
-    {
-        $raw = $input['ids'] ?? $input['entryIds'] ?? null;
-        if (!is_array($raw) || $raw === []) {
-            throw HttpException::validation(['ids' => 'Choose at least one product.']);
-        }
-        $ids = [];
-        foreach ($raw as $value) {
-            if (is_numeric($value) && (int) $value > 0) {
-                $ids[] = (int) $value;
-            }
-        }
-        $ids = array_values(array_unique($ids));
-        if ($ids === []) {
-            throw HttpException::validation(['ids' => 'Choose at least one product.']);
-        }
-
-        return $ids;
     }
 
     /** @param array<string, mixed> $query */
@@ -701,11 +526,7 @@ final class AppAdminService
     /** @param array<string, mixed> $rollup */
     private function matchesStatus(array $rollup, string $status): bool
     {
-        return match ($status) {
-            'late' => $rollup['isLate'] === true,
-            'escalated' => $rollup['isEscalated'] === true,
-            default => $rollup['status'] === $status,
-        };
+        return $rollup['status'] === $status;
     }
 
     /** @param array<int, array<string, mixed>> $items @return list<array<string, mixed>> */

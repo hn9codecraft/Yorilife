@@ -9,24 +9,20 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Today's date in India time, for product rates and month locks.
+ * Today's date in India time, for product rates.
  *
- * Two separate locks (single source of truth, both here):
- * - Rate lock (isRateLocked): a month is rate-open while it is the current month
- *   or later. Every earlier month is complete and its rates never change, and a
- *   new rate can only start in the current or a later month.
- * - Entry lock (isEntryLocked): figures for a month are normally typed in the
- *   NEXT month. A month stays open for entries until ENTRY_CUTOFF_DAY of the
- *   next month (inclusive), then it is locked for everyone, Super Admin too.
+ * Rate lock (isRateLocked): a month is rate-open while it is the current month
+ * or later. Every earlier month is complete and its rates never change, and a
+ * new rate can only start in the current or a later month.
+ *
+ * There is no entry lock: Bonus Calc quantities can be added or changed for
+ * any month at any time (the old day-15 cutoff was removed on 6 Dec 2026).
  *
  * Tests can fix "today" with the X-Test-Today: YYYY-MM-DD request header. The
  * header is honoured only when APP_ENV is "testing"; production ignores it.
  */
 final class MonthClock
 {
-    /** Day of the next month through which a month's entries stay open (inclusive). */
-    public const ENTRY_CUTOFF_DAY = 15;
-
     /** In-process test hook ("Y-m-d"), never set in production. */
     public static ?string $fixedToday = null;
 
@@ -86,20 +82,6 @@ final class MonthClock
     public static function isRateLocked(string $financialYear, int $month): bool
     {
         return self::monthStart($financialYear, $month) < self::currentMonth();
-    }
-
-    /** Last day ("Y-m-d") a month's entries can be added or edited: the cutoff day of the next month. */
-    public static function entryDeadline(string $financialYear, int $month): string
-    {
-        $next = self::addMonths(self::monthStart($financialYear, $month), 1);
-
-        return substr($next, 0, 8) . sprintf('%02d', self::ENTRY_CUTOFF_DAY);
-    }
-
-    /** Entries: locked for everyone from the day after the deadline (the 16th of the next month). */
-    public static function isEntryLocked(string $financialYear, int $month): bool
-    {
-        return self::today()->format('Y-m-d') > self::entryDeadline($financialYear, $month);
     }
 
     /** "2026-12-15" → "15 Dec 2026". */

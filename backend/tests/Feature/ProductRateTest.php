@@ -61,26 +61,25 @@ final class ProductRateTest extends FeatureTestCase
         self::assertSame(['Apr–Aug 2026 rate', 'From Sep 2026 rate'], array_column($list['ratePeriods'], 'label'));
         self::assertSame(9, $list['rateChanges'][0]['month']);
         self::assertSame(['MRP', 'Net rate'], $list['rateChanges'][0]['products'][0]['fields']);
-        // Entry lock follows the 15th of the NEXT month: on 10 Jun only April is entry-locked (May is open till 15 Jun);
-        // the rate lock is separate and already covers April and May.
-        self::assertSame([4], $list['lockedMonths']);
+        // Only the rate lock remains (April and May have ended). There is no entry lock any more.
         self::assertSame([4, 5], $list['rateLockedMonths']);
-        self::assertSame([['month' => 5, 'deadline' => '2026-06-15', 'deadlineLabel' => '15 Jun 2026']], $list['entryOpenMonths']);
+        foreach (['lockedMonths', 'entryOpenMonths', 'entryCutoffDay'] as $gone) {
+            self::assertArrayNotHasKey($gone, $list);
+        }
 
-        // 5 Oct: April–September have ended, so their rates are locked. Entries are locked for April–August
-        // (everyone, Super Admin too); September is still open until 15 Oct.
+        // 5 Oct: April–September have ended, so their rates are locked. Quantities stay editable for every month.
         $this->setToday([$owner, $admin], '2026-10-05');
         $june = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/6')['body']['data'];
-        self::assertTrue($june['locked']);
         self::assertTrue($june['rateLocked']);
-        self::assertArrayNotHasKey('canCorrectQuantities', $june);
+        foreach (['locked', 'entryDeadline', 'entryDeadlineLabel', 'canCorrectQuantities'] as $gone) {
+            self::assertArrayNotHasKey($gone, $june);
+        }
         $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '5', 'closingStock' => '5'];
-        self::assertError($admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]]), 409, 'month_locked');
-        self::assertError($owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]]), 409, 'month_locked');
+        self::assertSame(200, $admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]])['status']);
+        self::assertSame(200, $owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line]])['status']);
+        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']), 'a late save keeps the month rate');
         $listNow = $admin->request('GET', '/api/bonus-calc?financialYear=2026-27')['body']['data'];
-        self::assertSame([4, 5, 6, 7, 8], $listNow['lockedMonths']);
         self::assertSame([4, 5, 6, 7, 8, 9], $listNow['rateLockedMonths']);
-        self::assertSame([9], array_column($listNow['entryOpenMonths'], 'month'));
         self::assertSame('90.00', $this->product($admin, $capId)['netRate']);
 
         // A past month can never get a new rate.
@@ -237,7 +236,7 @@ final class ProductRateTest extends FeatureTestCase
         self::assertSame('Yori Cap', $pageTwo['body']['data']['items'][0]['productName']);
     }
 
-    public function testEntriesStayOpenThroughThe15thOfTheNextMonthThenLockForEveryone(): void
+    public function testEntriesStayOpenAfterThe15thForEveryone(): void
     {
         $owner = $this->signedInAs('super_admin', 'qty-owner@example.test');
         $admin = $this->signedInAs('admin', 'qty-admin@example.test');
@@ -246,15 +245,13 @@ final class ProductRateTest extends FeatureTestCase
         $this->saveLine($admin, $asha, 6, $stockistId, $capId, '4');
         self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
-        // 15 Jul (the last day): June has ended, its rates are locked, but entries are still open for everyone.
+        // 15 Jul: June has ended, its rates are locked, but entries are open for everyone.
         $this->setToday([$owner, $admin], '2026-07-15');
         $rate = $owner->request('POST', '/api/products/' . $capId . '/rates', $this->rateBody('2026-07', '130.00', '95.00', 'July list'));
         self::assertSame(201, $rate['status'], $rate['raw']);
         $june = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/6')['body']['data'];
-        self::assertFalse($june['locked']);
+        self::assertArrayNotHasKey('locked', $june);
         self::assertTrue($june['rateLocked']);
-        self::assertSame('2026-07-15', $june['entryDeadline']);
-        self::assertSame('15 Jul 2026', $june['entryDeadlineLabel']);
         $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '5', 'closingStock' => '5'];
         // The correction reason is gone: sending one is not accepted.
         $withReason = $admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$line], 'reason' => 'typo']);
@@ -266,7 +263,7 @@ final class ProductRateTest extends FeatureTestCase
         // The saved June rate stays 80 (rates are month-end locked), not the later 95.
         self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
 
-        // A stockist added later can still get a June line before the cutoff, at June's own rate.
+        // A stockist added later can still get a June line, at June's own rate.
         $other = $admin->request('POST', '/api/stockists', ['name' => 'Jay Medico', 'code' => 'STK-R2', 'assignedEmployeeId' => $asha]);
         self::assertSame(201, $other['status'], $other['raw']);
         $otherId = $other['body']['data']['stockist']['id'];
@@ -282,22 +279,23 @@ final class ProductRateTest extends FeatureTestCase
         self::assertStringContainsString('"newValue":"5.00"', $qtyHistory['raw']);
         self::assertStringNotContainsString('Bonus amount', $qtyHistory['raw']);
 
-        // 16 Jul: June is locked for every role, Super Admin included. Nothing changes.
+        // 16 Jul and later: June still saves for every role (no 409 month_locked), at June's rate.
         $this->setToday([$owner, $admin], '2026-07-16');
-        $locked = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/6')['body']['data'];
-        self::assertTrue($locked['locked']);
-        self::assertArrayNotHasKey('canCorrectQuantities', $locked);
+        $open = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/6')['body']['data'];
+        self::assertArrayNotHasKey('locked', $open);
+        self::assertArrayNotHasKey('canCorrectQuantities', $open);
         $edit = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '9', 'closingStock' => '9'];
         foreach ([$admin, $owner] as $client) {
-            self::assertError($client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit]]), 409, 'month_locked');
-            self::assertError($client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit], 'reason' => 'Fixing a typo']), 409, 'month_locked');
+            $saved = $client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit]]);
+            self::assertSame(200, $saved['status'], $saved['raw']);
+            self::assertError($client->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/6', ['lines' => [$edit], 'reason' => 'Fixing a typo']), 422, 'validation_failed');
         }
-        self::assertSame(['80.00'], $this->line($admin, $asha, 6, $capId, ['netRate']));
+        self::assertSame(['80.00', '9.00'], $this->line($admin, $asha, 6, $capId, ['netRate', 'secQty']));
         $list = $owner->request('GET', '/api/bonus-calc?financialYear=2026-27')['body']['data'];
-        self::assertSame([4, 5, 6], $list['lockedMonths']);
-        self::assertSame(15, $list['entryCutoffDay']);
+        self::assertArrayNotHasKey('lockedMonths', $list);
+        self::assertArrayNotHasKey('entryCutoffDay', $list);
 
-        // Reassignment moves the saved lines as they are, whatever the locks say; rates do not change.
+        // Reassignment moves the saved lines as they are; rates do not change.
         $bina = $admin->request('POST', '/api/sales-employees', ['firstName' => 'Bina', 'lastName' => 'Shah', 'employeeCode' => 'EMP-R2']);
         self::assertSame(201, $bina['status'], $bina['raw']);
         $binaId = (int) $bina['body']['data']['employee']['id'];
@@ -314,7 +312,7 @@ final class ProductRateTest extends FeatureTestCase
         self::assertSame(['80.00'], $this->line($admin, $binaId, 6, $capId, ['netRate']));
     }
 
-    public function testMarchEntriesCloseOnTheFifteenthOfAprilAcrossTheFinancialYear(): void
+    public function testMarchEntriesStayOpenAfterAprilAcrossTheFinancialYear(): void
     {
         $owner = $this->signedInAs('super_admin', 'qty-owner2@example.test');
         $admin = $this->signedInAs('admin', 'qty-admin2@example.test');
@@ -322,15 +320,19 @@ final class ProductRateTest extends FeatureTestCase
         [$capId, $stockistId, $asha] = $this->fixture($admin);
         $line = ['stockistId' => $stockistId, 'productId' => $capId, 'secQty' => '1', 'closingStock' => '1'];
 
-        $this->setToday([$owner, $admin], '2027-04-15');
-        $open = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/3')['body']['data'];
-        self::assertFalse($open['locked']);
-        self::assertSame('2027-04-15', $open['entryDeadline']);
-        self::assertSame(200, $admin->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/3', ['lines' => [$line]])['status']);
+        foreach (['2027-04-15', '2027-04-16', '2027-09-30'] as $day) {
+            $this->setToday([$owner, $admin], $day);
+            $march = $admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/3')['body']['data'];
+            self::assertArrayNotHasKey('locked', $march, $day);
+            self::assertTrue($march['rateLocked'], $day);
+            $saved = $owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/3', ['lines' => [$line]]);
+            self::assertSame(200, $saved['status'], $day . ' ' . $saved['raw']);
+        }
 
-        $this->setToday([$owner, $admin], '2027-04-16');
-        self::assertTrue($admin->request('GET', '/api/bonus-calc/2026-27/' . $asha . '/3')['body']['data']['locked']);
-        self::assertError($owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/3', ['lines' => [$line]]), 409, 'month_locked');
+        // Future months were never blocked by a date rule (only by a product's introduced-from month); still allowed.
+        $this->setToday([$owner, $admin], '2026-06-10');
+        $future = $owner->request('PUT', '/api/bonus-calc/2026-27/' . $asha . '/8', ['lines' => [$line]]);
+        self::assertSame(200, $future['status'], $future['raw']);
     }
 
     /** @param list<ApiClient> $clients */

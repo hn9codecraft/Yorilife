@@ -248,14 +248,10 @@ $router->get('/api/mobile/v1/stockists', [MobileAppController::class, 'stockists
 $router->get('/api/mobile/v1/stockists/{id}/products', [MobileAppController::class, 'products'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/team', [MobileAppController::class, 'team'], [$auth, $mobile]);
 $router->get('/api/mobile/v1/team/{id}', [MobileAppController::class, 'teamMember'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/team/{id}/bonus-months', [MobileAppController::class, 'bonusMonths'], [$auth, $mobile]);
+$router->get('/api/mobile/v1/summary/bonus', [MobileAppController::class, 'bonusSummary'], [$auth, $mobile]);
 $router->put('/api/mobile/v1/entries', [MobileAppController::class, 'saveDraft'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/entries/submit', [MobileAppController::class, 'submit'], [$auth, $mobile]);
-$router->get('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'comments'], [$auth, $mobile]);
-$router->post('/api/mobile/v1/entries/{id}/comments', [MobileAppController::class, 'addComment'], [$auth, $mobile]);
-$mobileApprove = AuthMiddleware::can('app.approve');
-$router->post('/api/mobile/v1/entries/bulk-approve', [MobileAppController::class, 'bulkApproveEntries'], [$auth, $mobile, $mobileApprove]);
-$router->post('/api/mobile/v1/entries/{id}/approve', [MobileAppController::class, 'approveEntry'], [$auth, $mobile, $mobileApprove]);
-$router->post('/api/mobile/v1/entries/{id}/reject', [MobileAppController::class, 'rejectEntry'], [$auth, $mobile, $mobileApprove]);
 $router->get('/api/notifications', [NotificationController::class, 'index'], [$auth]);
 $router->post('/api/notifications/read-all', [NotificationController::class, 'readAll'], [$auth]);
 $router->post('/api/notifications/{id}/read', [NotificationController::class, 'read'], [$auth]);
@@ -274,20 +270,15 @@ $router->post('/api/mobile/v1/profile/change-requests', [MobileAppController::cl
 $router->get('/api/mobile/v1/profile/photo', [MobileAppController::class, 'photo'], [$auth, $mobile]);
 $router->post('/api/mobile/v1/profile/photo', [MobileAppController::class, 'uploadPhoto'], [$auth, $mobile]);
 
-// ERP App Administration (session auth). UI comes later.
+// ERP App Administration (session auth). No approve/reject: status is read-only
+// (Pending / Submitted); Super Admin may correct a submitted entry.
 $appApprove = AuthMiddleware::can('app.approve');
 $appAdmin = AuthMiddleware::can('app.admin');
-$router->get('/api/app/admin/queue', [AppAdminController::class, 'queue'], [$auth, $appApprove]);
 $router->get('/api/app/admin/overview', [AppAdminController::class, 'overview'], [$auth, $appApprove]);
 $router->get('/api/app/admin/employees/{id}/months/{year}/{month}', [AppAdminController::class, 'detail'], [$auth, $appApprove]);
-$router->post('/api/app/admin/entries/bulk-approve', [AppAdminController::class, 'bulkApprove'], [$auth, $appApprove]);
-$router->post('/api/app/admin/entries/bulk-reject', [AppAdminController::class, 'bulkReject'], [$auth, $appApprove]);
-$router->post('/api/app/admin/entries/{id}/approve', [AppAdminController::class, 'approve'], [$auth, $appApprove]);
-$router->post('/api/app/admin/entries/{id}/reject', [AppAdminController::class, 'reject'], [$auth, $appApprove]);
+$router->patch('/api/app/admin/entries/{id}', [AppAdminController::class, 'editEntry'], [$auth]);
 $router->get('/api/app/admin/users', [AppAdminController::class, 'users'], [$auth, $appAdmin]);
 $router->post('/api/app/admin/users/{id}/reveal-otp', [AppAdminController::class, 'revealOtp'], [$auth, $appAdmin]);
-$router->get('/api/app/admin/entries/{id}/comments', [AppAdminController::class, 'comments'], [$auth, $appApprove]);
-$router->post('/api/app/admin/entries/{id}/comments', [AppAdminController::class, 'addComment'], [$auth, $appApprove]);
 $router->get('/api/app/admin/profile-requests', [AppAdminController::class, 'profileRequests'], [$auth, $appAdmin]);
 $router->post('/api/app/admin/profile-requests/{id}/approve', [AppAdminController::class, 'approveProfileRequest'], [$auth, $appAdmin]);
 $router->post('/api/app/admin/profile-requests/{id}/reject', [AppAdminController::class, 'rejectProfileRequest'], [$auth, $appAdmin]);

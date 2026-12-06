@@ -4,22 +4,28 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Utils\Env;
 use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * App month windows in India time. The open app month is always the previous
- * calendar month, including after the 15th lock: the app still shows that
- * month, but it is read-only. Figures are editable only in the day-1–5
- * submit window, or in a rejected product's 2-day resubmit window (capped
- * by the 15th). Managers approve on days 6–10; ERP edits stay open until
- * the existing 15th lock (MonthClock::ENTRY_CUTOFF_DAY).
+ * App month in India time. The open app month is always the previous calendar
+ * month. There is no approval window, escalation or 15th lock in the app.
+ *
+ * One switch in config/app_entries.php controls a submit deadline:
+ * - off (default): no deadline, no lock; the employee may submit and
+ *   re-submit any month that is not in the future.
+ * - on: submit and re-submit only through submit_deadline_day of the
+ *   following month (inclusive).
  */
 final class AppClock
 {
-    public const SUBMIT_DEADLINE_DAY = 5;
-    public const APPROVE_DEADLINE_DAY = 10;
-    public const RESUBMIT_DAYS = 2;
+    /**
+     * In-process test hook that replaces config/app_entries.php. Never set in production.
+     *
+     * @var array{submit_deadline_enabled?: bool, submit_deadline_day?: int}|null
+     */
+    public static ?array $settingsOverride = null;
 
     public static function zone(): DateTimeZone
     {
@@ -30,7 +36,7 @@ final class AppClock
     public static function now(): DateTimeImmutable
     {
         $today = MonthClock::today();
-        if (MonthClock::$fixedToday !== null || self::testingTodayHeader() !== null) {
+        if (MonthClock::$fixedToday !== null) {
             return $today->setTime(12, 0, 0);
         }
 
@@ -65,80 +71,39 @@ final class AppClock
         return MonthClock::addMonths($monthStart, 1);
     }
 
-    /** Inclusive IST calendar date the employee must submit by. */
-    public static function submitDeadlineDate(string $monthStart): string
+    /** @return array{submitDeadlineEnabled: bool, submitDeadlineDay: int} */
+    public static function settings(): array
     {
-        return substr(self::followingMonthStart($monthStart), 0, 8) . sprintf('%02d', self::SUBMIT_DEADLINE_DAY);
+        $config = self::$settingsOverride ?? self::testingSettingsHeader() ?? (require dirname(__DIR__) . '/config/app_entries.php');
+        $day = isset($config['submit_deadline_day']) && is_numeric($config['submit_deadline_day']) ? (int) $config['submit_deadline_day'] : 3;
+
+        return [
+            'submitDeadlineEnabled' => ($config['submit_deadline_enabled'] ?? false) === true,
+            'submitDeadlineDay' => max(1, min(28, $day)),
+        ];
     }
 
-    /** Inclusive IST calendar date the manager must approve by. */
-    public static function approveDeadlineDate(string $monthStart): string
+    /** Inclusive India date the employee must submit by, or null when the deadline switch is off. */
+    public static function submitDeadlineDate(string $monthStart): ?string
     {
-        return substr(self::followingMonthStart($monthStart), 0, 8) . sprintf('%02d', self::APPROVE_DEADLINE_DAY);
-    }
-
-    public static function reminderDay3Date(string $monthStart): string
-    {
-        return substr(self::followingMonthStart($monthStart), 0, 8) . '03';
-    }
-
-    /** Last IST date the employee may resubmit a rejected product (2 days, inclusive). */
-    public static function resubmitUntilDate(string $rejectedOnIst, string $monthStart): string
-    {
-        $zone = self::zone();
-        $from = DateTimeImmutable::createFromFormat('!Y-m-d', substr($rejectedOnIst, 0, 10), $zone);
-        if ($from === false) {
-            $from = MonthClock::today();
+        $settings = self::settings();
+        if (!$settings['submitDeadlineEnabled']) {
+            return null;
         }
-        $until = $from->modify('+' . self::RESUBMIT_DAYS . ' day')->format('Y-m-d');
-        $lock = MonthClock::entryDeadline(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2));
 
-        return $until < $lock ? $until : $lock;
+        return substr(self::followingMonthStart($monthStart), 0, 8) . sprintf('%02d', $settings['submitDeadlineDay']);
     }
 
-    public static function canEmployeeSubmit(string $monthStart, ?string $resubmitUntil = null): bool
+    /** Submit and re-submit are allowed for any month that is not in the future, until the deadline (if switched on). */
+    public static function canEmployeeSubmit(string $monthStart): bool
     {
-        if (MonthClock::isEntryLocked(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2))) {
+        $start = substr($monthStart, 0, 10);
+        if ($start > MonthClock::currentMonth()) {
             return false;
         }
-        $today = MonthClock::today()->format('Y-m-d');
-        if ($resubmitUntil !== null && $resubmitUntil !== '') {
-            return $today <= substr($resubmitUntil, 0, 10);
-        }
+        $deadline = self::submitDeadlineDate($start);
 
-        return $today <= self::submitDeadlineDate($monthStart);
-    }
-
-    public static function canManagerApprove(string $monthStart, bool $escalated = false): bool
-    {
-        if (MonthClock::isEntryLocked(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2))) {
-            return false;
-        }
-        $today = MonthClock::today()->format('Y-m-d');
-        if ($escalated || $today > self::approveDeadlineDate($monthStart)) {
-            // Super Admin (or office) may still act until the 15th lock.
-            return $today >= self::followingMonthStart($monthStart);
-        }
-
-        return $today > self::submitDeadlineDate($monthStart) && $today <= self::approveDeadlineDate($monthStart);
-    }
-
-    public static function shouldEscalate(string $monthStart): bool
-    {
-        if (MonthClock::isEntryLocked(MonthClock::financialYear($monthStart), (int) substr($monthStart, 5, 2))) {
-            return false;
-        }
-        $today = MonthClock::today()->format('Y-m-d');
-        $day11 = (new DateTimeImmutable(self::approveDeadlineDate($monthStart), self::zone()))->modify('+1 day')->format('Y-m-d');
-
-        return $today >= $day11;
-    }
-
-    public static function isOpenMonth(string $financialYear, int $month): bool
-    {
-        $open = self::openMonth();
-
-        return $open['financialYear'] === $financialYear && $open['month'] === $month;
+        return $deadline === null || MonthClock::today()->format('Y-m-d') <= $deadline;
     }
 
     /** Payload of dates and flags the app needs for the open month. */
@@ -151,38 +116,43 @@ final class AppClock
     public static function monthPayloadFor(string $monthStart): array
     {
         $open = self::describe($monthStart);
-        $start = $open['monthStart'];
-        $today = MonthClock::today()->format('Y-m-d');
-        $locked = MonthClock::isEntryLocked($open['financialYear'], $open['month']);
-
-        $canSubmit = self::canEmployeeSubmit($start);
+        $settings = self::settings();
+        $canSubmit = self::canEmployeeSubmit($open['monthStart']);
 
         return $open + [
-            'today' => $today,
-            'submitDeadline' => self::submitDeadlineDate($start),
-            'approveDeadline' => self::approveDeadlineDate($start),
-            'entryLockDate' => MonthClock::entryDeadline($open['financialYear'], $open['month']),
-            'deadlines' => [
-                'submitDay' => self::SUBMIT_DEADLINE_DAY,
-                'approveDay' => self::APPROVE_DEADLINE_DAY,
-                'officeCloseDay' => MonthClock::ENTRY_CUTOFF_DAY,
+            'today' => MonthClock::today()->format('Y-m-d'),
+            'submitDeadline' => self::submitDeadlineDate($open['monthStart']),
+            'deadline' => [
+                'enabled' => $settings['submitDeadlineEnabled'],
+                'day' => $settings['submitDeadlineDay'],
             ],
-            'locked' => $locked,
-            'readOnly' => $locked || !$canSubmit,
+            'readOnly' => !$canSubmit,
             'canSubmit' => $canSubmit,
-            'canApprove' => self::canManagerApprove($start),
-            'escalationOpen' => self::shouldEscalate($start),
-            'windows' => [
-                'submit' => 'days_1_5',
-                'approve' => 'days_6_10',
-                'officeEditUntil' => 'day_15',
-            ],
         ];
     }
 
-    private static function testingTodayHeader(): ?string
+    /**
+     * Feature-test hook (X-Test-Submit-Deadline), honoured only when APP_ENV is testing.
+     * "off" turns the switch off; a day number 1-28 turns it on for that day.
+     *
+     * @return array{submit_deadline_enabled: bool, submit_deadline_day: int}|null
+     */
+    private static function testingSettingsHeader(): ?array
     {
-        // Delegated to MonthClock::today(); this exists so now() stays aligned.
-        return MonthClock::$fixedToday;
+        if (Env::get('APP_ENV', 'production') !== 'testing') {
+            return null;
+        }
+        $value = $_SERVER['HTTP_X_TEST_SUBMIT_DEADLINE'] ?? null;
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+        if (strcasecmp($value, 'off') === 0) {
+            return ['submit_deadline_enabled' => false, 'submit_deadline_day' => 3];
+        }
+        if (preg_match('/^\d{1,2}$/', $value)) {
+            return ['submit_deadline_enabled' => true, 'submit_deadline_day' => (int) $value];
+        }
+
+        return null;
     }
 }

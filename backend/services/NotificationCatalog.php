@@ -8,6 +8,11 @@ namespace App\Services;
  * Notification type codes, the category a person can mute, and the short
  * English sentence sent to the phone's notification tray. The in-app list
  * stays a type code; the app translates it.
+ *
+ * No longer created (the app has no approval, comments, escalation or
+ * reminders), but old rows stay readable: entry_submitted, entry_approved,
+ * entry_rejected, entry_comment, reminder_day3, reminder_day5, missed_submit,
+ * entry_escalated, entry_escalated_manager, month_locked.
  */
 final class NotificationCatalog
 {
@@ -22,6 +27,7 @@ final class NotificationCatalog
 
     /** @var array<string, string> type => category */
     public const TYPE_CATEGORY = [
+        'entry_edited_by_admin' => 'entries',
         'entry_submitted' => 'entries',
         'entry_approved' => 'entries',
         'entry_rejected' => 'entries',
@@ -69,18 +75,11 @@ final class NotificationCatalog
      */
     public static function pushCopy(string $type, array $payload): array
     {
-        $until = isset($payload['resubmitUntil']) && is_string($payload['resubmitUntil']) ? $payload['resubmitUntil'] : '';
         $title = isset($payload['title']) && is_string($payload['title']) ? trim($payload['title']) : '';
-        $locked = !empty($payload['locked']);
 
         $body = match ($type) {
-            'entry_approved' => 'An entry was approved.',
-            'entry_rejected' => $until !== ''
-                ? 'An entry was rejected. Resubmit by ' . $until . '.'
-                : 'An entry was rejected.',
-            'entry_comment' => self::commentPush($payload),
-            'entry_submitted' => 'A new submission is waiting for approval.',
-            'office_edit' => 'The office updated figures after approval.',
+            'entry_edited_by_admin' => self::adminEditPush($payload),
+            'office_edit' => 'The office updated submitted figures in Bonus Calc.',
             'announcement_published' => $title !== '' ? $title : 'A new announcement was published.',
             'profile_change_approved' => 'Your profile change was approved.',
             'profile_change_rejected' => 'Your profile change was not approved.',
@@ -88,13 +87,6 @@ final class NotificationCatalog
             'password_reset_completed' => 'The office reset your password. Sign in with the new one-time password they give you.',
             'password_reset_requested' => 'A password reset was requested.',
             'login_closed' => 'This app login has been closed.',
-            'reminder_day3' => 'Please submit your figures. This is day 3 of the window.',
-            'reminder_day5' => 'Today is the last day to submit your figures.',
-            'missed_submit' => 'An employee missed the submit deadline.',
-            'entry_escalated', 'entry_escalated_manager' => 'An unapproved entry was escalated to Super Admin.',
-            'month_locked' => $locked
-                ? 'The month is now locked.'
-                : 'Today is the last day before the month locks.',
             default => 'You have a new notification.',
         };
 
@@ -102,18 +94,14 @@ final class NotificationCatalog
     }
 
     /** @param array<string, mixed> $payload */
-    private static function commentPush(array $payload): string
+    private static function adminEditPush(array $payload): string
     {
-        $name = isset($payload['authorName']) && is_string($payload['authorName']) ? trim($payload['authorName']) : '';
         $product = isset($payload['productName']) && is_string($payload['productName']) ? trim($payload['productName']) : '';
-        $snippet = isset($payload['snippet']) && is_string($payload['snippet']) ? trim($payload['snippet']) : '';
-        if ($name === '' && $product === '' && $snippet === '') {
-            return 'A new comment was added on an entry.';
-        }
-        $who = $name !== '' ? $name : 'Someone';
-        $where = $product !== '' ? ' on ' . $product : '';
-        $tail = $snippet !== '' ? ': ' . $snippet : '.';
+        $month = isset($payload['monthLabel']) && is_string($payload['monthLabel']) ? trim($payload['monthLabel']) : '';
+        $what = $product !== '' ? ' for ' . $product : '';
+        $when = $month !== '' ? ' (' . $month . ')' : '';
 
-        return $who . ' commented' . $where . $tail;
+        return 'Super Admin corrected the submitted figures' . $what . $when . '.';
     }
+
 }

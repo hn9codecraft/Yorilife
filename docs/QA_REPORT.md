@@ -1,5 +1,7 @@
 # QA report — 2 December 2026
 
+> **Superseded in part (6 Dec 2026).** The approval flow (approve, reject, resubmit window, queue, comments, reminders, escalation) and the 15th entry lock were removed. Rows below that test those are history; the current behaviour and tests are in `docs/API_MOBILE.md`, `MobileAppTest`, `AppAdminTest` and `ProductRateTest`.
+
 Cycle on the Phase 2 + Phase 3 + mobile redesign stack. The web ERP glass styling is owned by the redesign branch and was not edited here. Tests ran only against `yorilife_erp_test`.
 
 ## Bugs fixed

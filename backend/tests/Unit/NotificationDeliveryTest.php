@@ -61,21 +61,21 @@ final class NotificationDeliveryTest extends TestCase
         self::assertSame(['ExponentPushToken[dead]'], $result['droppedTokens']);
     }
 
-    public function testRejectionPushNamesTheResubmitDateAndNeverAPassword(): void
+    public function testAdminEditPushNamesTheProductAndMonthAndNeverAPassword(): void
     {
-        $copy = NotificationCatalog::pushCopy('entry_rejected', ['resubmitUntil' => '2026-12-15']);
-        self::assertStringContainsString('2026-12-15', $copy['body']);
+        $copy = NotificationCatalog::pushCopy('entry_edited_by_admin', [
+            'productName' => 'Yori Syrup',
+            'monthLabel' => 'Nov 2026',
+            'old' => ['secQty' => '10.00', 'closingStock' => '4.00'],
+            'new' => ['secQty' => '12.00', 'closingStock' => '5.00'],
+        ]);
+        self::assertStringContainsString('Yori Syrup', $copy['body']);
+        self::assertStringContainsString('Nov 2026', $copy['body']);
         self::assertStringNotContainsString('password', strtolower($copy['body']));
+        self::assertSame('entries', NotificationCatalog::category('entry_edited_by_admin'));
         $reset = NotificationCatalog::pushCopy('password_reset_completed', []);
         self::assertStringNotContainsString('oneTime', $reset['body']);
-        $comment = NotificationCatalog::pushCopy('entry_comment', [
-            'authorName' => 'Kiran Patel',
-            'productName' => 'Yori Syrup',
-            'snippet' => 'Please check the closing stock once more.',
-        ]);
-        self::assertStringContainsString('Kiran Patel', $comment['body']);
-        self::assertStringContainsString('Yori Syrup', $comment['body']);
-        self::assertStringContainsString('closing stock', $comment['body']);
+        self::assertSame('entries', NotificationCatalog::category('entry_comment'));
         self::assertSame('entries', NotificationCatalog::category('entry_approved'));
         self::assertSame('deadlines', NotificationCatalog::category('month_locked'));
         self::assertContains('entry_submitted', NotificationCatalog::ERP_TYPES);

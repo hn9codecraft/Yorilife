@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Database\Database;
-use App\Services\AppClock;
-use App\Services\AppDeadlineService;
 use App\Services\AppNotificationService;
 use App\Services\AnnouncementService;
 use App\Services\ExpoPushClient;
@@ -15,8 +13,9 @@ use Tests\Support\ApiClient;
 use Tests\Support\FeatureTestCase;
 
 /**
- * Phase 3: who is told, when (India dates, including the 5/5/15 boundaries),
- * and that a second run of the daily jobs does not send the same notice again.
+ * Phase 3: who is told what. There is no approval step and no deadline job any
+ * more, so a submit sends no approval, reminder or escalation notice; old rows
+ * of those types stay readable.
  */
 final class NotificationPhase3Test extends FeatureTestCase
 {
@@ -29,77 +28,26 @@ final class NotificationPhase3Test extends FeatureTestCase
         parent::tearDown();
     }
 
-    public function testDeadlineJobRespectsIstBoundariesAndDoesNotRepeat(): void
+    public function testSubmitSendsNoApprovalReminderOrEscalationNotices(): void
     {
-        $fx = $this->seedPair();
-        MonthClock::$fixedToday = '2026-12-02';
-        $early = (new AppDeadlineService())->run();
-        self::assertSame(0, $early['remindersDay3']);
-        self::assertSame(0, $early['missedSubmit']);
-        self::assertSame(0, $early['escalated']);
-        self::assertSame(0, $early['monthLocked']);
-        self::assertFalse(AppClock::shouldEscalate('2026-11-01'));
-        self::assertFalse(MonthClock::isEntryLocked('2026-27', 11));
-
         MonthClock::$fixedToday = '2026-12-03';
-        $day3 = (new AppDeadlineService())->run();
-        self::assertSame(1, $day3['remindersDay3'], 'only the employee who still has figures to submit');
-        self::assertSame(1, $this->countNotes($fx['openUserId'], 'reminder_day3'));
-        self::assertSame(0, $this->countNotes($fx['doneUserId'], 'reminder_day3'));
-        self::assertSame(0, $this->countNotes($fx['managerUserId'], 'reminder_day3'));
-        self::assertSame(0, $this->countNotes($fx['adminId'], 'reminder_day3'));
-        self::assertSame(0, (new AppDeadlineService())->run()['remindersDay3']);
-        self::assertSame(1, $this->countNotes($fx['openUserId'], 'reminder_day3'));
+        $fx = $this->seedPair();
+        $retired = [
+            'entry_submitted', 'entry_approved', 'entry_rejected', 'entry_escalated', 'entry_escalated_manager',
+            'reminder_day3', 'reminder_day5', 'missed_submit', 'month_locked',
+        ];
+        $placeholders = implode(',', array_fill(0, count($retired), '?'));
+        $stmt = Database::connection()->prepare("SELECT COUNT(*) FROM app_notifications WHERE type IN ({$placeholders})");
+        $stmt->execute($retired);
+        self::assertSame(0, (int) $stmt->fetchColumn(), 'no retired notice type is created');
+        self::assertSame(0, $this->countNotes($fx['managerUserId'], 'entry_submitted'));
+        self::assertSame(0, $this->countNotes($fx['adminId'], 'entry_submitted'));
+        self::assertSame(0, $this->countNotes($fx['openUserId'], 'reminder_day3'));
+        self::assertSame(0, $this->countNotes($fx['doneUserId'], 'entry_approved'));
 
-        MonthClock::$fixedToday = '2026-12-04';
-        self::assertSame(0, (new AppDeadlineService())->run()['remindersDay3']);
-        self::assertSame(0, (new AppDeadlineService())->run()['remindersDay5']);
-
-        MonthClock::$fixedToday = '2026-12-05';
-        self::assertSame('2026-12-05', AppClock::submitDeadlineDate('2026-11-01'));
-        $day5 = (new AppDeadlineService())->run();
-        self::assertSame(1, $day5['remindersDay5']);
-        self::assertSame(0, (new AppDeadlineService())->run()['remindersDay5']);
-
-        MonthClock::$fixedToday = '2026-12-06';
-        self::assertFalse(AppClock::canEmployeeSubmit('2026-11-01'));
-        $missed = (new AppDeadlineService())->run();
-        self::assertSame(1, $missed['missedSubmit']);
-        self::assertSame(1, $this->countNotes($fx['adminId'], 'missed_submit'));
-        self::assertSame(0, $this->countNotes($fx['openUserId'], 'missed_submit'));
-        self::assertSame(0, $this->countNotes($fx['doneUserId'], 'missed_submit'));
-        self::assertSame(0, (new AppDeadlineService())->run()['missedSubmit']);
-
-        MonthClock::$fixedToday = '2026-12-10';
-        self::assertFalse(AppClock::shouldEscalate('2026-11-01'));
-        self::assertSame(0, (new AppDeadlineService())->run()['escalated']);
-
-        MonthClock::$fixedToday = '2026-12-11';
-        self::assertTrue(AppClock::shouldEscalate('2026-11-01'));
-        self::assertSame('2026-12-11', (new \DateTimeImmutable(AppClock::approveDeadlineDate('2026-11-01')))->modify('+1 day')->format('Y-m-d'));
-        $escalated = (new AppDeadlineService())->run();
-        self::assertSame(1, $escalated['escalated']);
-        self::assertSame(1, $this->countNotes($fx['adminId'], 'entry_escalated'));
-        self::assertSame(1, $this->countNotes($fx['managerUserId'], 'entry_escalated_manager'));
-        self::assertSame(0, (new AppDeadlineService())->run()['escalated']);
-
-        MonthClock::$fixedToday = '2026-12-15';
-        self::assertFalse(MonthClock::isEntryLocked('2026-27', 11));
-        self::assertSame('2026-12-15', MonthClock::entryDeadline('2026-27', 11));
-        $lockNotice = (new AppDeadlineService())->run();
-        self::assertGreaterThan(0, $lockNotice['monthLocked']);
-        self::assertSame(1, $this->countNotes($fx['openUserId'], 'month_locked'));
-        self::assertSame(1, $this->countNotes($fx['adminId'], 'month_locked'));
-        $payload = $this->payload($fx['openUserId'], 'month_locked');
-        self::assertFalse($payload['locked']);
-        self::assertSame('2026-12-15', $payload['lockDate']);
-        self::assertSame(0, (new AppDeadlineService())->run()['monthLocked']);
-
-        MonthClock::$fixedToday = '2026-12-16';
-        self::assertTrue(MonthClock::isEntryLocked('2026-27', 11));
-        self::assertFalse(AppClock::shouldEscalate('2026-11-01'));
-        self::assertSame(0, (new AppDeadlineService())->run()['monthLocked']);
-        self::assertSame(1, $this->countNotes($fx['openUserId'], 'month_locked'));
+        $line = Database::connection()->prepare('SELECT COUNT(*) FROM bonus_calc_lines WHERE sales_employee_id = ? AND month = 11');
+        $line->execute([$fx['doneEmployeeId']]);
+        self::assertSame(1, (int) $line->fetchColumn(), 'the submit went straight to Bonus Calc');
     }
 
     public function testMutedPushStillStoresTheInAppRow(): void
@@ -119,7 +67,7 @@ final class NotificationPhase3Test extends FeatureTestCase
         };
 
         $service = new AppNotificationService();
-        $first = $service->notify($userId, 'entry_approved', ['entryId' => 1]);
+        $first = $service->notify($userId, 'entry_edited_by_admin', ['entryId' => 1]);
         self::assertGreaterThan(0, $first);
         self::assertCount(1, $sent);
         self::assertSame('ExponentPushToken[phase3mute]', $sent[0][0]['to']);
@@ -128,17 +76,17 @@ final class NotificationPhase3Test extends FeatureTestCase
         $second = $service->notify($userId, 'entry_comment', ['entryId' => 1, 'commentId' => 2]);
         self::assertGreaterThan(0, $second);
         self::assertCount(1, $sent, 'a muted category is not pushed');
-        self::assertSame(2, $this->countNotes($userId, 'entry_approved') + $this->countNotes($userId, 'entry_comment'));
+        self::assertSame(2, $this->countNotes($userId, 'entry_edited_by_admin') + $this->countNotes($userId, 'entry_comment'));
 
-        $again = $service->notify($userId, 'entry_approved', ['entryId' => 9], 'entry_approved:test');
-        $duplicate = $service->notify($userId, 'entry_approved', ['entryId' => 9], 'entry_approved:test');
+        $again = $service->notify($userId, 'entry_edited_by_admin', ['entryId' => 9], 'entry_edited_by_admin:test');
+        $duplicate = $service->notify($userId, 'entry_edited_by_admin', ['entryId' => 9], 'entry_edited_by_admin:test');
         self::assertGreaterThan(0, $again);
         self::assertSame(0, $duplicate);
-        self::assertSame(2, $this->countNotes($userId, 'entry_approved'));
+        self::assertSame(2, $this->countNotes($userId, 'entry_edited_by_admin'));
         self::assertCount(1, $sent, 'a muted duplicate is not pushed either');
     }
 
-    public function testRejectionCarriesTheResubmitDateAndTheOfficeBellOpensIt(): void
+    public function testAdminEditNoticeReachesThePhoneAndOldOfficeNoticesStayReadable(): void
     {
         MonthClock::$fixedToday = '2026-12-03';
         $admin = $this->signedInAs('super_admin', 'bell.boss@example.test');
@@ -182,23 +130,26 @@ final class NotificationPhase3Test extends FeatureTestCase
 
         $bell = $admin->request('GET', '/api/notifications');
         self::assertSame(200, $bell['status'], $bell['raw']);
-        self::assertGreaterThan(0, $bell['body']['data']['unreadCount']);
         $types = array_column($bell['body']['data']['notifications'], 'type');
-        self::assertContains('entry_submitted', $types);
+        self::assertNotContains('entry_submitted', $types, 'no "waiting for approval" notice any more');
         self::assertNotContains('reminder_day3', $types);
 
-        $admin->today = '2026-12-07';
-        MonthClock::$fixedToday = '2026-12-07';
-        $rejected = $admin->request('POST', '/api/app/admin/entries/' . $entryId . '/reject', [
-            'comment' => 'Please recount this product.',
+        $admin->today = '2026-12-20';
+        MonthClock::$fixedToday = '2026-12-20';
+        $edited = $admin->request('PATCH', '/api/app/admin/entries/' . $entryId, [
+            'secQty' => '5',
+            'closingStock' => '1',
         ]);
-        self::assertSame(200, $rejected['status'], $rejected['raw']);
-        $note = $this->payload($userId, 'entry_rejected');
-        self::assertSame('2026-12-09', $note['resubmitUntil']);
+        self::assertSame(200, $edited['status'], $edited['raw']);
+        $note = $this->payload($userId, 'entry_edited_by_admin');
         self::assertSame($entryId, $note['entryId']);
+        self::assertSame(['secQty' => '4.00', 'closingStock' => '1.00'], $note['old']);
+        self::assertSame(['secQty' => '5.00', 'closingStock' => '1.00'], $note['new']);
+        self::assertSame('Bell Tablet', $note['productName']);
+        self::assertSame('Bell Medico', $note['stockistName']);
 
         $id = (int) Database::connection()->query(
-            "SELECT id FROM app_notifications WHERE user_id = {$userId} AND type = 'entry_rejected' ORDER BY id DESC LIMIT 1",
+            "SELECT id FROM app_notifications WHERE user_id = {$userId} AND type = 'entry_edited_by_admin' ORDER BY id DESC LIMIT 1",
         )->fetchColumn();
         $read = $phone->request('POST', '/api/mobile/v1/notifications/' . $id . '/read', [], $headers, false);
         self::assertSame(200, $read['status'], $read['raw']);
@@ -206,9 +157,14 @@ final class NotificationPhase3Test extends FeatureTestCase
         self::assertSame(200, $list['status'], $list['raw']);
         self::assertSame(0, $list['body']['data']['unreadCount']);
 
-        $officeId = (int) Database::connection()->query(
-            "SELECT id FROM app_notifications WHERE user_id = (SELECT id FROM users WHERE email = 'bell.boss@example.test') AND type = 'entry_submitted' ORDER BY id DESC LIMIT 1",
-        )->fetchColumn();
+        // A notice left by the old approval flow is still listed and can be marked read.
+        $bossId = (int) Database::connection()->query("SELECT id FROM users WHERE email = 'bell.boss@example.test'")->fetchColumn();
+        Database::connection()->prepare(
+            "INSERT INTO app_notifications (user_id, type, payload, created_at) VALUES (?, 'entry_submitted', ?, UTC_TIMESTAMP())",
+        )->execute([$bossId, json_encode(['entryId' => $entryId], JSON_THROW_ON_ERROR)]);
+        $officeId = (int) Database::connection()->lastInsertId();
+        $oldBell = $admin->request('GET', '/api/notifications');
+        self::assertContains($officeId, array_column($oldBell['body']['data']['notifications'], 'id'));
         $marked = $admin->request('POST', '/api/notifications/' . $officeId . '/read', []);
         self::assertSame(200, $marked['status'], $marked['raw']);
         $after = $admin->request('GET', '/api/notifications?unread=1');

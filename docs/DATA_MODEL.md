@@ -220,6 +220,8 @@ Who is on the Bonus Calc list for one financial year. `deleted_at` removes them 
 | deleted_at | DATETIME NULL | Soft delete |
 
 ### `bonus_calc_lines`
+
+No entry lock (removed 6 Dec 2026): quantities on any month can be added or changed at any time, by the ERP sheet or by an app submit / Super Admin edit. Rates on a saved line stay as saved; a month before the current month cannot take a new rate.
 One saved product row for a financial year, employee, month, stockist and product. MRP, PTR, PTS, scheme, packaging and net rate are copied from the product the first time the line is saved and are not rewritten. Sec. Qty, Extra Qty and Closing Stock are optional (NULL when nothing was typed). Sec. Total Value, Extra Value, Sec. Sales Value and Closing Stock Value are computed and are not stored.
 
 | Column | Type | Notes |
@@ -238,19 +240,20 @@ One saved product row for a financial year, employee, month, stockist and produc
 
 ## Yorilife Team app (YE-24 Phase 0)
 
-Added 29 Nov 2026. Times in these tables are UTC. Deadline calendar dates (`resubmit_until`, and the dates computed in `AppClock`) are India dates.
+Added 29 Nov 2026. Times in these tables are UTC. Calendar dates computed in `AppClock` (the optional submit deadline) are India dates.
 
 - `users.sales_employee_id` (unique, nullable) links an ERP user to a Sales Office employee. `users.must_change_password` is set when a one-time password is issued.
-- New role `field_staff`: app login for a sales employee. Permissions: `app.approve` only. Admin and Super Admin also have `app.admin`.
+- New role `field_staff`: app login for a sales employee. Permissions: `app.approve` only (the slug is kept; it now means "view the team's Pending / Submitted status"). Admin and Super Admin also have `app.admin`.
 - `sales_employees.photo_path` stores a file name under `backend/storage/app-photos/` (employee-uploaded photo, no approval).
-- The app's open month is always the previous calendar month. After the 15th lock the month is still returned (read-only) with the employee's figures; it is never replaced by an empty current month.
-- `app_month_entries`: one row per employee + month + stockist + product (same grain as `bonus_calc_lines`). Status `draft` / `submitted` / `approved` / `rejected`. Holds only Sec. Qty and Closing Stock. Flags: `is_late`, `is_escalated`. `resubmit_until` is set on reject (2 days, never past the 15th lock). Office edits after approval are recorded on `office_edited_at` / `office_edited_by` and do not require re-approval.
-- `app_entry_comments`: comments on a submission (manager or employee). A reject reason is also stored on the entry and copied as a comment.
+- The app's open month is always the previous calendar month. There is no approval step, no submit or approve window, no day-11 escalation and no 15th lock in the app: the employee may submit and re-submit at any time. One switch in `backend/config/app_entries.php` (`submit_deadline_enabled`, default `false`; `submit_deadline_day`, default 3) can turn on a submit deadline on that day of the following month; when off there is no deadline and nothing locks. The ERP Bonus Calc sheet has no entry lock either: the day-15 cutoff (`MonthClock::ENTRY_CUTOFF_DAY`, `isEntryLocked`, `entryDeadline`) was removed on 6 Dec 2026, so `bonus_calc_lines` can be saved for any month at any time. Only the rate lock (`MonthClock::isRateLocked`: a month before the current month keeps its rates) remains.
+- `app_month_entries`: one row per employee + month + stockist + product (same grain as `bonus_calc_lines`). Holds only Sec. Qty and Closing Stock. New code writes only `draft` and `submitted`. Submit (both values required) writes Sec. Qty and Closing Stock straight to `bonus_calc_lines` (Extra Qty untouched); a re-submit updates both; a draft is never written to Bonus Calc. The enum still allows `approved` / `rejected` for old rows, which are mapped in code, never migrated: `approved` = Submitted; `rejected` = Submitted when both figures are present, otherwise Pending. Managers and Super Admin see Pending (no row or draft) or Submitted. `approved_*`, `rejected_*`, `reject_reason`, `resubmit_until`, `is_late`, `is_escalated`, `escalated_at` are legacy columns (no longer set; a submit clears `rejected_*`, `reject_reason`, `resubmit_until`). Office Bonus Calc edits and Super Admin app edits are recorded on `office_edited_at` / `office_edited_by`.
+- `app_entry_comments`: comments on a submission (manager or employee). The table and its rows are kept, but the API no longer reads or writes them. There is no comment endpoint and no `comments` field on product or detail payloads.
 - `app_notifications`: in-app inbox (`type` is a code, `payload` is JSON).
 - `app_push_tokens`: Expo push token registration. Sending is stubbed in `PushNotificationService`.
 - `app_password_reset_requests`: forgot-password requests for the office / Super Admin to complete (no SMS/email provider yet).
 - `app_profile_change_requests`: pending employee profile field changes, applied only after ERP approval.
-- `app_deadline_events`: idempotency log for reminders and escalations.
+- `app_deadline_events`: legacy idempotency log for the retired reminders and escalations (no longer written). `app_entry_events` (submitted / approved / rejected history) is also no longer written or read; old rows stay.
+- `app_notifications.type`: new type `entry_edited_by_admin` (payload `entryId`, `salesEmployeeId`, `employeeName`, `stockistId`, `stockistName`, `productId`, `productName`, `financialYear`, `month`, `monthLabel`, `old { secQty, closingStock }`, `new { secQty, closingStock }`). The types `entry_submitted`, `entry_approved`, `entry_rejected`, `entry_comment`, `reminder_day3`, `reminder_day5`, `missed_submit`, `entry_escalated`, `entry_escalated_manager`, `month_locked` are no longer created; old rows stay readable. No schema change was needed.
 
 On leaving, the employee row is still only soft-deleted. The linked user is disabled, sessions plus API and push tokens are revoked, and the login email is retired to a unique left.{userId}.{employeeId}@yorilife.invalid address so a later employee can reuse the same work email. Rows in the app tables and the user row are kept.
 

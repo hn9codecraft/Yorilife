@@ -38,75 +38,126 @@ final class AppAdminTest extends FeatureTestCase
         self::assertSame(200, $overview['status'], $overview['raw']);
         $data = $overview['body']['data'];
         self::assertSame('2026-11-01', $data['month']['monthStart'] ?? null);
-        self::assertTrue($data['month']['canApprove'] ?? false);
+        self::assertArrayNotHasKey('canApprove', $data['month']);
         $row = $this->rowByEmployee($data['employees'] ?? [], $fx['employeeId']);
         self::assertNotNull($row);
-        self::assertSame('submitted', $row['status']);
-        self::assertSame(1, $row['counts']['submitted']);
-        self::assertGreaterThanOrEqual(2, $row['slotCount']);
+        self::assertSame('pending', $row['status']);
+        self::assertSame(['pending' => 1, 'submitted' => 1], $row['counts']);
+        self::assertSame(2, $row['slotCount']);
+        self::assertArrayNotHasKey('isLate', $row);
+        self::assertArrayNotHasKey('isEscalated', $row);
 
         $detail = $fx['admin']->request(
             'GET',
             '/api/app/admin/employees/' . $fx['employeeId'] . '/months/2026-27/11',
         );
         self::assertSame(200, $detail['status'], $detail['raw']);
+        self::assertTrue($detail['body']['data']['canEdit']);
+        self::assertSame(['total' => 2, 'pending' => 1, 'submitted' => 1], $detail['body']['data']['counts']);
+        self::assertArrayNotHasKey('canApproveEmployee', $detail['body']['data']);
+        self::assertArrayNotHasKey('approveWindow', $detail['body']['data']);
         $stockists = $detail['body']['data']['stockists'] ?? [];
         self::assertCount(1, $stockists);
         $products = $stockists[0]['products'] ?? [];
         self::assertCount(2, $products);
         $statuses = array_column($products, 'status');
         self::assertContains('submitted', $statuses);
-        self::assertContains('missing', $statuses);
+        self::assertContains('pending', $statuses);
         $submitted = $this->productByStatus($products, 'submitted');
-        self::assertSame('12.00', $submitted['entry']['secQty'] ?? $submitted['entry']['sec_qty'] ?? null);
-        self::assertTrue($submitted['canApprove']);
-        self::assertTrue($submitted['canReject']);
+        self::assertSame('12.00', $submitted['entry']['secQty'] ?? null);
+        self::assertSame($entryId, (int) $submitted['entry']['id']);
+        self::assertTrue($submitted['canEdit']);
+        self::assertFalse($submitted['entry']['canEdit']);
+        foreach (['canApprove', 'canReject', 'disabledReason', 'history', 'comments'] as $gone) {
+            self::assertArrayNotHasKey($gone, $submitted);
+        }
+        $pending = $this->productByStatus($products, 'pending');
+        self::assertFalse($pending['canEdit']);
+        self::assertNull($pending['entry']);
 
-        $bulk = $fx['admin']->request('POST', '/api/app/admin/entries/bulk-approve', [
-            'ids' => [$entryId],
-        ]);
-        self::assertSame(200, $bulk['status'], $bulk['raw']);
-        self::assertCount(1, $bulk['body']['data']['approved'] ?? []);
+        self::assertError($fx['admin']->request('POST', '/api/app/admin/entries/' . $entryId . '/approve', []), 404, 'not_found');
     }
 
-    public function testBulkRejectRequiresACommentAndRespectsTheWindow(): void
+    public function testOverviewPendingFilterAndOldStatusesMapToPendingOrSubmitted(): void
     {
-        MonthClock::$fixedToday = '2026-12-03';
+        MonthClock::$fixedToday = '2026-12-08';
         $fx = $this->seedFieldGraph();
+        $fx['admin']->today = '2026-12-08';
         $fx['client']->today = '2026-12-03';
         $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+
         $submit = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
             'stockistId' => $fx['stockistId'],
             'productId' => $fx['productId'],
-            'secQty' => '5',
+            'secQty' => '4',
             'closingStock' => '1',
         ], $headers, false);
         self::assertSame(200, $submit['status'], $submit['raw']);
-        $entryId = (int) $submit['body']['data']['entry']['id'];
+        $entryA = (int) $submit['body']['data']['entry']['id'];
 
-        $fx['admin']->today = '2026-12-03';
-        $tooEarly = $fx['admin']->request('POST', '/api/app/admin/entries/bulk-reject', [
-            'ids' => [$entryId],
-            'comment' => 'Please recount.',
-        ]);
-        self::assertSame(200, $tooEarly['status'], $tooEarly['raw']);
-        self::assertSame([], $tooEarly['body']['data']['rejected'] ?? ['x']);
-        self::assertNotSame([], $tooEarly['body']['data']['failed'] ?? []);
+        $overview = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01');
+        self::assertSame(200, $overview['status'], $overview['raw']);
+        $counts = $overview['body']['data']['counts'] ?? [];
+        self::assertSame(['employees', 'pending', 'submitted', 'slots', 'productPending', 'productSubmitted'], array_keys($counts));
+        self::assertSame($counts['employees'], $counts['pending'] + $counts['submitted']);
+        $row = $this->rowByEmployee($overview['body']['data']['employees'] ?? [], $fx['employeeId']);
+        self::assertSame('pending', $row['status']);
 
-        MonthClock::$fixedToday = '2026-12-08';
-        $fx['admin']->today = '2026-12-08';
-        $missing = $fx['admin']->request('POST', '/api/app/admin/entries/bulk-reject', [
-            'ids' => [$entryId],
-        ]);
-        self::assertSame(422, $missing['status'], $missing['raw']);
+        $pending = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01&status=pending');
+        self::assertNotNull($this->rowByEmployee($pending['body']['data']['employees'] ?? [], $fx['employeeId']));
+        $submittedOnly = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01&status=submitted');
+        self::assertNull($this->rowByEmployee($submittedOnly['body']['data']['employees'] ?? [], $fx['employeeId']));
 
-        $rejected = $fx['admin']->request('POST', '/api/app/admin/entries/bulk-reject', [
-            'ids' => [$entryId],
-            'comment' => 'Please recount this stockist.',
-        ]);
-        self::assertSame(200, $rejected['status'], $rejected['raw']);
+        $draft = $fx['client']->request('PUT', '/api/mobile/v1/entries', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+            'secQty' => '2',
+            'closingStock' => '0',
+        ], $headers, false);
+        self::assertSame(200, $draft['status'], $draft['raw']);
+        $afterDraft = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01');
+        $row = $this->rowByEmployee($afterDraft['body']['data']['employees'] ?? [], $fx['employeeId']);
+        self::assertSame('pending', $row['status'], 'a draft is Pending');
+        self::assertSame(['pending' => 1, 'submitted' => 1], $row['counts']);
+
+        $submitB = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productIdB'],
+        ], $headers, false);
+        self::assertSame(200, $submitB['status'], $submitB['raw']);
+        $entryB = (int) $submitB['body']['data']['entry']['id'];
+
+        $bothSubmitted = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01');
+        $row = $this->rowByEmployee($bothSubmitted['body']['data']['employees'] ?? [], $fx['employeeId']);
+        self::assertSame('submitted', $row['status']);
+        $pendingGone = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01&status=pending');
+        self::assertNull($this->rowByEmployee($pendingGone['body']['data']['employees'] ?? [], $fx['employeeId']));
+        $submittedFilter = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01&status=submitted');
+        self::assertNotNull($this->rowByEmployee($submittedFilter['body']['data']['employees'] ?? [], $fx['employeeId']));
+
+        // Rows left by the old approval flow: approved = Submitted, rejected with both figures = Submitted.
+        $pdo = Database::connection();
+        $pdo->prepare("UPDATE app_month_entries SET status = 'approved', approved_at = UTC_TIMESTAMP() WHERE id = ?")->execute([$entryA]);
+        $pdo->prepare("UPDATE app_month_entries SET status = 'rejected', rejected_at = UTC_TIMESTAMP(), reject_reason = 'Old' WHERE id = ?")->execute([$entryB]);
+        $old = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01');
+        $row = $this->rowByEmployee($old['body']['data']['employees'] ?? [], $fx['employeeId']);
+        self::assertSame('submitted', $row['status']);
+        self::assertSame(['pending' => 0, 'submitted' => 2], $row['counts']);
+
+        // A rejected row missing a figure is Pending.
+        $pdo->prepare('UPDATE app_month_entries SET closing_stock = NULL WHERE id = ?')->execute([$entryB]);
+        $partial = $fx['admin']->request('GET', '/api/app/admin/overview?monthStart=2026-11-01');
+        $row = $this->rowByEmployee($partial['body']['data']['employees'] ?? [], $fx['employeeId']);
+        self::assertSame('pending', $row['status']);
+        $detail = $fx['admin']->request('GET', '/api/app/admin/employees/' . $fx['employeeId'] . '/months/2026-27/11');
+        $products = $detail['body']['data']['stockists'][0]['products'];
+        $pendingItem = $this->productByStatus($products, 'pending');
+        self::assertSame($entryB, (int) $pendingItem['entry']['id']);
+        self::assertNull($pendingItem['entry']['secQty'], 'pending figures are hidden');
+        self::assertSame('draft', $pendingItem['entry']['status']);
+        $approvedItem = $this->productByStatus($products, 'submitted');
+        self::assertSame('submitted', $approvedItem['entry']['status']);
     }
-
     public function testProfileRequestsListShowsOldAndNewValues(): void
     {
         MonthClock::$fixedToday = '2026-12-03';
@@ -292,6 +343,83 @@ final class AppAdminTest extends FeatureTestCase
     }
 
     /** @param list<array<string, mixed>> $rows */
+    public function testSuperAdminSameValueEditSyncsADivergedBonusCalcLineWithoutNotifyingOrAuditing(): void
+    {
+        MonthClock::$fixedToday = '2026-12-03';
+        $fx = $this->seedFieldGraph();
+        $fx['client']->today = '2026-12-03';
+        $headers = ['Authorization' => 'Bearer ' . $fx['token']];
+        $submit = $fx['client']->request('POST', '/api/mobile/v1/entries/submit', [
+            'stockistId' => $fx['stockistId'],
+            'productId' => $fx['productId'],
+            'secQty' => '28',
+            'closingStock' => '5',
+        ], $headers, false);
+        self::assertSame(200, $submit['status'], $submit['raw']);
+        $id = (int) $submit['body']['data']['entry']['id'];
+
+        $pdo = Database::connection();
+        // Simulate an old pre-sync submit: the entry is 28/5 but Bonus Calc still has other figures.
+        $pdo->prepare(
+            'UPDATE bonus_calc_lines SET sec_qty = ?, extra_qty = ?, closing_stock = ?
+             WHERE sales_employee_id = ? AND product_id = ? AND month = 11',
+        )->execute(['159.00', '2.00', '98.00', $fx['employeeId'], $fx['productId']]);
+        $pdo->prepare('UPDATE app_month_entries SET office_edited_at = ? WHERE id = ?')
+            ->execute(['2026-11-20 10:00:00', $id]);
+        $officeEditedAt = $pdo->prepare('SELECT office_edited_at FROM app_month_entries WHERE id = ?');
+        $officeEditedAt->execute([$id]);
+        $unchangedEditedAt = $officeEditedAt->fetchColumn();
+        self::assertNotFalse($unchangedEditedAt);
+
+        $employeeUserId = (int) $pdo->query("SELECT id FROM users WHERE email = 'neha.desai@example.test'")->fetchColumn();
+        $managerUserId = (int) $pdo->query("SELECT id FROM users WHERE email = 'kiran.patel@example.test'")->fetchColumn();
+        $notesBefore = (int) $pdo->query("SELECT COUNT(*) FROM app_notifications WHERE type = 'entry_edited_by_admin'")->fetchColumn();
+        $auditBefore = (int) $pdo->query(
+            "SELECT COUNT(*) FROM audit_logs WHERE module = 'app' AND action = 'admin_edit' AND target_id = {$id}",
+        )->fetchColumn();
+        $entryHistoryBefore = (int) $pdo->query(
+            "SELECT COUNT(*) FROM entity_changes WHERE entity_type = 'app_month_entry' AND entity_id = {$id}",
+        )->fetchColumn();
+
+        $fx['admin']->today = '2026-12-03';
+        $same = $fx['admin']->request('PATCH', '/api/app/admin/entries/' . $id, [
+            'secQty' => '28',
+            'closingStock' => '5',
+        ]);
+        self::assertSame(200, $same['status'], $same['raw']);
+        self::assertFalse($same['body']['data']['changed']);
+        self::assertSame('28.00', $same['body']['data']['entry']['secQty']);
+        self::assertSame('5.00', $same['body']['data']['entry']['closingStock']);
+
+        $line = $pdo->prepare(
+            'SELECT sec_qty, extra_qty, closing_stock FROM bonus_calc_lines
+             WHERE sales_employee_id = ? AND product_id = ? AND month = 11',
+        );
+        $line->execute([$fx['employeeId'], $fx['productId']]);
+        $bonus = $line->fetch();
+        self::assertSame('28.00', $bonus['sec_qty']);
+        self::assertSame('5.00', $bonus['closing_stock']);
+        self::assertSame('2.00', $bonus['extra_qty'], 'Extra Qty stays as the office left it');
+
+        $entry = $pdo->prepare('SELECT sec_qty, closing_stock, office_edited_at FROM app_month_entries WHERE id = ?');
+        $entry->execute([$id]);
+        $row = $entry->fetch();
+        self::assertSame('28.00', $row['sec_qty']);
+        self::assertSame('5.00', $row['closing_stock']);
+        self::assertSame($unchangedEditedAt, $row['office_edited_at']);
+
+        self::assertSame($notesBefore, (int) $pdo->query("SELECT COUNT(*) FROM app_notifications WHERE type = 'entry_edited_by_admin'")->fetchColumn());
+        self::assertSame(0, (int) $pdo->query(
+            "SELECT COUNT(*) FROM app_notifications WHERE type = 'entry_edited_by_admin' AND user_id IN ({$employeeUserId}, {$managerUserId})",
+        )->fetchColumn());
+        self::assertSame($auditBefore, (int) $pdo->query(
+            "SELECT COUNT(*) FROM audit_logs WHERE module = 'app' AND action = 'admin_edit' AND target_id = {$id}",
+        )->fetchColumn());
+        self::assertSame($entryHistoryBefore, (int) $pdo->query(
+            "SELECT COUNT(*) FROM entity_changes WHERE entity_type = 'app_month_entry' AND entity_id = {$id}",
+        )->fetchColumn());
+    }
+
     private function rowByEmployee(array $rows, int $employeeId): ?array
     {
         foreach ($rows as $row) {
