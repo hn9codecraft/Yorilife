@@ -3,12 +3,12 @@ import { api, expect, reseed, signIn, test, USERS } from './helpers.js'
 import { RATE_TODAY, seedRateScenario } from './rate-fixtures.js'
 
 // Product Rate History: Super Admin adds a rate from a month; Bonus Calc uses the
-// rate in force for each month; completed months lock rates. Entries stay open
-// until the 15th of the next month, then the month is locked for everyone.
+// rate in force for each month; completed months keep their saved rates.
+// There is no 15th lock: quantities can be entered for any month.
 test.use({ testToday: RATE_TODAY })
 test.beforeEach(() => reseed())
 
-test('super admin adds a rate from December; months use their own rate and past months are locked', async ({ page }) => {
+test('super admin adds a rate from December; months use their own rate and past months stay open', async ({ page }) => {
   await signIn(page, USERS.owner)
   await expect(page).toHaveURL('/dashboard')
   const { employee, acvio } = await seedRateScenario(page)
@@ -71,31 +71,27 @@ test('super admin adds a rate from December; months use their own rate and past 
   await expect(row).toContainText('Apr 2026')
   await expect(row).toContainText('₹ 6.00')
 
-  // Today is 15 Nov: June's entries closed on 15 Jul, so it is locked for Super Admin too (read-only, no correction path).
+  // No 15th lock: June (long past) is still open, with no Locked tag or notice.
   await page.goto(`/sales/bonus-calc/2026-27/${employee.id}/6`)
-  await expect(page.locator('h1.page-header__title')).toContainText('Locked')
-  await expect(page.getByRole('status').filter({ hasText: 'June is locked: entries closed after 15 Jul 2026.' })).toBeVisible()
+  await expect(page.locator('h1.page-header__title')).not.toContainText('Locked')
+  await expect(page.getByRole('status').filter({ hasText: 'is locked' })).toHaveCount(0)
   await page.getByRole('tab', { name: 'Ambica Medical' }).click()
-  await expect(page.getByRole('button', { name: 'Save correction' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
-  await expect(page.locator('input.bonus-qty')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  await expect(page.locator('input.bonus-qty')).not.toHaveCount(0)
   // Rates stay on the June snapshot (opening net rate), not the later December rate.
   const juneRow = page.getByRole('table', { name: 'Ambica Medical products' }).locator('tbody tr', { hasText: 'ACVIO P TABLET' })
   await expect(juneRow).toContainText('₹ 6.00')
-  const locked = await api(page, 'PUT', `/api/bonus-calc/2026-27/${employee.id}/6`, { lines: [] }).catch((error) => error)
-  expect(String(locked.message ?? locked)).toContain('locked')
 
-  // October ended but is open until 15 Nov (today, inclusive): Super Admin can still enter quantities, at the saved rate.
+  // October has ended: quantities can be entered at the saved rate, with no "Entry open till" tag.
   await page.goto(`/sales/bonus-calc/2026-27/${employee.id}/10`)
-  await expect(page.locator('h1.page-header__title')).toContainText('Entry open till 15 Nov 2026')
-  await expect(page.locator('h1.page-header__title')).not.toContainText('Locked')
+  await expect(page.locator('h1.page-header__title')).not.toContainText('Entry open till')
   await page.getByRole('tab', { name: 'Ambica Medical' }).click()
   await page.getByLabel('Sec. Qty for ACVIO P TABLET at Ambica Medical').fill('35')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   await expect(page.getByLabel('Sec. Qty for ACVIO P TABLET at Ambica Medical')).toHaveValue('35.00')
 
-  // Bonus list: lock icons only on entry-locked months (Apr–Sep), an open marker on October, a rate tag on December, and the CSV column.
+  // Bonus list: no lock or open markers, a rate tag on December, and the CSV column.
   await page.goto('/sales/bonus-calc?year=2026-27')
   const table = page.getByRole('table', { name: 'Financial Year 2026-27' })
   await expect(table.locator('thead th', { hasText: 'Apr 2026' })).toBeVisible()
@@ -112,12 +108,8 @@ test('super admin adds a rate from December; months use their own rate and past 
   expect(monthHeads.map((text) => text.slice(0, 3))).toEqual(['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'])
   expect(monthHeads[0]).toBe('Apr 2026')
   expect(monthHeads.at(-3)).toBe('Jan 2027')
-  await expect(table.locator('thead th', { hasText: 'Jun 2026' })).toContainText('(locked)')
-  await expect(table.locator('thead th .bonus-month-head__lock')).toHaveCount(6)
-  await expect(table.locator('thead th', { hasText: 'Sep 2026' }).locator('.bonus-month-head__lock')).toHaveCount(1)
-  await expect(table.locator('thead th', { hasText: 'Oct 2026' }).locator('.bonus-month-head__lock')).toHaveCount(0)
-  await expect(table.locator('thead th', { hasText: 'Oct 2026' })).toContainText('(entry open till 15 nov 2026)')
-  await expect(table.locator('thead th', { hasText: /^\s*Nov 2026/ }).locator('.bonus-month-head__lock, .bonus-month-head__open')).toHaveCount(0)
+  await expect(table.locator('thead th .bonus-month-head__lock, thead th .bonus-month-head__open')).toHaveCount(0)
+  await expect(table.locator('thead th', { hasText: 'Jun 2026' })).not.toContainText('(locked)')
   await expect(table.locator('thead th', { hasText: 'Dec 2026' })).toContainText('(new rates from Dec 2026)')
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -162,7 +154,7 @@ test('a rate from the open month moves its saved lines; admins can view but not 
   await expect(edit.getByRole('link', { name: 'Open Rate History' })).toBeVisible()
   await edit.getByRole('button', { name: 'Cancel' }).click()
 
-  // Admin: can read the history, cannot add a rate. Locked months stay read-only; an open past month can be edited.
+  // Admin: can read the history, cannot add a rate. Past months can be edited (no lock).
   await page.context().clearCookies()
   await signIn(page, USERS.admin)
   await expect(page).toHaveURL('/dashboard')
@@ -170,12 +162,9 @@ test('a rate from the open month moves its saved lines; admins can view but not 
   await expect(page.getByRole('table', { name: 'Rate History' }).locator('tbody tr')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Add new rate' })).toHaveCount(0)
   await page.goto(`/sales/bonus-calc/2026-27/${employee.id}/6`)
-  await expect(page.locator('h1.page-header__title')).toContainText('Locked')
-  await expect(page.getByRole('status').filter({ hasText: 'June is locked: entries closed after 15 Jul 2026.' })).toBeVisible()
+  await expect(page.locator('h1.page-header__title')).not.toContainText('Locked')
   await page.getByRole('tab', { name: 'Ambica Medical' }).click()
-  await expect(page.getByRole('button', { name: 'Save correction' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  await expect(page.locator('input.bonus-qty')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
   await page.goto(`/sales/bonus-calc/2026-27/${employee.id}/10`)
   await page.getByRole('tab', { name: 'Ambica Medical' }).click()
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()

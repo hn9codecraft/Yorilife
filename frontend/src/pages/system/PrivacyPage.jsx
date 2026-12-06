@@ -210,7 +210,7 @@ export default function PrivacyPage() {
         {requests.status === 'error' && <div className="card-body"><div className="alert alert-danger mb-0" role="alert">{requests.error.message}</div></div>}
         {requests.status === 'ready' && (
           <div className="table-container">
-            <table className="table table-sm mb-0">
+            <table className="table table-hover mb-0">
               <caption className="visually-hidden">Privacy requests</caption>
               <thead>
                 <tr>

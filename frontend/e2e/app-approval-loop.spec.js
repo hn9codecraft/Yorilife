@@ -28,7 +28,7 @@ test.beforeAll(() => {
   seedAppAdmin()
 })
 
-test('approving a submitted product updates the status on the detail screen', async ({ page }) => {
+test('the detail screen shows Pending or Submitted with no approve or reject', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('yorilife.sidebarCollapsed', 'false')
     localStorage.setItem('yorilife.theme', 'light')
@@ -51,28 +51,18 @@ test('approving a submitted product updates the status on the detail screen', as
 
   await setTheme(page, 'light')
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.getByText('Neha Desai').click()
-  await expect(page).toHaveURL(/\/app-administration\/approvals\/2026-27\/\d+\/11/)
-  await expect(page.getByRole('columnheader', { name: 'Status' }).first()).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Sec. sales' })).toHaveCount(0)
-  await expect(page.locator('.status-badge', { hasText: 'Submitted' })).toHaveCount(1)
-
-  await page.getByRole('checkbox', { name: 'Select Yori Tablet', disabled: false }).check()
-  await page.getByRole('button', { name: 'Approve selected' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Approved figures are written to Bonus Calc.')).toBeVisible()
-  await page.screenshot({ path: `${SHOTS}/approvals-confirm-1280-light.png` })
-  await dialog.getByRole('button', { name: 'Approve' }).click()
-
-  await expect(page.locator('.status-badge', { hasText: 'Submitted' })).toHaveCount(0)
-  await expect(page.locator('.status-badge', { hasText: 'Approved' })).toHaveCount(2)
-  await expect(page.locator('.status-badge', { hasText: 'Rejected' })).toHaveCount(1)
-  await page.screenshot({ path: `${SHOTS}/approvals-detail-approved-1280-light.png` })
+  await page.getByRole('button', { name: /^View Neha Desai/ }).click()
+  await expect(page).toHaveURL('/app-administration/approvals')
+  const dialog = page.locator('.modal.show')
+  await expect(dialog.getByRole('columnheader', { name: 'Status' }).first()).toBeVisible()
+  await expect(dialog.getByRole('columnheader', { name: 'Sec. sales' })).toHaveCount(0)
+  // Older approved and rejected rows also read as Submitted; only two badges exist.
+  await expect(dialog.locator('.status-badge', { hasText: 'Submitted' }).first()).toBeVisible()
+  await expect(dialog.locator('.status-badge', { hasText: 'Approved' })).toHaveCount(0)
+  await expect(dialog.locator('.status-badge', { hasText: 'Rejected' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: `${SHOTS}/approvals-detail-1280-light.png` })
   await setTheme(page, 'dark')
-  await page.screenshot({ path: `${SHOTS}/approvals-detail-approved-1280-dark.png` })
-  await page.setViewportSize({ width: 1024, height: 900 })
-  await setTheme(page, 'light')
-  await page.screenshot({ path: `${SHOTS}/approvals-detail-approved-1024-light.png` })
-  await setTheme(page, 'dark')
-  await page.screenshot({ path: `${SHOTS}/approvals-detail-approved-1024-dark.png` })
+  await page.screenshot({ path: `${SHOTS}/approvals-detail-1280-dark.png` })
 })

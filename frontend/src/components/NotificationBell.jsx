@@ -18,8 +18,7 @@ function when(value) {
 
 /**
  * Header bell for Super Admin and managers. The list is that person's office
- * notices (submissions, escalations, missed submits, profile and password
- * requests, and the month lock).
+ * notices (submissions, profile and password requests).
  */
 export default function NotificationBell() {
   const panelId = useId()

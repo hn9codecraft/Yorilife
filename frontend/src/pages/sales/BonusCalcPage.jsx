@@ -26,10 +26,8 @@ import {
   fyMonthLabel,
   employeeOptionLabel,
   filterBonusRows,
-  entryOpenText,
   financialYearOptions,
   isFinancialYear,
-  lockedMonthText,
 } from '../../data/bonusCalc.js'
 
 const EMPTY_ROWS = []
@@ -141,10 +139,7 @@ export default function BonusCalcPage() {
   const shown = useMemo(() => filterBonusRows(rows, query), [rows, query])
   const selection = useRowSelection(canManage ? shown : EMPTY_ROWS)
   const years = financialYearOptions(data?.financialYear ? [data.financialYear] : [])
-  // The lock icon marks months whose ENTRIES are locked (after the 15th of the next month, for everyone).
-  // A month that has ended but still accepts entries is shown open; rate changes come from product Rate History.
-  const lockedMonths = useMemo(() => new Set((data?.lockedMonths ?? []).map(Number)), [data])
-  const entryOpen = useMemo(() => new Map((data?.entryOpenMonths ?? []).map((item) => [Number(item.month), item.deadlineLabel])), [data])
+  // No month lock: every month stays open. Rate changes come from product Rate History.
   const rateChanges = data?.rateChanges ?? []
   const ratePeriods = data?.ratePeriods ?? []
   const periodsText = ratePeriodsText(ratePeriods)
@@ -160,8 +155,6 @@ export default function BonusCalcPage() {
       ),
     },
     ...FY_MONTHS.map((month) => {
-      const locked = lockedMonths.has(month.value)
-      const openTill = entryOpen.get(month.value)
       const change = rateChanges.find((item) => item.month === month.value)
       const shortLabel = fyMonthLabel(year, month.value, { short: true })
       const fullLabel = fyMonthLabel(year, month.value)
@@ -170,12 +163,8 @@ export default function BonusCalcPage() {
         header: shortLabel,
         headerNode: (
           <span className="bonus-month-head">
-            {locked && <i className="bi bi-lock-fill bonus-month-head__lock" title={lockedMonthText(fullLabel, null)} aria-hidden="true" />}
-            {openTill && <i className="bi bi-unlock-fill bonus-month-head__open" title={`${fullLabel}: ${entryOpenText(openTill)}`} aria-hidden="true" />}
             {shortLabel}
             {change && <i className="bi bi-tag-fill bonus-month-head__rate" title={`New rates from ${change.label}: ${rateChangeSummary(change)}`} aria-hidden="true" />}
-            {locked && <span className="visually-hidden"> (locked)</span>}
-            {openTill && <span className="visually-hidden"> ({entryOpenText(openTill).toLowerCase()})</span>}
             {change && <span className="visually-hidden"> (new rates from {change.label})</span>}
           </span>
         ),
@@ -284,8 +273,6 @@ export default function BonusCalcPage() {
           <DataTable
             caption={`Financial Year ${year}`}
             striped
-            scroll
-            scrollAfter={0}
             selection={canManage ? {
               isSelected: (row) => selection.isSelected(row.id),
               onToggle: (row) => selection.toggle(row.id),

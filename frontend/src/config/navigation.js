@@ -135,7 +135,7 @@ export const NAV_MENU = [
         label: 'App Approvals',
         icon: 'bi-clipboard-check',
         permission: 'app.approve',
-        description: 'Review submitted secondary sales and closing stock by employee and month. Approve or reject products, with comments, in the 6–10 day window.',
+        description: 'See submitted secondary sales and closing stock by employee and month. View opens the employee\'s products in place, each with Pending or Submitted.',
       },
       // Profile Requests and Password Resets share one page (?type=profile|password).
       {
@@ -282,12 +282,6 @@ export const DYNAMIC_PAGES = [
     label: 'Announcement',
     description: 'Content, audience, tracking and history of one announcement.',
     parent: '/announcements/list',
-  },
-  {
-    pattern: /^\/app-administration\/approvals\/\d{4}-\d{2}\/\d+\/(?:[1-9]|1[0-2])$/,
-    label: 'Approval',
-    description: 'Review submitted products for one employee and month. Approve or reject, with comments.',
-    parent: '/app-administration/approvals',
   },
 ]
 

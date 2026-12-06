@@ -7,21 +7,16 @@ export function notificationText(notification) {
   const payload = notification?.payload && typeof notification.payload === 'object' ? notification.payload : {}
   switch (notification?.type) {
     case 'entry_submitted':
-      return 'A new submission is waiting for approval.'
-    case 'entry_escalated':
-      return 'An unapproved entry was escalated to Super Admin.'
-    case 'entry_escalated_manager':
-      return 'An entry on your team was escalated to Super Admin.'
-    case 'missed_submit':
-      return 'An employee missed the submit deadline.'
+      return 'An employee submitted new figures.'
+    case 'entry_edited_by_admin':
+      return [
+        'Super Admin changed submitted figures',
+        [payload.employeeName, payload.productName].filter(Boolean).join(' · '),
+      ].filter(Boolean).join(': ') + '.'
     case 'profile_change_requested':
       return 'A profile change is waiting for approval.'
     case 'password_reset_requested':
       return 'A password reset was requested.'
-    case 'month_locked':
-      return payload.locked
-        ? 'The month is now locked.'
-        : 'Today is the last day before the month locks.'
     default:
       return 'You have a new notification.'
   }
@@ -30,20 +25,16 @@ export function notificationText(notification) {
 export function notificationHref(notification) {
   const payload = notification?.payload && typeof notification.payload === 'object' ? notification.payload : {}
   const detail = payload.financialYear && payload.salesEmployeeId && payload.month
-    ? `/app-administration/approvals/${payload.financialYear}/${payload.salesEmployeeId}/${payload.month}`
+    ? `/app-administration/approvals?financialYear=${encodeURIComponent(payload.financialYear)}&employeeId=${encodeURIComponent(payload.salesEmployeeId)}&month=${encodeURIComponent(payload.month)}${payload.stockistId ? `&stockistId=${encodeURIComponent(payload.stockistId)}` : ''}`
     : null
   switch (notification?.type) {
     case 'entry_submitted':
-    case 'entry_escalated':
-    case 'entry_escalated_manager':
-    case 'missed_submit':
+    case 'entry_edited_by_admin':
       return detail || '/app-administration/approvals'
     case 'profile_change_requested':
       return '/app-administration/requests'
     case 'password_reset_requested':
       return '/app-administration/requests?type=password'
-    case 'month_locked':
-      return '/app-administration/approvals'
     default:
       return '/app-administration/approvals'
   }

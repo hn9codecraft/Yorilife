@@ -1,5 +1,5 @@
 import { cloneElement } from 'react'
-import { Navigate, createBrowserRouter } from 'react-router'
+import { Navigate, createBrowserRouter, useParams } from 'react-router'
 import ProtectedApp from './layouts/ProtectedApp.jsx'
 import RequireAuth from './auth/RequireAuth.jsx'
 import RequirePermission from './auth/RequirePermission.jsx'
@@ -34,10 +34,16 @@ import AnnouncementTemplatesPage from './pages/announcements/AnnouncementTemplat
 import AnnouncementEmployeesPage from './pages/announcements/EmployeesPage.jsx'
 import SalesEmployeesPage from './pages/sales-office/EmployeesPage.jsx'
 import ApprovalsPage from './pages/app-admin/ApprovalsPage.jsx'
-import ApprovalDetailPage from './pages/app-admin/ApprovalDetailPage.jsx'
+import { approvalDetailPath } from './data/appAdmin.js'
 import AppRequestsPage from './pages/app-admin/AppRequestsPage.jsx'
 import AppUsersPage from './pages/app-admin/AppUsersPage.jsx'
 import { HOME_PATH, NAV_GROUPS, NAV_ITEMS } from './config/navigation.js'
+
+// Old /app-administration/approvals/:fy/:employeeId/:month links (bookmarks, older notices).
+function ApprovalDetailRedirect() {
+  const { financialYear, employeeId, month } = useParams()
+  return <Navigate to={approvalDetailPath({ financialYear, employeeId, month })} replace />
+}
 
 // Pages that have a real screen. Every other menu item keeps the shared
 // placeholder until its module is built. Paths must exist in navigation.js.
@@ -127,7 +133,8 @@ export const router = createBrowserRouter([
       // Profile Requests and Password Resets were merged into App Requests.
       { path: '/app-administration/profile-requests', element: <Navigate to="/app-administration/requests" replace /> },
       { path: '/app-administration/password-resets', element: <Navigate to="/app-administration/requests?type=password" replace /> },
-      { path: '/app-administration/approvals/:financialYear/:employeeId/:month', element: <RequirePermission permission="app.approve"><ApprovalDetailPage /></RequirePermission> },
+      // The approval detail page was merged into App Approvals; old links open that row there.
+      { path: '/app-administration/approvals/:financialYear/:employeeId/:month', element: <ApprovalDetailRedirect /> },
       { path: '/account/security', element: <SecurityPage /> },
       { path: '/products/list/:productId', element: <RequirePermission permission="products.view"><ProductRatePage /></RequirePermission> },
       { path: '/sales/bonus-calc/:fy/:employeeId/:month', element: <RequirePermission permission="sales.view"><BonusCalcMonthPage /></RequirePermission> },

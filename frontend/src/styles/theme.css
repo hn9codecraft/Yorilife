@@ -1675,14 +1675,46 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
      header labels) inside the scroll box instead of widening the page */
   position: relative;
   width: 100%;
-  overflow-x: auto;
-  /* overflow-x: auto would otherwise turn overflow-y into auto as well,
-     which draws a vertical scrollbar and squeezes the last column. */
-  overflow-y: hidden;
+  /* Standard list table (every page): the same max height, the same scroll on
+     both axes with the same thin scrollbar, and a sticky header row. */
+  max-height: var(--table-scroll-max-height);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
   -webkit-overflow-scrolling: touch;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* Header row stays at the top while the rows scroll. */
+.table-container > .table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.table-container::-webkit-scrollbar {
+  height: 0.75rem;
+  width: 0.75rem;
+}
+
+.table-container::-webkit-scrollbar-track {
+  background-color: var(--color-surface-muted);
+}
+
+.table-container::-webkit-scrollbar-thumb {
+  border: 2px solid var(--color-surface-muted);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text-subtle);
+}
+
+/* Opt-out (DataTable scroll={false}, only the App Approvals pop-up): the table
+   grows to its rows and only scrolls sideways. */
+.table-container.table-container--static {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .table {
@@ -1856,20 +1888,17 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
 }
 
 .bonus-sheet .table--banded,
-.bonus-year .table--banded,
-.table-container--scroll > .table--banded {
+.bonus-year .table--banded {
   table-layout: auto;
 }
 
 .bonus-sheet .table-col--fill,
-.bonus-year .table-col--fill,
-.table-container--scroll .table-col--fill {
+.bonus-year .table-col--fill {
   display: none;
 }
 
 .bonus-sheet .table--banded > :not(caption) > tr > *,
-.bonus-year .table--banded > :not(caption) > tr > *,
-.table-container--scroll > .table--banded > :not(caption) > tr > * {
+.bonus-year .table--banded > :not(caption) > tr > * {
   width: auto;
   max-width: none;
 }
@@ -1942,14 +1971,6 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   --table-row-bg: var(--color-primary-100);
 }
 
-/* Opt-in vertical scroll with a sticky header (Bonus Calc year table).
-   Every other list grows to its rows and only scrolls sideways. */
-.table-container--scroll {
-  width: 100%;
-  max-height: var(--table-scroll-max-height);
-  overflow: auto;
-}
-
 /* Bonus Calc keeps its full-width sheets. List tables stay as wide as their columns. */
 .bonus-year .table-container,
 .bonus-sheet .table-container {
@@ -1962,52 +1983,10 @@ input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]):
   --table-col-pinned-max: var(--table-col-pinned-max-dense);
 }
 
-/* Year list: later months stay reachable (sticky Employee / Total / Actions).
-   Always show a contrasting scrollbar so Apr–Dec are clearly off to the side.
-   overflow-y is not hidden here: this list uses .table-container--scroll
-   (max-height + sticky header). Hidden Y would clip the remaining employees
-   and block the wheel, because this selector wins over
-   .table-container--scroll { overflow: auto }. */
-.bonus-year .table-container {
-  overflow-x: scroll;
-  padding-bottom: var(--space-1);
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-text-subtle) var(--color-surface-muted);
-}
 
-.bonus-year .table-container.table-container--scroll {
-  overflow-x: scroll;
-  overflow-y: auto;
-}
-
-.bonus-year .table-container::-webkit-scrollbar {
-  height: 0.75rem;
-  width: 0.75rem;
-}
-
-.bonus-year .table-container::-webkit-scrollbar-track {
-  background-color: var(--color-surface-muted);
-  border-top: 1px solid var(--color-border);
-}
-
-.bonus-year .table-container::-webkit-scrollbar-thumb {
-  border: 2px solid var(--color-surface-muted);
-  border-radius: var(--radius-pill);
-  background-color: var(--color-text-subtle);
-}
-
-
-.table-container--scroll > .table,
 .bonus-year .table-container > .table,
 .bonus-sheet .table-container > .table {
   width: 100%;
-}
-
-.table-container--scroll > .table > thead > tr > th {
-  position: sticky;
-  top: 0;
-  z-index: 3;
 }
 
 /* Pinned first / last columns (and the select column before a pinned first
@@ -4129,16 +4108,6 @@ legend.form-label {
   text-decoration: none;
 }
 
-.bonus-sheet .table > tbody > tr > td {
-  height: auto;
-}
-
-/* The shared table box scrolls on both axes once overflow-x is auto.
-   A stockist sheet grows to its rows and only scrolls sideways. */
-.bonus-sheet .table-container {
-  overflow-y: hidden;
-}
-
 .bonus-sheet .bonus-qty {
   width: var(--bonus-qty-width);
   min-width: var(--bonus-qty-width);
@@ -4602,7 +4571,8 @@ legend.form-label {
     text-align: left;
   }
 
-  .table-container--scroll:has(td[data-label]) {
+  .table-container:has(td[data-label]) {
+    /* phone label/value rows: the page scrolls, not the table box */
     max-height: none;
     overflow: visible;
   }
@@ -4808,6 +4778,11 @@ legend.form-label {
 
 /* Printing an announcement: only the A4 sheet */
 @media print {
+  .table-container {
+    max-height: none;
+    overflow: visible;
+  }
+
   .table-container:has(td[data-label]) {
     overflow-x: auto;
   }

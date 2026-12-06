@@ -67,7 +67,7 @@ function ColumnReference({ unified }) {
   const columns = unified.columns.slice(1, -1)
   return (
     <div className="table-container">
-      <table className="table table-sm small mb-0" aria-label="Columns for each data type">
+      <table className="table table-hover mb-0" aria-label="Columns for each data type">
         <thead>
           <tr>
             <th scope="col">Data Type</th>

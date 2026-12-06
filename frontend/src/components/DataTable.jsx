@@ -26,8 +26,10 @@ import { capToPinnedMax, fillColumnIndex, stickyEndRight, tableMinWidth } from '
  *   (exactly as wide as the text; no truncation).
  *   A blank column just before the pinned end columns takes leftover width, so
  *   the row still spans the card and Actions stays on the right edge.
- * scroll (optional): sticky header inside a max-height box. Lists leave this off
- *   so the table grows to its rows. Bonus Calc's year table still opts in.
+ * scroll (default true): the standard list box used on every page: the same max
+ *   height (--table-scroll-max-height), scroll on both axes and a sticky header
+ *   (theme.css .table-container). Pass scroll={false} only for the App Approvals
+ *   pop-up table, which grows to its rows.
  * Empty cell values (null, '', '—') show a muted "—".
  * renderAfterRow (optional): (row) => node shown in a full-width row under that row, or null.
  * selection (optional): { isSelected(row), onToggle(row), onToggleAll(), allSelected, indeterminate, label(row), isDisabled?(row) }
@@ -150,7 +152,7 @@ function measureStickyNameWidth(table) {
   return px > 0 ? `${px}px` : undefined
 }
 
-export default function DataTable({ columns, rows, caption, empty, emptyText = 'No records yet.', emptyHint = null, emptyIcon = 'bi-inbox', emptyAction = null, rowKey = (row) => row.id, rowClassName = null, sort = null, onSort = null, selection = null, renderAfterRow = null, striped = false, fit = false, nameColumn, scroll = false, scrollAfter = 10, onRowClick = null }) {
+export default function DataTable({ columns, rows, caption, empty, emptyText = 'No records yet.', emptyHint = null, emptyIcon = 'bi-inbox', emptyAction = null, rowKey = (row) => row.id, rowClassName = null, sort = null, onSort = null, selection = null, renderAfterRow = null, striped = false, fit = false, nameColumn, scroll = true, onRowClick = null }) {
   const boxRef = useRef(null)
   const showEmpty = rows.length === 0 && Boolean(empty)
   const [measuredName, setMeasuredName] = useState(nameColumn)
@@ -173,7 +175,6 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
   }, [nameColumn, scroll, rows, columns])
   if (showEmpty) return empty
 
-  const scrolling = scroll && rows.length > scrollAfter
   const stickyEnds = columns.filter((column) => column.sticky === 'end')
   const stickyEndEdge = stickyEnds[0]?.key
   const stickyEndLast = stickyEnds[stickyEnds.length - 1]?.key
@@ -191,7 +192,7 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
       column.className,
     ].filter(Boolean).join(' ') || undefined
   const cellStyle = (column) => (column.sticky === 'end' ? { right: stickyEndRight(columns, column) } : undefined)
-  const showFill = !scrolling && !fit
+  const showFill = !fit
   const fillAt = fillColumnIndex(columns)
   const columnCount = columns.length + (selection ? 1 : 0) + (showFill ? 1 : 0)
   const stickyStart = columns.some((column) => column.sticky === 'start')
@@ -215,7 +216,7 @@ export default function DataTable({ columns, rows, caption, empty, emptyText = '
   }
 
   return (
-    <div ref={boxRef} className={`table-container${scrolling ? ' table-container--scroll' : ''}`}>
+    <div ref={boxRef} className={`table-container${scroll ? '' : ' table-container--static'}`}>
       <table className={tableClass} style={fit ? undefined : { minWidth: tableMinWidth(columns, Boolean(selection), nameWidth), '--table-name-col': nameWidth }}>
         {caption && <caption className="visually-hidden">{caption}</caption>}
         <thead>

@@ -114,7 +114,7 @@ export default function ProfileRequestsPanel({ typeControl = null, onChanged }) 
           <SearchableSelect id="profile-status" className="filter-bar__control" label="Status" labelHidden ariaLabel="Status" value={status} onChange={(value) => setStatus(value || 'pending')} options={REQUEST_STATUS_OPTIONS} clearable={false} />
         </FilterBar>
         {loading ? <LoadingIndicator label="Loading profile requests" /> : (
-          <DataTable scroll scrollAfter={0} columns={columns} rows={shown} caption="Profile change requests" emptyText="No profile requests in this status." emptyIcon="bi-person-gear" rowKey={(row) => row.id} />
+          <DataTable columns={columns} rows={shown} caption="Profile change requests" emptyText="No profile requests in this status." emptyIcon="bi-person-gear" rowKey={(row) => row.id} />
         )}
       </TableCard>
 

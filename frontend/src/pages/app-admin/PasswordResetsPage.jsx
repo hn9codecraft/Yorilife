@@ -79,7 +79,7 @@ export default function PasswordResetsPanel({ typeControl = null, onChanged }) {
           <SearchableSelect id="reset-status" className="filter-bar__control" label="Status" labelHidden ariaLabel="Status" value={status} onChange={(value) => setStatus(value || 'pending')} options={REQUEST_STATUS_OPTIONS.filter((item) => item.value !== 'approved' && item.value !== 'rejected').concat([{ value: 'completed', label: 'Completed' }])} clearable={false} />
         </FilterBar>
         {loading ? <LoadingIndicator label="Loading reset requests" /> : (
-          <DataTable scroll scrollAfter={0} columns={columns} rows={shown} caption="App password reset requests" emptyText="No reset requests in this status." emptyIcon="bi-key" />
+          <DataTable columns={columns} rows={shown} caption="App password reset requests" emptyText="No reset requests in this status." emptyIcon="bi-key" />
         )}
       </TableCard>
 
