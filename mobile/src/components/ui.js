@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { errorBannerModel } from './errorBanner.js'
 import { titleCase } from './titleCase.js'
+import { BADGE_WEIGHT, statusTone } from '../theme/badge.js'
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { AppIcon } from '../theme/icons.js'
 import { iconSize } from '../theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
 import { familyFor, fontSize, fontWeight, radius, shadow, space } from '../theme/tokens.js'
+import { compactBadge, lineHeight, PACKAGING_FONT_SIZE } from '../theme/align.js'
 import { useTheme } from '../theme/ThemeContext.js'
 
 export function useLang() {
@@ -23,10 +25,9 @@ function useUiStyles() {
       backgroundImage: colors.pageGradient,
     },
     card: {
-      // Glass only on web (backdrop blur). On Android/iOS a see-through card lets
-      // the elevation shadow bleed through and looks muddy in light mode.
-      backgroundColor: Platform.OS === 'web' ? colors.glass : colors.surface,
-      borderColor: Platform.OS === 'web' ? colors.glassBorder : colors.border,
+      // One colour on every platform: the same token as the Home page boxes (colors.card).
+      backgroundColor: colors.card,
+      borderColor: colors.cardBorder,
       borderWidth: 1,
       borderRadius: radius.lg,
       padding: space[4],
@@ -90,6 +91,7 @@ function useUiStyles() {
     },
     field: { gap: space[1] },
     fieldLabel: { marginBottom: space[0.5] },
+    fieldLabelCompact: { marginBottom: 0 },
     inputWrap: {
       minHeight: 48,
       borderWidth: 1,
@@ -106,9 +108,13 @@ function useUiStyles() {
       flex: 1,
       color: colors.text,
       fontSize: fontSize.lg,
+      lineHeight: lineHeight.lg,
       paddingVertical: space[3],
+      includeFontPadding: false,
       ...(Platform.OS === 'web' ? { outlineStyle: 'none', outlineWidth: 0 } : null),
     },
+    inputWrapCompact: { minHeight: 40, paddingHorizontal: space[2] },
+    inputCompact: { fontSize: fontSize.md, lineHeight: lineHeight.md, paddingVertical: space[2] },
     inputFocused: {
       borderColor: colors.primary,
       borderWidth: 2,
@@ -122,6 +128,12 @@ function useUiStyles() {
       paddingHorizontal: space[2],
       paddingVertical: space[1],
       alignSelf: 'flex-start',
+      maxWidth: '100%',
+    },
+    badgeCompact: {
+      paddingHorizontal: compactBadge.paddingHorizontal,
+      paddingVertical: compactBadge.paddingVertical,
+      gap: compactBadge.gap,
     },
     badgeDot: {
       width: 7,
@@ -168,8 +180,10 @@ export function AppText({
         {
           color: tone,
           fontSize: fontSize[size] || fontSize.base,
+          lineHeight: lineHeight[size] || lineHeight.base,
           fontFamily: familyFor(language, weight),
           fontWeight: fontWeight[weight],
+          includeFontPadding: false,
         },
         style,
       ]}
@@ -187,6 +201,29 @@ export function Screen({ children, style }) {
 export function Card({ children, style, ref, ...rest }) {
   const styles = useUiStyles()
   return <View ref={ref} style={[styles.card, shadow.sm, style]} {...rest}>{children}</View>
+}
+
+/** Standard page heading: the screen's main title (and optional lines) in its own box,
+ *  styled like the Profile hero card. Every page uses this for its main heading. */
+export function PageHeader({ kicker, title, titleSuffix, subtitle, lines = [], right, testID, children }) {
+  const { colors } = useTheme()
+  return (
+    <Card testID={testID} style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
+      <View style={{ flex: 1, minWidth: 0, gap: space[1] }}>
+        {kicker ? <AppText muted size="sm">{kicker}</AppText> : null}
+        <AppText heading size="xl" weight="semibold" numberOfLines={2}>
+          {title}
+          {titleSuffix ? <AppText muted size="sm" weight="medium">{` ${titleSuffix}`}</AppText> : null}
+        </AppText>
+        {subtitle ? <AppText muted size="sm">{subtitle}</AppText> : null}
+        {lines.filter(Boolean).map((line, index) => (
+          <AppText key={index} muted size="sm">{line}</AppText>
+        ))}
+        {children}
+      </View>
+      {right || null}
+    </Card>
+  )
 }
 
 export function BrandMark({ compact = false }) {
@@ -300,14 +337,27 @@ export function AppField({
   testID,
   right,
   multiline,
+  compact = false,
 }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
   const [focused, setFocused] = useState(false)
   return (
     <View style={styles.field}>
-      {label ? <AppText size="sm" weight="medium" muted style={styles.fieldLabel}>{label}</AppText> : null}
-      <View style={[styles.inputWrap, focused && !error ? styles.inputFocused : null, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
+      {label ? (
+        <AppText
+          size={compact ? 'xs' : 'sm'}
+          weight="medium"
+          muted
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={compact ? styles.fieldLabelCompact : styles.fieldLabel}
+        >
+          {label}
+        </AppText>
+      ) : null}
+      <View style={[styles.inputWrap, compact ? styles.inputWrapCompact : null, focused && !error ? styles.inputFocused : null, error ? styles.inputError : null, !editable ? styles.inputDisabled : null]}>
         <TextInput
           testID={testID}
           value={value}
@@ -322,7 +372,7 @@ export function AppField({
           autoCorrect={false}
           editable={editable}
           multiline={multiline}
-          style={styles.input}
+          style={[styles.input, compact ? styles.inputCompact : null]}
         />
         {right}
       </View>
@@ -331,23 +381,31 @@ export function AppField({
   )
 }
 
-export function StatusBadge({ status }) {
+export { statusTone, BADGE_WEIGHT } from '../theme/badge.js'
+
+export function StatusBadge({ status, compact = false, testID }) {
   const { colors } = useTheme()
   const styles = useUiStyles()
   const { t } = useTranslation()
-  const key = status || 'missing'
-  const tone = {
-    missing: { bg: colors.surfaceMuted, fg: colors.textMuted, border: colors.border },
-    draft: { bg: colors.warningBg, fg: colors.warningText, border: colors.warning },
-    submitted: { bg: colors.infoBg, fg: colors.infoText, border: colors.info },
-    approved: { bg: colors.successBg, fg: colors.successText, border: colors.success },
-    rejected: { bg: colors.dangerBg, fg: colors.dangerText, border: colors.danger },
-  }[key] || { bg: colors.surfaceMuted, fg: colors.textMuted, border: colors.border }
+  const { key, tone } = statusTone(colors, status)
+  const textStyle = compact
+    ? { fontSize: PACKAGING_FONT_SIZE, lineHeight: lineHeight.xs, flexShrink: 1 }
+    : { flexShrink: 1 }
 
   return (
-    <View style={[styles.badge, { backgroundColor: tone.bg, borderColor: tone.border }]}>
-      <View style={[styles.badgeDot, { backgroundColor: tone.fg }]} />
-      <AppText size="xs" weight="semibold" color={tone.fg}>{t(`status.${key}`)}</AppText>
+    <View testID={testID} style={[styles.badge, compact ? styles.badgeCompact : null, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+      {compact ? null : <View style={[styles.badgeDot, { backgroundColor: tone.fg }]} />}
+      <AppText
+        size="xs"
+        weight={BADGE_WEIGHT}
+        color={tone.fg}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        style={textStyle}
+      >
+        {t(`status.${key}`)}
+      </AppText>
     </View>
   )
 }

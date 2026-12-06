@@ -7,6 +7,7 @@ import { AppText, Card, EmptyState, ErrorBanner, Screen } from '../../../src/com
 import { useSession } from '../../../src/context/SessionContext.js'
 import { useNotifications } from '../../../src/context/NotificationsContext.js'
 import { fetchAnnouncements } from '../../../src/api/app.js'
+import { errorText, isAuthFailure } from '../../../src/api/errors.js'
 import { formatDate } from '../../../src/utils/format.js'
 import { radius, space } from '../../../src/theme/tokens.js'
 import { useTheme } from '../../../src/theme/ThemeContext.js'
@@ -16,7 +17,7 @@ export default function AnnouncementScreen() {
   const { colors } = useTheme()
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
-  const { token } = useSession()
+  const { token, expireAndHold } = useSession()
   const { refresh: refreshNotes } = useNotifications()
   const router = useRouter()
   const language = i18n.resolvedLanguage || 'en'
@@ -33,12 +34,16 @@ export default function AnnouncementScreen() {
       setItems(await fetchAnnouncements(token))
       refreshNotes()
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t, refreshNotes])
+  }, [token, t, refreshNotes, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
   useRefreshOnActive(load)
@@ -85,7 +90,7 @@ export default function AnnouncementScreen() {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space[4], gap: space[3], paddingBottom: space[12] },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   pin: {
     borderRadius: radius.pill,
     paddingHorizontal: space[2],

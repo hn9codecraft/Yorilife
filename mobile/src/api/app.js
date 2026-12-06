@@ -1,4 +1,5 @@
 import { request } from './client.js'
+import { normalizeBonusSummary, normalizeEmployeeMonths } from '../bonus/figures.js'
 
 export function fetchMonth(token) {
   return request('/api/mobile/v1/month', { token }).then((data) => data.month ?? data)
@@ -23,46 +24,25 @@ export function fetchTeamMember(token, employeeId) {
   return request(`/api/mobile/v1/team/${employeeId}`, { token })
 }
 
+/** Bonus Calc figures: the signed-in user's completed months of this financial year (April-March),
+ *  plus the team block for a manager. Quantities are normalised to numbers. */
+export function fetchBonusSummary(token) {
+  return request('/api/mobile/v1/summary/bonus', { token }).then(normalizeBonusSummary)
+}
+
+/** One employee's completed months. A manager may open their own team and themselves; others get 403 not_team. */
+export function fetchBonusMonths(token, employeeId) {
+  return request(`/api/mobile/v1/team/${encodeURIComponent(employeeId)}/bonus-months`, { token }).then(normalizeEmployeeMonths)
+}
+
 export function fetchProducts(token, stockistId) {
   return request(`/api/mobile/v1/stockists/${stockistId}/products`, { token })
 }
 
-export function saveDraft(token, body) {
-  return request('/api/mobile/v1/entries', { method: 'PUT', token, body }).then((data) => data.entry ?? data)
-}
-
+/** Submit or resubmit one product: { stockistId, productId, secQty, closingStock }, both values required.
+ *  The same call corrects a submitted product; the backend writes it straight to Bonus Calc. */
 export function submitEntry(token, body) {
   return request('/api/mobile/v1/entries/submit', { method: 'POST', token, body }).then((data) => data.entry ?? data)
-}
-
-export function fetchComments(token, entryId) {
-  return request(`/api/mobile/v1/entries/${entryId}/comments`, { token }).then((data) => data.comments ?? [])
-}
-
-export function addComment(token, entryId, body) {
-  return request(`/api/mobile/v1/entries/${entryId}/comments`, {
-    method: 'POST',
-    token,
-    body: { body },
-  }).then((data) => data.comments ?? data)
-}
-
-/** Manager approval (days 6–10, immediate manager only; the API enforces the rules). */
-export function approveEntry(token, entryId) {
-  return request(`/api/mobile/v1/entries/${entryId}/approve`, { method: 'POST', token, body: {} }).then((data) => data.entry ?? data)
-}
-
-/** Reject with a reason (required). Reopens only that product for 2 days. */
-export function rejectEntry(token, entryId, comment) {
-  return request(`/api/mobile/v1/entries/${entryId}/reject`, { method: 'POST', token, body: { comment } }).then((data) => data.entry ?? data)
-}
-
-/** Approve several entries at once → { approved, failed }. */
-export function bulkApproveEntries(token, ids) {
-  return request('/api/mobile/v1/entries/bulk-approve', { method: 'POST', token, body: { ids } }).then((data) => ({
-    approved: data.approved ?? [],
-    failed: data.failed ?? [],
-  }))
 }
 
 export function fetchNotifications(token, { unread = false, limit = 50 } = {}) {

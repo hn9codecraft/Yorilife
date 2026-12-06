@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { changeAppLanguage, deviceLanguage } from '../i18n/index.js'
 import { changePassword as changePasswordRequest, fetchMe, login as loginRequest, logout as logoutRequest } from '../api/auth.js'
-import { saveDraft, submitEntry } from '../api/app.js'
+import { submitEntry } from '../api/app.js'
 import { ApiError } from '../api/client.js'
 import { clearToken, loadToken, saveToken } from '../storage/secureStore.js'
 import { loadLanguage, saveLanguage } from '../storage/preferences.js'
@@ -10,7 +10,6 @@ import { forgetDevicePush, registerDevicePush } from '../push/registerPush.js'
 async function replayHeld(token, retry) {
   if (!retry?.body) return null
   if (retry.type === 'submit') return submitEntry(token, retry.body)
-  if (retry.type === 'save') return saveDraft(token, retry.body)
   return null
 }
 
@@ -82,9 +81,12 @@ export function SessionProvider({ children }) {
         if (retry.key && draftsRef.current[retry.key]) {
           draftsRef.current[retry.key] = {
             ...draftsRef.current[retry.key],
-            error: error instanceof ApiError ? error.message : 'Save failed.',
+            // The Entry card translates this, so no English text is stored here.
+            failure: error,
           }
         }
+        setPendingRetry(null)
+        setSessionNote(null)
       }
     } else {
       setSessionNote(null)
@@ -103,7 +105,7 @@ export function SessionProvider({ children }) {
       draftsRef.current[hold.key] = {
         secQty: hold.secQty ?? '',
         closingStock: hold.closingStock ?? '',
-        error: hold.error || '',
+        failure: null,
       }
     }
     setPendingRetry(hold?.retry ?? null)
@@ -159,9 +161,12 @@ export function SessionProvider({ children }) {
         if (retry.key && draftsRef.current[retry.key]) {
           draftsRef.current[retry.key] = {
             ...draftsRef.current[retry.key],
-            error: error instanceof ApiError ? error.message : 'Save failed.',
+            // The Entry card translates this, so no English text is stored here.
+            failure: error,
           }
         }
+        setPendingRetry(null)
+        setSessionNote(null)
       }
     }
     registerDevicePush(token)

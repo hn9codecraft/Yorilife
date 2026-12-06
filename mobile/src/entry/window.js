@@ -1,11 +1,12 @@
 /**
- * Copy key for the open month.
- * Days 1–5 can submit. After the 15th the month is locked.
- * Between those, new figures are closed but a rejected product can still be edited.
+ * Copy key for the open month. There are no submit, approve or lock windows in the app:
+ * figures can be entered, submitted and corrected at any time. If the backend still marks
+ * the month locked, that is respected.
+ * Pass the products on the Entry page; leave them out on Home.
  */
-export function monthStatusKey(month, products = []) {
+export function monthStatusKey(month, products = null) {
   if (month?.locked) return 'home.locked'
-  if (month?.canSubmit) return 'home.canSubmit'
-  const editable = products.some((product) => product?.canEdit || product?.entry?.canEdit)
-  return editable ? 'home.between' : 'entry.readOnlyHint'
+  if (!Array.isArray(products)) return 'home.canSubmit'
+  const editable = products.some((product) => product?.canEdit)
+  return editable ? 'home.canSubmit' : 'entry.readOnlyHint'
 }

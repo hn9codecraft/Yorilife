@@ -69,6 +69,16 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="bonus"
+        options={{
+          title: t('bonus.title'),
+          headerShown: false,
+          // Not href: null. This expo-router sends a focused hidden tab back to Home.
+          // AppTabBar skips this route by name, so it still has no tab button.
+          href: '/(tabs)/bonus',
+        }}
+      />
+      <Tabs.Screen
         name="announcement"
         options={{
           title: t('tabs.announcement'),

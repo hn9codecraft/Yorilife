@@ -3,12 +3,12 @@ import { AppState } from 'react-native'
 import { useRouter } from 'expo-router'
 import { fetchNotifications, markNotificationRead } from '../api/app.js'
 import { useSession } from './SessionContext.js'
-import { notificationRoute } from '../notifications/copy.js'
+import { notificationRoute, viewerEmployeeId } from '../notifications/copy.js'
 
 const NotificationsContext = createContext(null)
 
 export function NotificationsProvider({ children }) {
-  const { token } = useSession()
+  const { token, user } = useSession()
   const router = useRouter()
   const [unreadCount, setUnreadCount] = useState(0)
 
@@ -46,8 +46,8 @@ export function NotificationsProvider({ children }) {
         // Opening the screen still works. The badge stays until mark-read succeeds.
       }
     }
-    router.push(notificationRoute(item))
-  }, [token, router])
+    router.push(notificationRoute(item, { employeeId: viewerEmployeeId(user), managesTeam: Boolean(user?.managesTeam) }))
+  }, [token, user, router])
 
   const value = useMemo(() => ({ unreadCount, refresh, open, setUnreadCount }), [unreadCount, refresh, open])
 

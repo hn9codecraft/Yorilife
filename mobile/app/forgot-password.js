@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppButton, AppField, AppText, BrandMark, Card, ErrorBanner, Screen } from '../src/components/ui.js'
 import { forgotPassword } from '../src/api/auth.js'
 import { ApiError } from '../src/api/client.js'
+import { errorText } from '../src/api/errors.js'
 import { space } from '../src/theme/tokens.js'
 import { useTheme } from '../src/theme/ThemeContext.js'
 
@@ -32,7 +33,7 @@ export default function ForgotPasswordScreen() {
       setDone(true)
     } catch (err) {
       setFieldError(err instanceof ApiError ? err.details?.email : '')
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t, { session: false }))
     } finally {
       setBusy(false)
     }

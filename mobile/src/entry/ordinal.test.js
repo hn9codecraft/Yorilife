@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { dayWords, ordinal } from './ordinal.js'
 import en from '../i18n/en.js'
+import gu from '../i18n/gu.js'
+import hi from '../i18n/hi.js'
 
 describe('deadline day wording', () => {
   it('writes month days as ordinals', () => {
@@ -16,10 +18,14 @@ describe('deadline day wording', () => {
     assert.deepEqual(dayWords(5), { day: 5, ordinal: '5th' })
   })
 
-  it('uses "of the month" wording, not "by day N"', () => {
-    assert.equal(en.home.timelineSubmit.replace('{{ordinal}}', '5th'), 'Employees submit by 5th of the month')
-    assert.equal(en.home.timelineApprove.replace('{{ordinal}}', '10th'), 'Managers approve by 10th of the month')
-    assert.equal(en.home.timelineOffice.replace('{{ordinal}}', '15th'), 'Office closes by 15th of the month')
-    assert.equal(en.home.submitLead, undefined)
+  it('has one submit-deadline sentence and no approve or office-close timeline', () => {
+    assert.equal(en.home.deadlineSubmit.replace('{{ordinal}}', '3rd'), 'Submit by 3rd of the month')
+    assert.match(gu.home.deadlineSubmit, /\{\{day\}\}/)
+    assert.match(hi.home.deadlineSubmit, /\{\{day\}\}/)
+    for (const dict of [en, gu, hi]) {
+      for (const key of ['timelineSubmit', 'timelineApprove', 'timelineOffice', 'submitBy', 'approveBy', 'lockBy', 'between', 'submitLead']) {
+        assert.equal(dict.home[key], undefined, key)
+      }
+    }
   })
 })

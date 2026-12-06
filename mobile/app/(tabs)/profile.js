@@ -11,7 +11,7 @@ import { useSession } from '../../src/context/SessionContext.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
 import { fetchNotificationPreferences, fetchProfile, fetchProfilePhoto, requestProfileChange, saveNotificationPreference, uploadPhoto } from '../../src/api/app.js'
 import { PUSH_CATEGORIES } from '../../src/notifications/copy.js'
-import { isAuthFailure } from '../../src/api/errors.js'
+import { errorText, isAuthFailure } from '../../src/api/errors.js'
 import { changeAppLanguage } from '../../src/i18n/index.js'
 import { initials } from '../../src/utils/format.js'
 import { radius, space } from '../../src/theme/tokens.js'
@@ -70,7 +70,7 @@ export default function ProfileScreen() {
       if (preferenceResult.status === 'fulfilled') {
         setPreferences(Array.isArray(preferenceResult.value) ? preferenceResult.value : [])
       } else if (!isAuthFailure(preferenceResult.reason)) {
-        setError(preferenceResult.reason?.message || t('common.network'))
+        setError(errorText(preferenceResult.reason, t))
       }
       refreshNotes()
     } catch (err) {
@@ -78,7 +78,7 @@ export default function ProfileScreen() {
         await expireAndHold(null)
         return
       }
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -119,7 +119,7 @@ export default function ProfileScreen() {
         await expireAndHold(null)
         return
       }
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t))
     } finally {
       setBusy(false)
     }
@@ -148,7 +148,7 @@ export default function ProfileScreen() {
         result = await ImagePicker.launchImageLibraryAsync(PHOTO_PICKER_OPTIONS)
       }
     } catch (err) {
-      setError(err?.message || t('common.network'))
+      setError(errorText(err, t))
       return
     }
     if (!result || result.canceled || !result.assets?.[0]) return
@@ -191,7 +191,7 @@ export default function ProfileScreen() {
         await expireAndHold(null)
         return
       }
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t))
     } finally {
       setPhotoBusy(false)
     }
@@ -213,7 +213,7 @@ export default function ProfileScreen() {
         await expireAndHold(null)
         return
       }
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t))
     }
   }
 

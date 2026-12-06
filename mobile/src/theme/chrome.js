@@ -4,6 +4,7 @@ import { iconSize } from './iconMap.js'
 import { useSegments } from 'expo-router'
 import { headerIconName, screenFromSegments } from './headerIcon.js'
 import { fontSize } from './tokens.js'
+import { lineHeight } from './align.js'
 
 function ScreenTitle({ children, tintColor, fontFamily }) {
   const segments = useSegments()
@@ -19,6 +20,8 @@ function ScreenTitle({ children, tintColor, fontFamily }) {
           color,
           fontFamily,
           fontSize: fontSize.lg,
+          lineHeight: lineHeight.lg,
+          includeFontPadding: false,
           textAlign: 'left',
         }}
       >

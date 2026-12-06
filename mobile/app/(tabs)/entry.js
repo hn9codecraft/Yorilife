@@ -3,24 +3,24 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
-  AppButton,
   AppField,
   AppText,
-  Card,
   EmptyState,
   ErrorBanner,
-  IconButton,
+  PageHeader,
   Screen,
-  StatusBadge,
 } from '../../src/components/ui.js'
+import { CompactSubmit, ProductRow, ProductTitle, StockistAccordion } from '../../src/components/entryLayout.js'
 import { useRefreshOnActive } from '../../src/navigation/refreshOnActive.js'
-import { cardComments } from '../../src/entry/comments.js'
+import { SCROLL_DELAY_MS, scrollRowIntoView } from '../../src/navigation/scrollToRow.js'
 import { entryFocusFromParams, productMatchesFocus } from '../../src/entry/focus.js'
+import { autoOpenStockistId, nextOpenStockistId } from '../../src/entry/accordion.js'
 import { monthStatusKey } from '../../src/entry/window.js'
+import { badgeStatus } from '../../src/entry/status.js'
 import { useSession } from '../../src/context/SessionContext.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
-import { fetchComments, fetchProducts, fetchStockists, saveDraft, submitEntry } from '../../src/api/app.js'
-import { errorKey, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
+import { fetchProducts, fetchStockists, submitEntry } from '../../src/api/app.js'
+import { entryErrorText, errorText, isAuthFailure, submitBlockReason } from '../../src/api/errors.js'
 import { formatDate, formatMoney } from '../../src/utils/format.js'
 import { space } from '../../src/theme/tokens.js'
 import { useTheme } from '../../src/theme/ThemeContext.js'
@@ -28,12 +28,6 @@ import { useTabBarHeight } from '../../src/theme/layout.js'
 
 /** Rates are available on the product but hidden unless this flag is on. */
 const SHOW_ENTRY_RATES = false
-
-function explain(err, t) {
-  const key = errorKey(err)
-  if (key) return t(key)
-  return err?.message || t('common.network')
-}
 
 export default function EntryScreen() {
   const { colors } = useTheme()
@@ -49,6 +43,7 @@ export default function EntryScreen() {
   const highlightRef = useRef(null)
   const [month, setMonth] = useState(null)
   const [groups, setGroups] = useState([])
+  const [openId, setOpenId] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -73,7 +68,7 @@ export default function EntryScreen() {
         await expireAndHold(null)
         return
       }
-      setError(explain(err, t))
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -98,11 +93,19 @@ export default function EntryScreen() {
     if (!focus.productId && !focus.entryId) return undefined
     const node = highlightRef.current
     if (!node || loading) return undefined
-    const timer = setTimeout(() => {
-      if (typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'center' })
-    }, 50)
+    const timer = setTimeout(() => scrollRowIntoView(scrollRef.current, node), SCROLL_DELAY_MS)
     return () => clearTimeout(timer)
   }, [groups, focus.productId, focus.entryId, focusKey, loading])
+
+  // One stockist open at a time. A notification focus opens that stockist and stays put when figures refresh.
+  const groupKey = groups.map((group) => group.stockist.id).join(',')
+  // Auto-open only on first load or a new notification focus; a refresh never reopens what the user closed.
+  const autoOpen = useRef({ autoOpened: false, focusKey: null })
+  useEffect(() => {
+    const stockists = groups.map((group) => ({ id: group.stockist.id, products: group.products }))
+    const next = autoOpenStockistId(autoOpen.current, stockists, focus, focusKey)
+    if (next !== undefined) setOpenId(next)
+  }, [focusKey, groupKey, focus, groups])
 
   const replaceProduct = (stockistId, productId, updater) => {
     setGroups((current) => current.map((group) => {
@@ -126,40 +129,27 @@ export default function EntryScreen() {
         >
           <ErrorBanner message={error} onRetry={load} />
           {month ? (
-            <View style={{ gap: space[1] }}>
-              <AppText heading size="xl" weight="semibold">{month.label || formatDate(month.monthStart, language)}</AppText>
-              <AppText muted size="sm">
-                {t(monthStatusKey(month, groups.flatMap((group) => group.products)))}
-              </AppText>
-            </View>
+            <PageHeader
+              testID="entry-header"
+              title={month.label || formatDate(month.monthStart, language)}
+              subtitle={t(monthStatusKey(month, groups.flatMap((group) => group.products)))}
+            />
           ) : null}
 
           {groups.length === 0 ? (
             <EmptyState message={t('entry.emptyStockists')} />
-          ) : groups.map((group) => (
-            <View key={group.stockist.id} style={{ gap: space[3] }}>
-              <View testID={group.stockist.code ? `stockist-${group.stockist.code}` : undefined}>
-                <AppText heading size="lg" weight="semibold">{group.stockist.name}</AppText>
-                {group.stockist.code ? <AppText muted size="sm">{group.stockist.code}</AppText> : null}
-              </View>
-              {group.products.length === 0 ? (
-                <EmptyState message={t('entry.emptyProducts')} />
-              ) : group.products.map((product) => {
-                const highlighted = productMatchesFocus(product, group.stockist.id, focus)
-                return (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  stockistId={group.stockist.id}
-                  stockistCode={group.stockist.code}
-                  token={token}
-                  highlighted={highlighted}
-                  highlightRef={highlighted ? highlightRef : undefined}
-                  onUpdate={(next) => replaceProduct(group.stockist.id, product.id, next)}
-                />
-                )
-              })}
-            </View>
+          ) : groups.map((group, groupIndex) => (
+            <StockistGroup
+              key={group.stockist.id}
+              group={group}
+              open={openId === group.stockist.id || String(openId) === String(group.stockist.id)}
+              onToggle={() => setOpenId((current) => nextOpenStockistId(current, group.stockist.id))}
+              focus={focus}
+              token={token}
+              highlightRef={highlightRef}
+              monthLocked={Boolean(month?.locked)}
+              onUpdate={(productId, next) => replaceProduct(group.stockist.id, productId, next)}
+            />
           ))}
         </ScrollView>
       )}
@@ -167,73 +157,88 @@ export default function EntryScreen() {
   )
 }
 
-const STATUS_ORDER = { rejected: 0, draft: 1, submitted: 2, approved: 3, missing: 4 }
+/** Pending products (nothing filled or a draft) first, then Submitted; by name inside each. */
+const STATUS_ORDER = { pending: 0, submitted: 1 }
 
 function sortProducts(products) {
   return [...products].sort((a, b) => {
-    const sa = STATUS_ORDER[a.entry?.status || 'missing'] ?? 9
-    const sb = STATUS_ORDER[b.entry?.status || 'missing'] ?? 9
+    const sa = STATUS_ORDER[badgeStatus(a.entry?.status)]
+    const sb = STATUS_ORDER[badgeStatus(b.entry?.status)]
     if (sa !== sb) return sa - sb
     return String(a.name || '').localeCompare(String(b.name || ''))
   })
 }
 
-function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highlighted = false, highlightRef }) {
+function StockistGroup({ group, open, onToggle, focus, token, highlightRef, monthLocked, onUpdate }) {
+  const { t } = useTranslation()
+  const code = group.stockist.code
+  return (
+    <StockistAccordion
+      name={group.stockist.name}
+      code={code}
+      open={open}
+      onToggle={onToggle}
+      testID={code ? `stockist-${code}` : undefined}
+    >
+      {group.products.length === 0 ? (
+        <EmptyState message={t('entry.emptyProducts')} />
+      ) : group.products.map((product, index) => {
+        const highlighted = productMatchesFocus(product, group.stockist.id, focus)
+        return (
+          <ProductCard
+            key={product.id}
+            product={product}
+            stockistId={group.stockist.id}
+            stockistCode={code}
+            token={token}
+            highlighted={highlighted}
+            highlightRef={highlighted ? highlightRef : undefined}
+            monthLocked={monthLocked}
+            first={index === 0}
+            onUpdate={(next) => onUpdate(product.id, next)}
+          />
+        )
+      })}
+    </StockistAccordion>
+  )
+}
+
+function ProductCard({ product, stockistId, stockistCode, token, onUpdate, monthLocked = false, highlighted = false, highlightRef, first = false }) {
   const { colors } = useTheme()
   const testKey = `${stockistCode || stockistId}-${product.code || product.id}`
   const draftKey = `${stockistId}-${product.id}`
-  const { t, i18n } = useTranslation()
-  const language = i18n.resolvedLanguage || 'en'
+  const { t } = useTranslation()
   const { expireAndHold, takeDraft } = useSession()
   const held = useState(() => takeDraft(draftKey))[0]
   const entry = product.entry
-  const canEdit = Boolean(product.canEdit)
-  const status = entry?.status || 'missing'
-  const [editing, setEditing] = useState(Boolean(held))
+  // Submitted figures stay editable: Submit again corrects them. Only the backend's canEdit
+  // (or a month the backend still marks locked) makes a product read-only.
+  const canEdit = Boolean(product.canEdit) && !monthLocked
+  const status = badgeStatus(entry?.status)
+  const [dirty, setDirty] = useState(Boolean(held))
   const [secQty, setSecQty] = useState(held?.secQty ?? entry?.secQty ?? '')
   const [closingStock, setClosingStock] = useState(held?.closingStock ?? entry?.closingStock ?? '')
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState(held?.error || '')
+  const [error, setError] = useState(held?.failure ? entryErrorText(held.failure, t) : '')
   const [busy, setBusy] = useState(false)
   const flight = useRef(false)
-  const hasPayloadComments = Array.isArray(product.comments)
-  const [fallbackComments, setFallbackComments] = useState([])
-  const [fallbackReady, setFallbackReady] = useState(hasPayloadComments || !entry?.id)
-  const comments = cardComments(product, fallbackComments)
-  const commentsReady = hasPayloadComments || fallbackReady
 
-  const loadComments = useCallback(async (entryId) => {
-    if (!entryId) {
-      setFallbackReady(true)
-      return
-    }
-    try {
-      const rows = await fetchComments(token, entryId)
-      setFallbackComments(Array.isArray(rows) ? rows : [])
-    } catch {
-      setFallbackComments([])
-    } finally {
-      setFallbackReady(true)
-    }
-  }, [token])
-
+  // Follow the server's figures until the employee starts typing.
   useEffect(() => {
-    if (editing) return
+    if (dirty) return
     setSecQty(entry?.secQty ?? '')
     setClosingStock(entry?.closingStock ?? '')
-  }, [entry?.secQty, entry?.closingStock, editing])
+  }, [entry?.secQty, entry?.closingStock, dirty])
 
-  useEffect(() => {
-    if (hasPayloadComments) return undefined
-    loadComments(entry?.id)
-    return undefined
-  }, [hasPayloadComments, entry?.id, entry?.status, loadComments])
+  const change = (setter) => (value) => {
+    setter(value)
+    setDirty(true)
+    setError('')
+  }
 
-  const applyEntry = (nextEntry, nextProduct = {}) => {
+  const applyEntry = (nextEntry) => {
     onUpdate((current) => ({
       ...current,
-      ...nextProduct,
-      canEdit: nextProduct.canEdit ?? nextEntry.canEdit ?? current.canEdit,
+      canEdit: nextEntry.canEdit ?? current.canEdit,
       entry: nextEntry,
     }))
     setSecQty(nextEntry.secQty ?? '')
@@ -249,46 +254,13 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highl
     })
   }
 
-  const onSave = async () => {
-    if (!canEdit || flight.current) return
-    flight.current = true
-    setBusy(true)
-    setError('')
-    setMessage('')
-    const body = {
-      stockistId,
-      productId: product.id,
-      secQty: secQty === '' ? null : secQty,
-      closingStock: closingStock === '' ? null : closingStock,
-    }
-    try {
-      const next = await saveDraft(token, body)
-      applyEntry(next)
-      setEditing(false)
-      setMessage(t('entry.saved'))
-      if (next.id && !hasPayloadComments) loadComments(next.id)
-    } catch (err) {
-      if (isAuthFailure(err)) {
-        await holdAndExpire('save', body)
-        return
-      }
-      setError(explain(err, t))
-    } finally {
-      flight.current = false
-      setBusy(false)
-    }
-  }
-
+  // Submit and resubmit are the same call; the backend sends the figures straight to Bonus Calc.
   const onSubmit = async () => {
-    if (flight.current) return
-    if (submitBlockReason(secQty, closingStock)) {
-      setError(t('entry.bothRequired'))
-      return
-    }
+    if (!canEdit || flight.current) return
+    if (submitBlockReason(secQty, closingStock)) return
     flight.current = true
     setBusy(true)
     setError('')
-    setMessage('')
     const body = {
       stockistId,
       productId: product.id,
@@ -297,16 +269,14 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highl
     }
     try {
       const next = await submitEntry(token, body)
-      applyEntry(next, { canEdit: false })
-      setEditing(false)
-      setMessage(t('entry.submitted'))
-      if (next.id && !hasPayloadComments) loadComments(next.id)
+      applyEntry(next)
+      setDirty(false)
     } catch (err) {
       if (isAuthFailure(err)) {
         await holdAndExpire('submit', body)
         return
       }
-      setError(explain(err, t))
+      setError(entryErrorText(err, t))
     } finally {
       flight.current = false
       setBusy(false)
@@ -314,120 +284,74 @@ function ProductCard({ product, stockistId, stockistCode, token, onUpdate, highl
   }
 
   const rates = product.rates || {}
-  const rejectReason = String(entry?.rejectReason || '').trim()
-  const reasonInComments = Boolean(rejectReason) && comments.some((row) => String(row.body || '').trim() === rejectReason)
-  const showStandaloneReason = Boolean(rejectReason) && commentsReady && !reasonInComments
+  // Submit needs both figures.
+  const needsBoth = Boolean(submitBlockReason(secQty, closingStock))
 
   return (
-    <Card
-      ref={highlightRef}
-      style={[styles.card, highlighted ? { borderColor: colors.primary, borderWidth: 2 } : null]}
+    <ProductRow
+      rowRef={highlightRef}
+      first={first}
+      highlighted={highlighted}
       testID={`entry-card-${testKey}`}
     >
       {highlighted ? <View testID="entry-highlight" /> : null}
-      <View style={styles.cardHead}>
-        <View style={{ flex: 1, paddingRight: space[3], gap: space[0.5], minWidth: 0 }}>
-          <AppText weight="semibold" size="md" numberOfLines={2}>{product.name}</AppText>
-          <AppText muted size="xs" numberOfLines={1}>
-            {[product.code, product.packagingUnit].filter(Boolean).join(' · ')}
-          </AppText>
-        </View>
-        <StatusBadge status={status} />
+      <ProductTitle name={product.name} code={product.code} packagingUnit={product.packagingUnit} status={status} statusTestID={`entry-status-${testKey}`} />
+
+      <View style={styles.body}>
+          <View style={styles.entryRow}>
+            <View style={styles.inputCol}>
+              <AppField
+                testID={`entry-secqty-${testKey}`}
+                label={t('entry.secQty')}
+                value={String(secQty ?? '')}
+                onChangeText={change(setSecQty)}
+                keyboardType="decimal-pad"
+                editable={canEdit && !busy}
+                compact
+              />
+            </View>
+            <View style={styles.inputCol}>
+              <AppField
+                testID={`entry-closing-${testKey}`}
+                label={t('entry.closingStock')}
+                value={String(closingStock ?? '')}
+                onChangeText={change(setClosingStock)}
+                keyboardType="decimal-pad"
+                editable={canEdit && !busy}
+                compact
+              />
+            </View>
+            {canEdit ? (
+              <CompactSubmit
+                testID={`entry-submit-${testKey}`}
+                label={t('entry.submit')}
+                onPress={onSubmit}
+                disabled={busy || needsBoth}
+                busy={busy}
+              />
+            ) : null}
+          </View>
+
+          {SHOW_ENTRY_RATES ? (
+            <AppText size="xs" muted>
+              {t('entry.rates')}: {t('entry.pts')} {formatMoney(rates.pts)}
+              {rates.scheme ? ` · ${t('entry.scheme')} ${rates.scheme}` : ''}
+              {rates.mrp ? ` · ${t('entry.mrp')} ${formatMoney(rates.mrp)}` : ''}
+            </AppText>
+          ) : null}
+
+          {error ? (
+            <AppText testID={`entry-error-${testKey}`} size="xs" color={colors.dangerText}>{error}</AppText>
+          ) : null}
       </View>
-
-      <View style={styles.inputs}>
-        <View style={styles.inputCol}>
-          <AppField
-            label={t('entry.secQty')}
-            value={String(secQty ?? '')}
-            onChangeText={setSecQty}
-            keyboardType="decimal-pad"
-            editable={editing && canEdit}
-          />
-        </View>
-        <View style={styles.inputCol}>
-          <AppField
-            label={t('entry.closingStock')}
-            value={String(closingStock ?? '')}
-            onChangeText={setClosingStock}
-            keyboardType="decimal-pad"
-            editable={editing && canEdit}
-          />
-        </View>
-      </View>
-
-      {SHOW_ENTRY_RATES ? (
-        <AppText size="xs" muted>
-          {t('entry.rates')}: {t('entry.pts')} {formatMoney(rates.pts)}
-          {rates.scheme ? ` · ${t('entry.scheme')} ${rates.scheme}` : ''}
-          {rates.mrp ? ` · ${t('entry.mrp')} ${formatMoney(rates.mrp)}` : ''}
-        </AppText>
-      ) : null}
-
-      {error ? <AppText size="sm" color={colors.dangerText}>{error}</AppText> : null}
-      {message ? <AppText size="sm" color={colors.successText}>{message}</AppText> : null}
-      {entry?.resubmitUntil && canEdit ? (
-        <AppText size="sm" color={colors.warningText}>{t('entry.resubmitBy', { date: formatDate(entry.resubmitUntil, language) })}</AppText>
-      ) : null}
-
-      {showStandaloneReason ? (
-        <View style={[styles.rejectReason, { borderLeftColor: colors.danger, backgroundColor: colors.dangerBg }]}>
-          <AppText size="sm" color={colors.dangerText}>{rejectReason}</AppText>
-        </View>
-      ) : null}
-
-      {comments.length > 0 ? (
-        <View style={styles.comments}>
-          <AppText size="sm" weight="semibold">{t('entry.comments')}</AppText>
-          {comments.map((row) => {
-            const isReject = Boolean(rejectReason) && String(row.body || '').trim() === rejectReason
-            return (
-              <View key={row.id} style={[styles.comment, { backgroundColor: colors.surfaceMuted }, isReject ? { borderLeftWidth: 3, borderLeftColor: colors.danger, backgroundColor: colors.dangerBg } : null]}>
-                <AppText size="sm" weight="medium">{row.authorName}</AppText>
-                <AppText size="sm">{row.body}</AppText>
-              </View>
-            )
-          })}
-        </View>
-      ) : null}
-
-      {canEdit ? (
-        <View style={styles.actions}>
-          <IconButton
-            testID={`entry-edit-${testKey}`}
-            name="photoEdit"
-            label={t('entry.edit')}
-            labeled
-            active={editing}
-            onPress={() => setEditing(true)}
-            disabled={busy}
-            color={colors.link}
-          />
-          <AppButton testID={`entry-save-${testKey}`} title={t('entry.save')} onPress={onSave} disabled={busy} variant="secondary" />
-          <AppButton testID={`entry-submit-${testKey}`} title={t('entry.submit')} onPress={onSubmit} disabled={busy} />
-        </View>
-      ) : null}
-    </Card>
+    </ProductRow>
   )
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space[4], gap: space[5] },
-  card: { gap: space[3] },
-  cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  inputs: { flexDirection: 'row', gap: space[3], alignItems: 'stretch' },
+  body: { gap: space[2] },
+  entryRow: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'flex-end', gap: space[2], width: '100%' },
   inputCol: { flex: 1, minWidth: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], marginTop: space[1] },
-  comments: { gap: space[2] },
-  comment: {
-    gap: space[0.5],
-    padding: space[3],
-    borderRadius: 10,
-  },
-  rejectReason: {
-    borderLeftWidth: 3,
-    borderRadius: 10,
-    padding: space[3],
-  },
 })

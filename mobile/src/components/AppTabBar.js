@@ -46,7 +46,7 @@ export function AppTabBar({ state, descriptors, unreadCount = 0 }) {
     >
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key]
-        if (options.href === null || route.name === 'notifications') return null
+        if (options.href === null || options.hidden === true || route.name === 'notifications' || route.name === 'bonus') return null
         const focused = state.index === index
         const color = focused ? colors.link : colors.navMuted
         const label = options.title ?? route.name

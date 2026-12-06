@@ -10,6 +10,10 @@ describe('screen header', () => {
     assert.equal(headerIconName('index', 'team'), 'people')
     assert.equal(headerIconName('[id]', 'team'), 'person')
     assert.equal(headerIconName('[id]', 'announcement'), 'megaphone')
+    assert.equal(headerIconName('index', 'bonus'), 'bar-chart-line')
+    assert.equal(headerIconName('[employeeId]', 'bonus'), 'bar-chart-line')
+    const bonus = screenFromSegments(['(tabs)', 'bonus', '[employeeId]'])
+    assert.deepEqual(bonus, { routeName: '[employeeId]', parentName: 'bonus' })
   })
 
   it('maps the bare (tabs) group (Home) to the home icon, never a blank circle', () => {

@@ -17,6 +17,11 @@ export const ERP_ICONS = {
   employees: 'people',
   teamStockists: 'shop',
   myStockists: 'shop',
+  secQty: 'box-seam',
+  closingStock: 'archive',
+  bonus: 'bar-chart-line',
+  chevronRight: 'chevron-right',
+  chevronLeft: 'chevron-left',
   photoEdit: 'pencil',
   takePhoto: 'camera',
   uploadPhoto: 'image',
@@ -25,9 +30,9 @@ export const ERP_ICONS = {
   sent: 'check-circle',
   eye: 'eye',
   eyeOff: 'eye-slash',
-  approve: 'check-lg',
-  reject: 'x-lg',
-  approveAll: 'check2-all',
+  submit: 'send',
+  expand: 'chevron-down',
+  collapse: 'chevron-up',
 }
 
 /** Sizes follow the ERP tokens: icon-size-md (16–18px), toolbar 1.25rem (20px). */

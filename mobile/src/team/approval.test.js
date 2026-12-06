@@ -1,39 +1,43 @@
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { DISABLED_REASON_KEYS, approvableEntryIds, approvalView, rejectReasonValid } from './approval.js'
-import en from '../i18n/en.js'
+import { fileURLToPath } from 'node:url'
 
-const submitted = (extra) => ({ entry: { id: 7, status: 'submitted' }, canApprove: false, canReject: false, ...extra })
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-describe('team approval', () => {
-  it('shows the buttons only for a submitted product the API allows', () => {
-    assert.deepEqual(approvalView(submitted({ canApprove: true, canReject: true })), { mode: 'actions', reasonKey: null })
-    assert.deepEqual(approvalView({ entry: { id: 7, status: 'approved' }, canApprove: false }), { mode: null, reasonKey: null })
-    assert.deepEqual(approvalView({ entry: null, canApprove: false, disabledCode: 'not_submitted' }), { mode: null, reasonKey: null })
+function appSources(dir = ROOT, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name.startsWith('.')) continue
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) appSources(path, out)
+    else if (name.endsWith('.js') && !name.endsWith('.test.js')) out.push({ path, text: readFileSync(path, 'utf8') })
+  }
+  return out
+}
+
+describe('approve / reject is removed from the app', () => {
+  it('the API module has no approval, comment or draft-save calls', () => {
+    const api = readFileSync(join(ROOT, 'src/api/app.js'), 'utf8')
+    for (const name of ['approveEntry', 'rejectEntry', 'bulkApproveEntries', 'addComment', 'fetchComments', 'saveDraft']) {
+      assert.doesNotMatch(api, new RegExp(`\\b${name}\\b`), name)
+    }
+    assert.match(api, /export function submitEntry\(/)
+    assert.match(api, /export function fetchTeamMember\(/)
   })
 
-  it('explains why a submitted product cannot be approved', () => {
-    assert.equal(approvalView(submitted({ disabledCode: 'approve_window_closed' })).reasonKey, 'team.reasonWindow')
-    assert.equal(approvalView(submitted({ disabledCode: 'escalated' })).reasonKey, 'team.reasonEscalated')
-    assert.equal(approvalView(submitted({ disabledCode: 'not_approver' })).mode, 'reason')
-    assert.equal(approvalView(submitted({ disabledCode: 'unknown' })).mode, null)
-    for (const key of Object.values(DISABLED_REASON_KEYS)) {
-      assert.ok(en.team[key.split('.')[1]], key)
+  it('no app code calls the approve, reject or bulk-approve endpoints or reads the removed fields', () => {
+    for (const { path, text } of appSources()) {
+      if (path.replace(/\\/g, '/').endsWith('/src/team/approval.js')) continue
+      assert.doesNotMatch(text, /\/approve\b|\/reject\b|bulk-approve/, path)
+      assert.doesNotMatch(text, /\b(canApprove|canReject|disabledCode|disabledReason|approveWindow|approvalView|approvableEntryIds|rejectReasonValid|team\/approval\.js)\b/, path)
     }
   })
 
-  it('collects every approvable entry for Approve All', () => {
-    const stockists = [
-      { products: [submitted({ canApprove: true }), { entry: { id: 8, status: 'approved' }, canApprove: false }] },
-      { products: [{ entry: { id: 9, status: 'submitted' }, canApprove: true }, submitted({ entry: { id: 10, status: 'submitted' } })] },
-    ]
-    assert.deepEqual(approvableEntryIds(stockists), [7, 9])
-    assert.deepEqual(approvableEntryIds(undefined), [])
-  })
-
-  it('needs a reject reason', () => {
-    assert.equal(rejectReasonValid('  '), false)
-    assert.equal(rejectReasonValid('Recount the stock'), true)
-    assert.equal(rejectReasonValid('x'.repeat(1001)), false)
+  it('the team member page is read-only: no buttons, reason box or Approve All', () => {
+    const source = readFileSync(join(ROOT, 'app/(tabs)/team/[id].js'), 'utf8')
+    assert.doesNotMatch(source, /ActionBar|ActionSegment|AppButton|team\.approve|team\.reject|Alert|StatusBar/)
+    assert.match(source, /status=\{view\.status\}/)
+    assert.match(source, /statusTestID=\{`team-status-\$\{key\}`\}/)
   })
 })

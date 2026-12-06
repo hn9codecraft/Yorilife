@@ -4,9 +4,10 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AppText, Card, ErrorBanner, Screen } from '../../../src/components/ui.js'
+import { AppText, Card, ErrorBanner, PageHeader, Screen } from '../../../src/components/ui.js'
 import { useSession } from '../../../src/context/SessionContext.js'
 import { fetchAnnouncement } from '../../../src/api/app.js'
+import { errorText, isAuthFailure } from '../../../src/api/errors.js'
 import { announcementId } from '../../../src/announcements/route.js'
 import { formatDate } from '../../../src/utils/format.js'
 import { space } from '../../../src/theme/tokens.js'
@@ -19,7 +20,7 @@ export default function AnnouncementDetailScreen() {
   const noticeId = announcementId(id)
   const { t, i18n } = useTranslation()
   const tabBarHeight = useTabBarHeight()
-  const { token } = useSession()
+  const { token, expireAndHold } = useSession()
   const language = i18n.resolvedLanguage || 'en'
   const [item, setItem] = useState(null)
   const [error, setError] = useState('')
@@ -36,12 +37,16 @@ export default function AnnouncementDetailScreen() {
     try {
       setItem(await fetchAnnouncement(token, noticeId))
     } catch (err) {
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
       setItem(null)
-      setError(err.message || t('common.network'))
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
     }
-  }, [token, noticeId, t])
+  }, [token, noticeId, t, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
   useRefreshOnActive(load)
@@ -55,14 +60,16 @@ export default function AnnouncementDetailScreen() {
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight }]}>
             <ErrorBanner message={error} onRetry={load} />
             {item ? (
-              <Card testID="announcement-detail" style={{ gap: space[3] }}>
-                {item.pinned ? (
-                  <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
-                ) : null}
-                <AppText heading size="xl" weight="semibold">{item.title}</AppText>
-                <AppText size="xs" muted>{formatDate(item.publishedAt, language)}</AppText>
-                <AppText>{item.bodyText || item.excerpt || ''}</AppText>
-              </Card>
+              <View testID="announcement-detail" style={{ gap: space[4] }}>
+                <PageHeader title={item.title} subtitle={formatDate(item.publishedAt, language)}>
+                  {item.pinned ? (
+                    <AppText size="xs" weight="semibold" color={colors.warningText}>{t('announcement.pinned')}</AppText>
+                  ) : null}
+                </PageHeader>
+                <Card style={{ gap: space[3] }}>
+                  <AppText>{item.bodyText || item.excerpt || ''}</AppText>
+                </Card>
+              </View>
             ) : null}
           </ScrollView>
         )}

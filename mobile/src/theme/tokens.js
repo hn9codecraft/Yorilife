@@ -145,6 +145,16 @@ const dark = {
 function withDerived(base) {
   return {
     ...base,
+    // Same colour as the Home page boxes (the Card on a phone is a solid surface).
+    card: base.surface,
+    cardBorder: base.border,
+    // Quiet status badges: muted text on a light tint. Pending is grey, not orange or red.
+    badgePendingBg: base.surfaceMuted,
+    badgePendingFg: base.textMuted,
+    badgePendingBorder: base.border,
+    badgeSubmittedBg: base.primary50,
+    badgeSubmittedFg: base.primary,
+    badgeSubmittedBorder: base.primary100,
     buttonGradient: `linear-gradient(180deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.08) 42%, rgba(0,0,0,0.12) 100%), linear-gradient(135deg, ${base.headerFrom} 0%, ${base.headerTo} 100%)`,
   }
 }

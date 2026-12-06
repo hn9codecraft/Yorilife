@@ -1,30 +1,35 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { cardComments } from './comments.js'
+import { fileURLToPath } from 'node:url'
 
-describe('ProductCard comments', () => {
-  it('shows a new manager comment when the products refresh keeps the same status', () => {
-    const before = {
-      id: 7,
-      entry: { id: 9, status: 'submitted' },
-      comments: [],
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+function appSources(dir = ROOT, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name.startsWith('.')) continue
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) appSources(path, out)
+    else if (name.endsWith('.js') && !name.endsWith('.test.js')) out.push({ path, text: readFileSync(path, 'utf8') })
+  }
+  return out
+}
+
+describe('comments are removed from the app', () => {
+  it('no app code calls the comments API or uses the comment helpers', () => {
+    for (const { path, text } of appSources()) {
+      // src/entry/comments.js is left on disk unused (no file is deleted).
+      if (path.replace(/\\/g, '/').endsWith('/src/entry/comments.js')) continue
+      assert.doesNotMatch(text, /\/comments\b/, path)
+      assert.doesNotMatch(text, /\b(fetchComments|addComment|cardComments|entry\/comments\.js)\b/, path)
     }
-    const after = {
-      id: 7,
-      entry: { id: 9, status: 'submitted' },
-      comments: [{ id: 4, authorName: 'Kiran Patel', body: 'Please check the closing stock once more.' }],
-    }
-    assert.equal(before.entry.id, after.entry.id)
-    assert.equal(before.entry.status, after.entry.status)
-    assert.deepEqual(cardComments(before), [])
-    assert.equal(cardComments(after)[0].body, 'Please check the closing stock once more.')
-    assert.equal(cardComments(after)[0].authorName, 'Kiran Patel')
   })
 
-  it('ProductCard renders the payload comments instead of waiting for a status change', () => {
-    const source = readFileSync(new URL('../../app/(tabs)/entry.js', import.meta.url), 'utf8')
-    assert.match(source, /cardComments\(product/)
-    assert.doesNotMatch(source, /loadComments\(entry\?\.id\)[\s\S]{0,80}\}, \[entry\?\.id, entry\?\.status/)
+  it('Entry and the team member page show no comments section', () => {
+    for (const file of ['app/(tabs)/entry.js', 'app/(tabs)/team/[id].js']) {
+      const source = readFileSync(join(ROOT, file), 'utf8')
+      assert.doesNotMatch(source, /comments|entry\.comments|rejectReason/, file)
+    }
   })
 })

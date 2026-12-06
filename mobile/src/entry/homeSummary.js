@@ -1,21 +1,19 @@
-/** Same days as AppClock and MonthClock. Used only when the month payload omits them. */
-export const DEFAULT_WINDOWS = { submitDay: 5, approveDay: 10, officeCloseDay: 15 }
+import { formatQty, homeTotals } from '../bonus/figures.js'
 
-export function monthWindows(month) {
-  const days = month?.deadlines && typeof month.deadlines === 'object' ? month.deadlines : {}
-  const day = (value, fallback) => {
-    const number = Number(value)
-    return Number.isInteger(number) && number >= 1 && number <= 28 ? number : fallback
-  }
-  return {
-    submitDay: day(days.submitDay, DEFAULT_WINDOWS.submitDay),
-    approveDay: day(days.approveDay, DEFAULT_WINDOWS.approveDay),
-    officeCloseDay: day(days.officeCloseDay, DEFAULT_WINDOWS.officeCloseDay),
-  }
+export const BONUS_ROUTE = '/(tabs)/bonus'
+
+/** The two Bonus Calc boxes that sit first on Home. Totals are 0 until the figures load. */
+export function bonusBoxes(bonus) {
+  const totals = homeTotals(bonus)
+  return [
+    { key: 'secQty', labelKey: 'home.secQty', value: formatQty(totals.secQty), icon: 'secQty', route: BONUS_ROUTE },
+    { key: 'closingStock', labelKey: 'home.closingStock', value: formatQty(totals.closingStock), icon: 'closingStock', route: BONUS_ROUTE },
+  ]
 }
 
-/** Home count boxes. Team counts appear only for a manager. */
-export function homeBoxes(summary, unreadCount) {
+/** Home boxes: Sec. Qty and Closing Stock first, then the count boxes.
+ *  Employee: 4. Manager: 5, or 6 when the manager also has their own sales. */
+export function homeBoxes(summary, unreadCount, bonus = null) {
   const unread = Number(unreadCount) || 0
   if (summary?.managesTeam) {
     const boxes = [
@@ -26,9 +24,10 @@ export function homeBoxes(summary, unreadCount) {
     if (summary.hasOwnSales) {
       boxes.push({ key: 'myStockists', labelKey: 'home.myStockists', value: Number(summary.ownStockists) || 0, icon: 'myStockists' })
     }
-    return boxes
+    return [...bonusBoxes(bonus), ...boxes]
   }
   return [
+    ...bonusBoxes(bonus),
     { key: 'stockists', labelKey: 'home.stockists', value: Number(summary?.ownStockists) || 0, icon: 'stockists' },
     { key: 'notifications', labelKey: 'home.notifications', value: unread, icon: 'notifications' },
   ]

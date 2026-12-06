@@ -7,6 +7,7 @@ const ICONS = {
   notifications: ERP_ICONS.notifications,
   team: ERP_ICONS.team,
   announcement: ERP_ICONS.announcement,
+  bonus: ERP_ICONS.bonus,
   language: ERP_ICONS.language,
   login: ERP_ICONS.login,
   'forgot-password': ERP_ICONS['forgot-password'],
@@ -22,7 +23,7 @@ function isGroup(name) {
 export function screenFromSegments(segments = []) {
   const names = segments.map(String).filter((n) => n && !isGroup(n))
   const routeName = names[names.length - 1] || 'index'
-  const parentName = names.includes('team') ? 'team' : names.includes('announcement') ? 'announcement' : ''
+  const parentName = names.includes('team') ? 'team' : names.includes('announcement') ? 'announcement' : names.includes('bonus') ? 'bonus' : ''
   return { routeName, parentName }
 }
 
@@ -31,6 +32,7 @@ export function headerIconName(routeName, parentName = '') {
   if (parentName === 'team' && routeName === '[id]') return ERP_ICONS.teamMember
   if (parentName === 'team') return ERP_ICONS.team
   if (parentName === 'announcement') return ERP_ICONS.announcement
+  if (parentName === 'bonus') return ERP_ICONS.bonus
   if (!routeName || isGroup(routeName)) return ICONS.index
   return ICONS[routeName] || ICONS.index
 }

@@ -12,14 +12,24 @@ export function entryFocusFromParams(params = {}) {
   }
 }
 
-export function entryFocusQuery(payload = {}) {
+/** `path` plus ?productId=&stockistId=&entryId= for whichever of the three ids the payload has. */
+export function focusQuery(path, payload = {}) {
   const params = []
   for (const key of ['productId', 'stockistId', 'entryId']) {
-    const value = payload[key]
+    const value = payload?.[key]
     if (value === undefined || value === null || String(value).trim() === '') continue
     params.push(`${key}=${encodeURIComponent(String(value))}`)
   }
-  return params.length ? `/(tabs)/entry?${params.join('&')}` : '/(tabs)/entry'
+  return params.length ? `${path}?${params.join('&')}` : path
+}
+
+export function entryFocusQuery(payload = {}) {
+  return focusQuery('/(tabs)/entry', payload)
+}
+
+/** The read-only team member page for one employee, focused on the payload's stockist/product. */
+export function teamFocusQuery(employeeId, payload = {}) {
+  return focusQuery(`/(tabs)/team/${encodeURIComponent(String(employeeId))}`, payload)
 }
 
 export function productMatchesFocus(product, stockistId, focus) {

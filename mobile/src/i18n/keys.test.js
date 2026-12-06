@@ -20,7 +20,11 @@ describe('mobile copy', () => {
     assert.deepEqual(paths(gu), english)
     assert.deepEqual(paths(hi), english)
     assert.ok(english.includes('home.goToEntry'))
-    assert.ok(english.includes('home.between'))
+    assert.ok(english.includes('home.deadlineSubmit'))
+    assert.ok(english.includes('notify.entry_edited_by_admin_detail'))
+    for (const removed of ['home.between', 'team.approve', 'team.reject', 'team.rejectReason', 'team.historyTitle', 'entry.comments', 'status.approved', 'status.rejected']) {
+      assert.equal(english.includes(removed), false, removed)
+    }
     assert.ok(english.includes('profile.photoType'))
     assert.ok(english.includes('profile.photoSize'))
   })

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AppButton, AppField, AppText, BrandMark, Card, ErrorBanner, Screen } from '../src/components/ui.js'
 import { useSession } from '../src/context/SessionContext.js'
 import { ApiError } from '../src/api/client.js'
+import { errorText } from '../src/api/errors.js'
 import { space } from '../src/theme/tokens.js'
 import { useTheme } from '../src/theme/ThemeContext.js'
 
@@ -38,7 +39,7 @@ export default function LoginScreen() {
         email: details.email,
         password: details.password,
       })
-      setFormError(error.message || t('common.network'))
+      setFormError(errorText(error, t, { session: false }))
     } finally {
       setBusy(false)
     }

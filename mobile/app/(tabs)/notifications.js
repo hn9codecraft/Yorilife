@@ -5,12 +5,13 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { AppIcon } from '../../src/theme/icons.js'
 import { iconSize } from '../../src/theme/iconMap.js'
 import { useTranslation } from 'react-i18next'
-import { AppButton, AppText, Card, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
+import { AppButton, AppText, EmptyState, ErrorBanner, Screen } from '../../src/components/ui.js'
 import { useSession } from '../../src/context/SessionContext.js'
+import { errorText, isAuthFailure } from '../../src/api/errors.js'
 import { useNotifications } from '../../src/context/NotificationsContext.js'
 import { fetchNotifications, markAllNotificationsRead } from '../../src/api/app.js'
-import { badgeLabel, presentNotification } from '../../src/notifications/copy.js'
-import { formatDate } from '../../src/utils/format.js'
+import { badgeLabel } from '../../src/notifications/copy.js'
+import { NotificationRow } from '../../src/components/notificationRow.js'
 import { space } from '../../src/theme/tokens.js'
 import { useTheme } from '../../src/theme/ThemeContext.js'
 import { useTabBarHeight } from '../../src/theme/layout.js'
@@ -21,7 +22,7 @@ export default function NotificationsScreen() {
   const navigation = useNavigation()
   const router = useRouter()
   const tabBarHeight = useTabBarHeight()
-  const { token } = useSession()
+  const { token, expireAndHold } = useSession()
   const { open, refresh, unreadCount } = useNotifications()
   const language = i18n.resolvedLanguage || 'en'
   const [items, setItems] = useState([])
@@ -38,12 +39,16 @@ export default function NotificationsScreen() {
       setItems(data.notifications)
       await refresh()
     } catch (err) {
-      setError(err.message || t('common.network'))
+      if (isAuthFailure(err)) {
+        await expireAndHold(null)
+        return
+      }
+      setError(errorText(err, t))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [token, t, refresh])
+  }, [token, t, refresh, expireAndHold])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
   useRefreshOnActive(load)
@@ -58,7 +63,7 @@ export default function NotificationsScreen() {
               await markAllNotificationsRead(token)
               await load(true)
             } catch (err) {
-              setError(err.message || t('common.network'))
+              setError(errorText(err, t))
             }
           }}
           accessibilityLabel={t('notify.markAll')}
@@ -81,21 +86,9 @@ export default function NotificationsScreen() {
         >
           <ErrorBanner message={error} onRetry={() => load()} />
           {items.length === 0 ? <EmptyState message={t('notify.empty')} /> : null}
-          {items.map((item) => {
-            const copy = presentNotification(item, language)
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => open(item)}
-                accessibilityRole="button"
-              >
-                <Card style={[styles.card, !item.read && { borderColor: colors.primary, borderWidth: 1 }]}>
-                  <AppText weight="medium">{t(copy.key, { ...copy.values, defaultValue: item.type })}</AppText>
-                  {item.createdAt ? <AppText size="xs" muted>{formatDate(item.createdAt, language)}</AppText> : null}
-                </Card>
-              </Pressable>
-            )
-          })}
+          {items.map((item) => (
+            <NotificationRow key={item.id} item={item} language={language} onPress={() => open(item)} />
+          ))}
           <AppButton title={t('common.back')} onPress={() => router.back()} variant="outline" />
         </ScrollView>
       )}
@@ -129,7 +122,6 @@ export function NotificationBellButton() {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space[4], gap: space[3] },
-  card: { gap: space[1] },
   bell: { marginRight: space[3], padding: space[1] },
   badge: {
     position: 'absolute',
