@@ -130,11 +130,71 @@ export async function apiDownload(path, fallbackName) {
     throw failure(response, payload)
   }
   const blob = await response.blob()
-  const match = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')
+  const fileName = extractFileName(response.headers.get('Content-Disposition'), fallbackName)
+  triggerBlobDownload(blob, fileName)
+}
+
+/**
+ * POST JSON filters and download the CSV attachment returned by the server
+ * (used by POST /api/data-transfers/export/{module}).
+ * Returns { fileName, transferId, rowCount } from the response headers.
+ */
+export async function apiPostDownload(path, body, fallbackName) {
+  const headers = { Accept: 'text/csv, application/json, */*' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken
+  let response
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+    })
+  } catch {
+    throw new ApiError({ status: 0, code: 'network_error', message: NETWORK_MESSAGE })
+  }
+  if (!response.ok) {
+    let payload = null
+    try {
+      payload = await response.json()
+    } catch {
+      // handled below
+    }
+    throw failure(response, payload)
+  }
+  const blob = await response.blob()
+  const fileName = extractFileName(response.headers.get('Content-Disposition'), fallbackName)
+  triggerBlobDownload(blob, fileName)
+  return {
+    fileName,
+    transferId: response.headers.get('X-Transfer-Id'),
+    rowCount: response.headers.get('X-Row-Count'),
+  }
+}
+
+function extractFileName(disposition, fallbackName) {
+  const text = String(disposition ?? '')
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(text)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1])
+    } catch {
+      // fall through
+    }
+  }
+  const quoted = /filename="([^"]+)"/i.exec(text)
+  if (quoted?.[1]) return quoted[1]
+  const plain = /filename=([^;\s]+)/i.exec(text)
+  if (plain?.[1]) return plain[1]
+  return fallbackName
+}
+
+function triggerBlobDownload(blob, fileName) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = match?.[1] ?? fallbackName
+  link.download = fileName
   document.body.appendChild(link)
   link.click()
   link.remove()

@@ -27,7 +27,7 @@ $business = [
     'financial_years.manage',
     'master_sheet.view', 'master_sheet.update',
     'sales.view', 'sales.manage',
-    'imports.manage',
+    'imports.manage', 'data_transfers.manage',
     'announcements.view', 'announcements.manage', 'announcements.publish', 'announcements.reports',
     'app.approve', 'app.admin',
 ];
@@ -56,6 +56,7 @@ return [
         'sales.view' => 'Open Bonus Calc and its month sheets',
         'sales.manage' => 'Add employees to Bonus Calc and enter month quantities',
         'imports.manage' => 'Import Sales Office CSV files, download import files and backups, and roll imports back',
+        'data_transfers.manage' => 'CSV Import & Export for every data-entry module, its history and stored files',
         'announcements.view' => 'See announcements, templates and the employee list',
         'announcements.manage' => 'Create and edit announcement drafts, templates and the employee list',
         'announcements.publish' => 'Publish, schedule, pin, edit live and recall announcements',

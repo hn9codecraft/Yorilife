@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Tooltip } from 'bootstrap'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import TableSection, { TableSectionStack } from '../../components/TableSection.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -406,10 +407,15 @@ export default function ProductCategoryPage() {
 
   return (
     <PageShell
-      actions={canManage && (
-        <button type="button" className="btn btn-primary" onClick={tableEditor.openNew}>
-          <i className="bi bi-plus-lg" aria-hidden="true" /> Add table
-        </button>
+      actions={(
+        <>
+          <DataTransferActions module="product_categories" />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={tableEditor.openNew}>
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Add table
+            </button>
+          )}
+        </>
       )}
     >
       <DataStatusNotice />

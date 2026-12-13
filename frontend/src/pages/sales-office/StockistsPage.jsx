@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import usePermission from '../../data/usePermission.js'
 import TableCard from '../../components/TableCard.jsx'
@@ -314,13 +315,16 @@ export default function StockistsPage() {
 
   return (
     <PageShell
-      actions={
-        canManage && (
-          <button type="button" className="btn btn-primary" onClick={editor.openNew}>
-            <i className="bi bi-plus-lg" aria-hidden="true" /> Add stockist
-          </button>
-        )
-      }
+      actions={(
+        <>
+          <DataTransferActions module="stockists" />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={editor.openNew}>
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Add stockist
+            </button>
+          )}
+        </>
+      )}
     >
       <DataStatusNotice />
 
