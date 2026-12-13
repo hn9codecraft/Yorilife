@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
@@ -108,7 +109,18 @@ export default function EmployeesPage() {
   ]
 
   return (
-    <PageShell actions={canManage && <button type="button" className="btn btn-primary" onClick={() => open(null)}><i className="bi bi-person-plus" aria-hidden="true" /> Add employee</button>}>
+    <PageShell
+      actions={(
+        <>
+          <DataTransferActions module="announcement_employees" />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={() => open(null)}>
+              <i className="bi bi-person-plus" aria-hidden="true" /> Add employee
+            </button>
+          )}
+        </>
+      )}
+    >
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <TableCard title={`Employees (${rows?.length ?? 0})`}>
         <FilterBar

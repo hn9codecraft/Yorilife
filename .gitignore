@@ -26,3 +26,25 @@ backend/bin/seed-test-scenarios.php
 backend/bin/seed-harsh-dummy.php
 backend/bin/seed-harsh-rate-demo.php
 backend/database/SampleSalesOfficeSeeder.php
+
+# Empty local placeholders - never commit, never delete
+/backend/e2e-seed.php
+/backend/e2e-seed-mobile.php
+/backend/e2e-seed-app-admin.php
+
+# Local QA / screenshot helpers (capture-paired-screens.mjs stays tracked)
+frontend/scripts/capture-*.mjs
+!frontend/scripts/capture-paired-screens.mjs
+frontend/scripts/measure-*.mjs
+frontend/scripts/qa-*.mjs
+frontend/vite.test-*.config.mjs
+
+# Backups / dumps / exports / logs (scoped so new migrations are never hidden)
+backups/*.sql
+*.dump
+*.zip
+*.bak
+*.old
+*.csv
+*.tsv
+*.log

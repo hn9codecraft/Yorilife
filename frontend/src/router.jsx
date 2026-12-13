@@ -26,6 +26,7 @@ import PrivacyPage from './pages/system/PrivacyPage.jsx'
 import SecurityPage from './pages/account/SecurityPage.jsx'
 import ImportDataPage from './pages/imports/ImportDataPage.jsx'
 import ImportHistoryPage from './pages/imports/ImportHistoryPage.jsx'
+import DataTransfersPage from './pages/imports/DataTransfersPage.jsx'
 import AnnouncementsListPage from './pages/announcements/AnnouncementsListPage.jsx'
 import AnnouncementFormPage from './pages/announcements/AnnouncementFormPage.jsx'
 import AnnouncementDetailPage from './pages/announcements/AnnouncementDetailPage.jsx'
@@ -59,6 +60,7 @@ const PAGE_ELEMENTS = {
   '/sales/bonus-calc': <BonusCalcPage />,
   '/imports/data': <ImportDataPage />,
   '/imports/history': <ImportHistoryPage />,
+  '/data-transfers': <DataTransfersPage />,
   '/system/users': <UsersPage />,
   '/system/audit-logs': <AuditLogsPage />,
   '/system/change-history': <ChangeHistoryPage />,

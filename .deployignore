@@ -1,0 +1,63 @@
+# Yorilife live deploy exclude list
+# Deploying from Git main to the live server: everything listed here is skipped,
+# so only Part 1 (production backend + built frontend) goes live.
+# The mobile app is built separately with Expo EAS.
+
+# Git / repo metadata and docs
+.git/
+.gitignore
+**/.gitignore
+.deployignore
+README.md
+frontend/README.md
+mobile/README.md
+docs/
+.cursor/
+**/.env.example
+
+# Secrets and local runtime data (created on the server itself)
+**/.env
+**/.env.*
+**/*.key
+backend/storage/
+backups/
+
+# Tests
+backend/tests/
+backend/phpunit.xml.dist
+backend/.phpunit.cache/
+frontend/e2e/
+frontend/playwright.config.js
+frontend/test-results/
+frontend/playwright-report/
+frontend/.oxlintrc.json
+**/*.test.js
+**/*.test.jsx
+frontend/scripts/
+frontend/vite.test-*.config.mjs
+
+# Seeds / demo data
+backend/database/seeds/
+backend/database/DemoSalesOfficeSeeder.php
+backend/database/SampleSalesOfficeSeeder.php
+backend/bin/seed-*.php
+backend/e2e-seed*.php
+
+# Retired / unused
+backend/services/AppDeadlineService.php
+backend/bin/app-deadlines.php
+frontend/src/pages/app-admin/ApprovalDetailPage.jsx
+frontend/src/pages/products/ProductHistoryPage.jsx
+mobile/src/team/approval.js
+frontend/package-lock.json
+
+# Dependencies, local build output, stray folders
+**/node_modules/
+backend/vendor/
+frontend/dist/
+frontend/frontend/
+mobile/.expo/
+mobile/.claude/
+
+# Mobile app is built by Expo EAS, not uploaded to the web server
+mobile/

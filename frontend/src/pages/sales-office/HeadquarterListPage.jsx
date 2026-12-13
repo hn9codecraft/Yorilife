@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import usePermission from '../../data/usePermission.js'
 import TableCard from '../../components/TableCard.jsx'
@@ -180,10 +181,15 @@ export default function HeadquarterListPage() {
 
   return (
     <PageShell
-      actions={canManage && (
-        <button type="button" className="btn btn-primary" onClick={editor.openNew}>
-          <i className="bi bi-plus-lg" aria-hidden="true" /> Add headquarter
-        </button>
+      actions={(
+        <>
+          <DataTransferActions module="headquarters" />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={editor.openNew}>
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Add headquarter
+            </button>
+          )}
+        </>
       )}
     >
       <DataStatusNotice />

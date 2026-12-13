@@ -192,6 +192,14 @@ export const NAV_MENU = [
     ],
   },
   {
+    id: 'data-transfers',
+    label: 'Import & Export',
+    icon: 'bi-arrow-down-up',
+    path: '/data-transfers',
+    permission: 'data_transfers.manage',
+    description: 'Import and export CSV files across all ERP modules, download sample templates, and review saved transfer history.',
+  },
+  {
     id: 'system',
     label: 'System & Audit',
     icon: 'bi-shield-check',

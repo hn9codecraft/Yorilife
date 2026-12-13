@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import DataStatusNotice from '../../components/DataStatusNotice.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -377,10 +378,15 @@ export default function ProductListPage() {
 
   return (
     <PageShell
-      actions={canManage && (
-        <button type="button" className="btn btn-primary" onClick={editor.openNew}>
-          <i className="bi bi-plus-lg" aria-hidden="true" /> Add product
-        </button>
+      actions={(
+        <>
+          <DataTransferActions module="products" />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={editor.openNew}>
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Add product
+            </button>
+          )}
+        </>
       )}
     >
       <DataStatusNotice />

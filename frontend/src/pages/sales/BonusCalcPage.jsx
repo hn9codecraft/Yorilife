@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import ExportCsvButton from '../../components/ExportCsvButton.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
@@ -221,10 +222,15 @@ export default function BonusCalcPage() {
 
   return (
     <PageShell
-      actions={canManage && (
-        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-          <i className="bi bi-plus-lg" aria-hidden="true" /> Add Employee
-        </button>
+      actions={(
+        <>
+          <DataTransferActions module="bonus_calc" filters={{ financialYear: year }} exportDisabled={!year} />
+          {canManage && (
+            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Add Employee
+            </button>
+          )}
+        </>
       )}
     >
       {status === 'loading' && <LoadingIndicator label="Loading Bonus Calc…" />}

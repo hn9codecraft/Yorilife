@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import PageShell from '../../components/PageShell.jsx'
+import DataTransferActions from '../../components/DataTransferActions.jsx'
 import TableCard from '../../components/TableCard.jsx'
 import DataTable from '../../components/DataTable.jsx'
 import FilterBar from '../../components/FilterBar.jsx'
@@ -269,13 +270,16 @@ export default function UsersPage() {
 
   return (
     <PageShell
-      actions={
-        can('users.create') && (
-          <button type="button" className="btn btn-primary" onClick={editor.openNew} disabled={state.status !== 'ready'}>
-            <i className="bi bi-person-plus" aria-hidden="true" /> Add user
-          </button>
-        )
-      }
+      actions={(
+        <>
+          <DataTransferActions module="erp_users" />
+          {can('users.create') && (
+            <button type="button" className="btn btn-primary" onClick={editor.openNew} disabled={state.status !== 'ready'}>
+              <i className="bi bi-person-plus" aria-hidden="true" /> Add user
+            </button>
+          )}
+        </>
+      )}
     >
       {notice && (
         <div className={`alert alert-${notice.variant} alert-dismissible`} role={notice.variant === 'danger' ? 'alert' : 'status'}>

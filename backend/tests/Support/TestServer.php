@@ -19,6 +19,12 @@ final class TestServer
         return dirname(__DIR__, 2) . '/storage/test-sessions';
     }
 
+    /** Import & Export files written by the test server (kept apart from storage/data-transfers). */
+    public static function dataTransferPath(): string
+    {
+        return dirname(__DIR__, 2) . '/storage/test-data-transfers';
+    }
+
     public static function start(string $database): void
     {
         $root = dirname(__DIR__, 2);
@@ -37,6 +43,7 @@ final class TestServer
         $env['SESSION_SAVE_PATH'] = self::sessionPath();
         $env['IMPORT_STORAGE_PATH'] = $root . '/storage/test-imports';
         $env['ANNOUNCEMENT_STORAGE_PATH'] = $root . '/storage/test-announcements';
+        $env['DATA_TRANSFER_STORAGE_PATH'] = self::dataTransferPath();
 
         self::$process = proc_open(
             [PHP_BINARY, '-S', '127.0.0.1:8099', '-t', $root . '/public', $root . '/public/index.php'],

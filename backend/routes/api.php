@@ -19,6 +19,7 @@ use App\Controllers\HealthController;
 use App\Controllers\ImportController;
 use App\Controllers\ProductCategoryController;
 use App\Controllers\CustomCategoryController;
+use App\Controllers\DataTransferController;
 use App\Controllers\DashboardController;
 use App\Controllers\ProductController;
 use App\Controllers\ProductRateController;
@@ -172,6 +173,17 @@ $router->get('/api/imports/{id}/errors', [ImportController::class, 'errors'], [$
 $router->get('/api/imports/{id}/backup', [ImportController::class, 'backup'], [$auth, $imports]);
 $router->post('/api/imports/{id}/rollback/preview', [ImportController::class, 'rollbackPreview'], [$auth, $imports]);
 $router->post('/api/imports/{id}/rollback', [ImportController::class, 'rollback'], [$auth, $imports]);
+
+// Import & Export (CSV) for the 9 data-entry modules (Super Admin and Admin). POST routes
+// need the session CSRF token. Static paths come before /api/data-transfers/{id}/download.
+$transfers = AuthMiddleware::can('data_transfers.manage');
+$router->get('/api/data-transfers/modules', [DataTransferController::class, 'modules'], [$auth, $transfers]);
+$router->get('/api/data-transfers/history', [DataTransferController::class, 'history'], [$auth, $transfers]);
+$router->get('/api/data-transfers/sample/{module}', [DataTransferController::class, 'sample'], [$auth, $transfers]);
+$router->post('/api/data-transfers/import/{module}/preview', [DataTransferController::class, 'preview'], [$auth, $transfers]);
+$router->post('/api/data-transfers/import/{module}/commit', [DataTransferController::class, 'commit'], [$auth, $transfers]);
+$router->post('/api/data-transfers/export/{module}', [DataTransferController::class, 'export'], [$auth, $transfers]);
+$router->get('/api/data-transfers/{id}/download', [DataTransferController::class, 'download'], [$auth, $transfers]);
 
 // Announcements (admin side; Super Admin and Admin). The employee app connects later.
 // Static paths come before /api/announcements/{id}.
